@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://yuhuwt6rfyup"
-path="res://.godot/imported/boss_blob.png-1f6e07b737749db7f4bbb46f79f977bb.ctex"
+uid="uid://778lxqk6bpcw"
+path="res://.godot/imported/boss3.png-45116156c874d0cf4753129121472394.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://sprites/boss_blob.png"
-dest_files=["res://.godot/imported/boss_blob.png-1f6e07b737749db7f4bbb46f79f977bb.ctex"]
+source_file="res://sprites/boss3.png"
+dest_files=["res://.godot/imported/boss3.png-45116156c874d0cf4753129121472394.ctex"]
 
 [params]
 

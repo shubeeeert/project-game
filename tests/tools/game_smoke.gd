@@ -54,6 +54,8 @@ func _on_first_frame() -> void:
 	_check_chest_always_gives_item()
 	_check_reward_chest_persists()
 	_check_new_enemies()
+	_check_boss_variants()
+	_check_boss2_attacks()
 	_check_run_economy()
 	_check_enemy_kill_reward()
 	_check_ui_hud()
@@ -68,6 +70,7 @@ func _on_first_frame() -> void:
 		_check_locked_door(sample)
 		_check_boss_stairs(sample)
 	await _check_dash_stops_at_walls()
+	_check_floor_three_choice()
 	_finish()
 
 func _finish() -> void:
@@ -221,7 +224,9 @@ func _check_render_layers() -> void:
 		"res://scenes/enemies/Enemy.tscn",
 		"res://scenes/enemies/FastEnemy.tscn",
 		"res://scenes/enemies/EliteEnemy.tscn",
-		"res://scenes/enemies/Boss.tscn",
+		"res://scenes/enemies/Boss1.tscn",
+		"res://scenes/enemies/Boss2.tscn",
+		"res://scenes/enemies/Boss3.tscn",
 		"res://scenes/enemies/ShootingEnemy.tscn",
 		"res://scenes/enemies/JumpingEnemy.tscn",
 		"res://scenes/enemies/ChaoticEnemy.tscn",
@@ -877,6 +882,160 @@ func _check_new_enemies() -> void:
 		"chaotic enemy near a wall must cancel a dash into it")
 
 	room.free()
+
+
+## Три босса: отдельные сцены/спрайты, одинаковый контактный урон и
+## выбор сцены по этажу. Сфера boss2 живёт на пулевом слое.
+func _check_boss_variants() -> void:
+	var expected := {
+		1: "res://scenes/enemies/Boss1.tscn",
+		2: "res://scenes/enemies/Boss2.tscn",
+		3: "res://scenes/enemies/Boss3.tscn",
+	}
+	for floor_index in expected:
+		var path := String(expected[floor_index])
+		var scene: PackedScene = load(path)
+		_check(scene != null, "boss scene %s must load" % path.get_file())
+		if scene == null:
+			continue
+		var boss = scene.instantiate()
+		_check(int(boss.contact_damage) == 25,
+			"boss %d contact damage must match the other bosses (25)" % floor_index)
+		var health = boss.get_node_or_null("HealthComponent")
+		_check(health != null and int(health.max_health) == 500,
+			"boss %d must have 500 HP" % floor_index)
+		var sprite := boss.get_node_or_null("Sprite2D") as Sprite2D
+		_check(sprite != null and sprite.texture != null,
+			"boss %d must have a sprite" % floor_index)
+		if sprite != null and sprite.texture != null:
+			_check(String(sprite.texture.resource_path).ends_with("boss%d.png" % floor_index),
+				"boss %d must use its own sprite" % floor_index)
+		boss.free()
+
+	var room_scene: PackedScene = load("res://scenes/rooms/room_boss.tscn")
+	var room = room_scene.instantiate()
+	for floor_index in expected:
+		var scene: PackedScene = room.boss_scene_for_floor(floor_index)
+		_check(scene != null and scene.resource_path == String(expected[floor_index]),
+			"floor %d must select its own boss scene" % floor_index)
+	room.free()
+
+	var orb = load("res://scripts/boss_orb.gd").new()
+	root.add_child(orb)
+	orb.setup(Vector2.RIGHT, 260.0, 20, Color.WHITE, 10.0)
+	_check(int(orb.damage) == 20, "boss2 orb base damage must be 20")
+	_check(int(orb.collision_layer) == 32, "boss2 orb must live on the bullet layer")
+	_check((int(orb.collision_mask) & 128) != 0, "boss2 orb must stop at room walls")
+	_check((int(orb.collision_mask) & 16) != 0, "boss2 orb must stop at obstacles")
+	orb.free()
+
+
+## Полный цикл атак boss2: каждая атака запускается и возвращает босса в
+## кулдаун. Сферы проверяются по количеству созданных снарядов.
+func _check_boss2_attacks() -> void:
+	var room := Node2D.new()
+	root.add_child(room)
+	var player := Node2D.new()
+	player.add_to_group("player")
+	room.add_child(player)
+	player.global_position = Vector2(400.0, 0.0)
+
+	var boss = load("res://scenes/enemies/Boss2.tscn").instantiate()
+	room.add_child(boss)
+	boss.global_position = Vector2.ZERO
+	_check(boss.sprite != null and boss.sprite.texture != null,
+		"boss2 must initialise its sprite in the scene tree")
+
+	boss._start_vanish()
+	for i in range(120):
+		boss._physics_process(0.02)
+	_check(int(boss._state) == 0, "boss2 vanish must finish and return to cooldown")
+
+	boss._start_orbs()
+	for i in range(100):
+		boss._physics_process(0.02)
+	var orb_script = load("res://scripts/boss_orb.gd")
+	var orb_count := 0
+	for child in room.get_children():
+		if child.get_script() == orb_script:
+			orb_count += 1
+	_check(orb_count == 3, "boss2 must fire exactly three homing orbs")
+	_check(int(boss._state) == 0, "boss2 orbs attack must return to cooldown")
+
+	boss._start_spin_windup()
+	for i in range(110):
+		boss._physics_process(0.02)
+	_check(int(boss._state) == 6, "boss2 spinner must enter flight after 2 seconds")
+	for i in range(320):
+		boss._physics_process(0.02)
+	_check(int(boss._state) == 0, "boss2 spinner must end after 6 seconds of flight")
+
+	boss._start_summon()
+	for i in range(50):
+		boss._physics_process(0.02)
+	_check(int(boss._state) == 0, "boss2 summon must return to cooldown")
+
+	room.free()
+
+
+## После босса третьего этажа: экран выбора, продолжение без сброса забега.
+func _check_floor_three_choice() -> void:
+	var screen = load("res://scripts/end_choice_screen.gd").new()
+	root.add_child(screen)
+	_check(screen.continue_button != null, "end choice must offer a continue button")
+	_check(screen.end_button != null, "end choice must offer an end-game button")
+	_check(screen.new_run_button != null and screen.menu_button != null,
+		"end page must offer new-run and main-menu buttons")
+	_check(screen._choice_box.visible and not screen._end_box.visible,
+		"end choice must start on the choice page")
+	screen.show_end_page()
+	_check(screen._end_box.visible and not screen._choice_box.visible,
+		"ending the run must switch to the results page")
+	screen.free()
+
+	var game_manager = root.get_node_or_null("/root/GameManager")
+	var room_manager = root.get_node_or_null("/root/RoomManager")
+	if game_manager == null or room_manager == null:
+		_check(false, "continue check requires GameManager and RoomManager")
+		return
+	game_manager.stop_run_timer()
+	game_manager.set_floor(3)
+	game_manager.gold = 123
+	game_manager.keys = 4
+	game_manager.set_run_time(120.0)
+	var difficulty_before: float = game_manager.difficulty
+	var time_before: float = game_manager.run_time
+
+	var player_scene: PackedScene = load("res://scenes/player.tscn")
+	var player = player_scene.instantiate()
+	player.add_to_group("player")
+	root.add_child(player)
+	player.add_item("fire")
+	var xp = player.get_node_or_null("XPComponent")
+	if xp != null:
+		xp.current_level = 7
+	var items_before: Dictionary = player.items.duplicate()
+
+	room_manager.show_end_choice()
+	var choice_screen = room_manager._end_choice_screen
+	_check(choice_screen != null, "floor three must open the end choice screen")
+	_check(paused, "end choice screen must pause the game")
+	if choice_screen != null:
+		choice_screen._on_continue_pressed()
+	_check(not paused, "continue must unpause the game")
+
+	_check(game_manager.current_floor == 1, "continue must return the run to floor 1")
+	_check(_map.floor_index == 1, "continue must regenerate floor 1")
+	_check(game_manager.gold == 123, "continue must preserve gold")
+	_check(game_manager.keys == 4, "continue must preserve keys")
+	_check(absf(game_manager.difficulty - difficulty_before) < 0.0001,
+		"continue must preserve difficulty")
+	_check(absf(game_manager.run_time - time_before) < 0.0001,
+		"continue must preserve run time")
+	_check(player.items == items_before, "continue must preserve collected items")
+	if xp != null:
+		_check(xp.current_level == 7, "continue must preserve player level")
+	player.free()
 
 ## Таймер, сложность, масштабирование монет/цен и пороги случайных наград.
 func _check_run_economy() -> void:

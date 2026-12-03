@@ -1,7 +1,7 @@
 [gd_scene load_steps=10 format=3 uid="uid://b1mxpuq4ug1kq"]
 
-[ext_resource type="Script" path="res://scripts/boss.gd" id="1_qe33a"]
-[ext_resource type="Texture2D" path="res://sprites/boss_blob.png" id="2_mvl2t"]
+[ext_resource type="Script" path="res://scripts/boss1.gd" id="1_qe33a"]
+[ext_resource type="Texture2D" path="res://sprites/boss1.png" id="2_mvl2t"]
 [ext_resource type="Script" path="res://scripts/health_component.gd" id="3_7fs2j"]
 [ext_resource type="Script" path="res://scripts/hurtbox_component.gd" id="4_di6bw"]
 [ext_resource type="Script" path="res://scripts/hitbox_component.gd" id="5_8fk2m"]
@@ -16,7 +16,7 @@ size = Vector2(115.2, 115.2)
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_body"]
 size = Vector2(115.2, 115.2)
 
-[node name="Boss" type="CharacterBody2D"]
+[node name="Boss1" type="CharacterBody2D"]
 visibility_layer = 3
 collision_layer = 8
 collision_mask = 0

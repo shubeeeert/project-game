@@ -65,10 +65,16 @@ var enemy_scenes: Dictionary = {
 	"normal": preload("res://scenes/enemies/Enemy.tscn"),
 	"fast": preload("res://scenes/enemies/FastEnemy.tscn"),
 	"elite": preload("res://scenes/enemies/EliteEnemy.tscn"),
-	"boss": preload("res://scenes/enemies/Boss.tscn"),
 	"shooting": preload("res://scenes/enemies/ShootingEnemy.tscn"),
 	"jumping": preload("res://scenes/enemies/JumpingEnemy.tscn"),
 	"chaotic": preload("res://scenes/enemies/ChaoticEnemy.tscn")
+}
+
+## Босс выбирается по номеру этажа: 1 — Блёб, 2 — Раствор, 3 — заготовка.
+var boss_scenes: Dictionary = {
+	1: preload("res://scenes/enemies/Boss1.tscn"),
+	2: preload("res://scenes/enemies/Boss2.tscn"),
+	3: preload("res://scenes/enemies/Boss3.tscn")
 }
 
 @onready var floor = $Floor
@@ -77,6 +83,10 @@ var enemy_scenes: Dictionary = {
 
 func _ready() -> void:
 	add_to_group("current_room")
+
+## Сцена босса для этажа. Этажи выше третьего используют boss3.
+func boss_scene_for_floor(value: int) -> PackedScene:
+	return boss_scenes[clampi(value, 1, 3)]
 
 func setup(data: Dictionary) -> void:
 	room_data = data
@@ -534,12 +544,17 @@ func _spawn_enemies() -> void:
 				continue
 			
 			var enemy_type = enemy_data.get("type", "normal")
-			
-			if not enemy_scenes.has(enemy_type):
+			var scene: PackedScene = null
+			if enemy_type == "boss":
+				scene = boss_scene_for_floor(MapGenerator.floor_index)
+			elif enemy_scenes.has(enemy_type):
+				scene = enemy_scenes[enemy_type]
+			else:
 				print("⚠️ Unknown enemy type: ", enemy_type, ", using normal")
 				enemy_type = "normal"
-			
-			var scene = enemy_scenes[enemy_type]
+				scene = enemy_scenes[enemy_type]
+			if scene == null:
+				continue
 			var enemy = scene.instantiate()
 			enemy.global_position = world_pos
 			enemy.persistent_death = true
@@ -594,6 +609,21 @@ func _spawn_enemies() -> void:
 		doors_opened = false
 		for direction in doors:
 			_set_door_state(direction, false)
+
+## Динамический призыв врага (атака босса). Враг сразу учитывается в
+## active_enemies, поэтому комната не откроется, пока его не убьют.
+func summon_enemy(enemy_type: String, cell: Vector2i) -> Node2D:
+	if not enemy_scenes.has(enemy_type) or not is_valid_grid_pos(cell):
+		return null
+	var scene: PackedScene = enemy_scenes[enemy_type]
+	var enemy = scene.instantiate()
+	enemy.global_position = grid_to_world(cell)
+	enemy.persistent_death = true
+	enemy.set_action_delay(0.5)
+	add_child(enemy)
+	active_enemies += 1
+	_room_had_enemies = true
+	return enemy
 
 # ============================================
 # ПРЕПЯТСТВИЯ

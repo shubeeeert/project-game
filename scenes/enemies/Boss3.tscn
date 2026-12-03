@@ -1,0 +1,75 @@
+[gd_scene load_steps=10 format=3]
+
+[ext_resource type="Script" path="res://scripts/boss3.gd" id="1_boss3"]
+[ext_resource type="Texture2D" path="res://sprites/boss3.png" id="2_boss3"]
+[ext_resource type="Script" path="res://scripts/health_component.gd" id="3_boss3"]
+[ext_resource type="Script" path="res://scripts/hurtbox_component.gd" id="4_boss3"]
+[ext_resource type="Script" path="res://scripts/hitbox_component.gd" id="5_boss3"]
+[ext_resource type="Script" path="res://scripts/health_bar_component.gd" id="6_boss3"]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_hurt"]
+size = Vector2(115.2, 115.2)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_hit"]
+size = Vector2(115.2, 115.2)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_body"]
+size = Vector2(115.2, 115.2)
+
+[node name="Boss3" type="CharacterBody2D"]
+visibility_layer = 3
+collision_layer = 8
+collision_mask = 0
+z_index = 5
+script = ExtResource("1_boss3")
+move_speed = 0.0
+contact_damage = 25
+gold_reward = 90
+
+[node name="Sprite2D" type="Sprite2D" parent="."]
+unique_name_in_owner = true
+texture = ExtResource("2_boss3")
+
+[node name="HealthComponent" type="Node" parent="."]
+unique_name_in_owner = true
+script = ExtResource("3_boss3")
+max_health = 500
+invincibility_duration = 0.0
+
+[node name="HurtboxComponent" type="Area2D" parent="." node_paths=PackedStringArray("health_component")]
+unique_name_in_owner = true
+collision_layer = 2
+script = ExtResource("4_boss3")
+health_component = NodePath("../HealthComponent")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="HurtboxComponent"]
+shape = SubResource("RectangleShape2D_hurt")
+
+[node name="ContactHitbox" type="Area2D" parent="."]
+unique_name_in_owner = true
+collision_mask = 2
+script = ExtResource("5_boss3")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="ContactHitbox"]
+shape = SubResource("RectangleShape2D_hit")
+
+[node name="BodyShape" type="CollisionShape2D" parent="."]
+unique_name_in_owner = true
+shape = SubResource("RectangleShape2D_body")
+
+[node name="HealthBar" type="Node2D" parent="." node_paths=PackedStringArray("health_component")]
+unique_name_in_owner = true
+script = ExtResource("6_boss3")
+health_component = NodePath("../HealthComponent")
+
+[node name="Background" type="ColorRect" parent="HealthBar"]
+offset_left = -52.0
+offset_top = -76.0
+offset_right = 52.0
+offset_bottom = -66.0
+
+[node name="Fill" type="ColorRect" parent="HealthBar"]
+offset_left = -52.0
+offset_top = -76.0
+offset_right = 52.0
+offset_bottom = -66.0

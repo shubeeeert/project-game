@@ -81,7 +81,7 @@ func _ready() -> void:
 	EntityVisuals.add_shadow(self, sprite, Color(0.0, 0.0, 0.0, 0.55))
 	var tint := Color(0.20, 0.90, 1.00, 0.30)
 	match name:
-		"EliteEnemy", "Boss":
+		"EliteEnemy", "Boss", "Boss1", "Boss2", "Boss3":
 			tint = Color(1.00, 0.35, 0.75, 0.34)
 		"FastEnemy":
 			tint = Color(1.00, 0.85, 0.25, 0.30)

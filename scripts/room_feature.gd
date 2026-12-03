@@ -71,6 +71,8 @@ func _title() -> String:
 		"shop_npc":
 			return "ТОРГОВЕЦ"
 		"stairs":
+			if GameManager.current_floor >= 3:
+				return "ЗАВЕРШЕНИЕ ЗАБЕГА"
 			return "СЛЕДУЮЩИЙ ЭТАЖ"
 	return ""
 
@@ -234,6 +236,10 @@ func _enter_stairs() -> void:
 		return
 	_used = true
 	GameManager.show_message("Этаж пройден!")
+	if GameManager.current_floor >= 3:
+		# После третьего босса забег можно продолжить с этажа 1 или завершить.
+		RoomManager.show_end_choice()
+		return
 	RoomManager.advance_floor()
 
 # ============================================

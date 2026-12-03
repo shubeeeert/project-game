@@ -3,6 +3,10 @@ extends Node
 # ⭐ СИГНАЛ ДЛЯ МИНИ-КАРТЫ
 signal room_changed(new_pos: Vector2i, room_type: String)
 
+const EndChoiceScreenScript = preload("res://scripts/end_choice_screen.gd")
+const MAIN_SCENE := "res://scenes/main.tscn"
+const MAIN_MENU_SCENE := "res://scenes/main_menu.tscn"
+
 var room_scenes: Dictionary = {
 	"start": preload("res://scenes/rooms/room_start.tscn"),
 	"normal": preload("res://scenes/rooms/room_normal.tscn"),
@@ -24,12 +28,16 @@ var current_entry_side: String = ""
 ## История переходов: последний элемент — комната перед текущей.
 var room_history: Array[Vector2i] = []
 
+## Экран выбора после третьего босса (создаётся по требованию).
+var _end_choice_screen: CanvasLayer = null
+
 func _ready() -> void:
 	MapGenerator.generate_map()
 
 ## Начать новый забег. seed=0 означает «взять seed текущего времени»;
 ## явный seed нужен тестам и воспроизведению конкретного забега.
 func start_run(seed_value: int = 0) -> void:
+	_clear_end_choice_screen()
 	if seed_value == 0:
 		seed_value = _make_run_seed()
 	if current_room != null and is_instance_valid(current_room):
@@ -54,16 +62,65 @@ func advance_floor() -> void:
 	MapGenerator.go_to_floor(GameManager.current_floor)
 	GameManager.notify_keys_changed()
 	room_history.clear()
+	_heal_player_after_floor()
 
+	if room_container != null:
+		_load_room_internal(MapGenerator.starting_room, "")
+	GameManager.show_message("ЭТАЖ %d" % GameManager.current_floor)
+
+func _heal_player_after_floor() -> void:
 	var player = get_tree().get_first_node_in_group("player")
 	if player:
 		var health = player.get_node_or_null("HealthComponent")
 		if health:
 			health.heal(int(ceil(float(health.max_health) * 0.25)))
 
+## После босса третьего этажа: выбор «продолжить» или «завершить».
+## Ставит дерево на паузу; экран сам обрабатывает кнопки.
+func show_end_choice() -> void:
+	if _end_choice_screen != null and is_instance_valid(_end_choice_screen):
+		return
+	_end_choice_screen = EndChoiceScreenScript.new()
+	_end_choice_screen.name = "EndChoiceScreen"
+	_end_choice_screen.continue_chosen.connect(_on_floor_three_continue)
+	_end_choice_screen.new_run_chosen.connect(_on_floor_three_new_run)
+	_end_choice_screen.menu_chosen.connect(_on_floor_three_menu)
+	get_tree().root.add_child(_end_choice_screen)
+	get_tree().paused = true
+
+func _clear_end_choice_screen() -> void:
+	if _end_choice_screen != null and is_instance_valid(_end_choice_screen):
+		_end_choice_screen.queue_free()
+	_end_choice_screen = null
+
+func _on_floor_three_continue() -> void:
+	get_tree().paused = false
+	_clear_end_choice_screen()
+	continue_run()
+
+## Бесконечный режим: возвращаемся на этаж 1, не сбрасывая состояние забега.
+## Предметы и уровень живут на игроке, монеты/ключи/сложность — в GameManager.
+func continue_run() -> void:
+	GameManager.set_floor(1)
+	MapGenerator.go_to_floor(1)
+	GameManager.notify_keys_changed()
+	room_history.clear()
+	_heal_player_after_floor()
 	if room_container != null:
 		_load_room_internal(MapGenerator.starting_room, "")
-	GameManager.show_message("ЭТАЖ %d" % GameManager.current_floor)
+	GameManager.show_message("ЭТАЖ 1")
+
+func _on_floor_three_new_run() -> void:
+	get_tree().paused = false
+	_clear_end_choice_screen()
+	reset_run()
+	get_tree().change_scene_to_file(MAIN_SCENE)
+
+func _on_floor_three_menu() -> void:
+	get_tree().paused = false
+	_clear_end_choice_screen()
+	reset_run()
+	get_tree().change_scene_to_file(MAIN_MENU_SCENE)
 
 ## Ключ получен: обновляем HUD и открываем соответствующую дверь,
 ## если она находится в текущей комнате.
@@ -215,6 +272,7 @@ func transition_to_room(direction: String) -> void:
 
 ## Полный сброс текущего забега (рестарт или выход в главное меню).
 func reset_run() -> void:
+	_clear_end_choice_screen()
 	if current_room and is_instance_valid(current_room):
 		if current_room.get_parent() != null:
 			current_room.get_parent().remove_child(current_room)
