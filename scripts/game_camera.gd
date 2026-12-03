@@ -7,13 +7,42 @@ extends Camera2D
 const TRANSITION_TIME: float = 0.22
 
 var _tween: Tween
+var _shake_time_left: float = 0.0
+var _shake_duration: float = 0.0
+var _shake_strength: float = 0.0
+var _shake_rng := RandomNumberGenerator.new()
 
 func _ready() -> void:
 	# Камеру двигаем кодом через global_position, а не через игрока.
 	ignore_rotation = true
 	position_smoothing_enabled = false
+	_shake_rng.randomize()
+	add_to_group("game_camera")
 	RoomManager.room_changed.connect(_on_room_changed)
 	call_deferred("_snap_to_current_room")
+
+## Встряска камеры для ударов и прыжков боссов. Сила — в пикселях,
+## длительность — в секундах. Повторный вызов не суммирует смещение.
+func shake(strength: float, duration: float) -> void:
+	_shake_strength = maxf(_shake_strength, strength)
+	_shake_time_left = maxf(_shake_time_left, duration)
+	_shake_duration = maxf(_shake_duration, duration)
+
+func _process(delta: float) -> void:
+	if _shake_time_left <= 0.0:
+		if offset != Vector2.ZERO:
+			offset = Vector2.ZERO
+		return
+	_shake_time_left -= delta
+	var fade := clampf(_shake_time_left / maxf(_shake_duration, 0.001), 0.0, 1.0)
+	offset = Vector2(
+		_shake_rng.randf_range(-1.0, 1.0),
+		_shake_rng.randf_range(-1.0, 1.0)
+	) * _shake_strength * fade
+	if _shake_time_left <= 0.0:
+		offset = Vector2.ZERO
+		_shake_strength = 0.0
+		_shake_duration = 0.0
 
 ## Мгновенно прыгнуть к центру текущей комнаты (загрузка игры).
 func _snap_to_current_room() -> void:

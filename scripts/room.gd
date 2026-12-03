@@ -70,7 +70,7 @@ var enemy_scenes: Dictionary = {
 	"chaotic": preload("res://scenes/enemies/ChaoticEnemy.tscn")
 }
 
-## Босс выбирается по номеру этажа: 1 — Блёб, 2 — Раствор, 3 — заготовка.
+## Босс выбирается по номеру этажа: 1 — Блёб, 2 — Раствор, 3 — Микросхема.
 var boss_scenes: Dictionary = {
 	1: preload("res://scenes/enemies/Boss1.tscn"),
 	2: preload("res://scenes/enemies/Boss2.tscn"),

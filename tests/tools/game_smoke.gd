@@ -56,6 +56,7 @@ func _on_first_frame() -> void:
 	_check_new_enemies()
 	_check_boss_variants()
 	_check_boss2_attacks()
+	_check_boss3_attacks()
 	_check_run_economy()
 	_check_enemy_kill_reward()
 	_check_ui_hud()
@@ -902,8 +903,8 @@ func _check_boss_variants() -> void:
 		_check(int(boss.contact_damage) == 25,
 			"boss %d contact damage must match the other bosses (25)" % floor_index)
 		var health = boss.get_node_or_null("HealthComponent")
-		_check(health != null and int(health.max_health) == 500,
-			"boss %d must have 500 HP" % floor_index)
+		_check(health != null and int(health.max_health) == 300,
+			"boss %d must have 300 HP" % floor_index)
 		var sprite := boss.get_node_or_null("Sprite2D") as Sprite2D
 		_check(sprite != null and sprite.texture != null,
 			"boss %d must have a sprite" % floor_index)
@@ -928,6 +929,22 @@ func _check_boss_variants() -> void:
 	_check((int(orb.collision_mask) & 128) != 0, "boss2 orb must stop at room walls")
 	_check((int(orb.collision_mask) & 16) != 0, "boss2 orb must stop at obstacles")
 	orb.free()
+
+	var laser = load("res://scripts/boss_laser.gd").new()
+	root.add_child(laser)
+	laser.setup(Vector2.RIGHT, 30, Color.WHITE, 15.0)
+	_check(int(laser.damage) == 30, "boss3 laser base damage must be 30")
+	_check(int(laser.collision_layer) == 32, "boss3 laser must live on the bullet layer")
+	_check((int(laser.collision_mask) & 2) != 0, "boss3 laser must hit the player hurtbox")
+	laser.free()
+
+	var debris = load("res://scripts/boss_debris.gd").new()
+	root.add_child(debris)
+	debris.setup(0.0, 20, 0.2)
+	_check(int(debris.damage) == 20, "boss3 debris base damage must be 20")
+	_check((int(debris.collision_mask) & 16) != 0, "boss3 debris must stop at obstacles")
+	_check((int(debris.collision_mask) & 128) != 0, "boss3 debris must stop at room walls")
+	debris.free()
 
 
 ## Полный цикл атак boss2: каждая атака запускается и возвращает босса в
@@ -974,6 +991,54 @@ func _check_boss2_attacks() -> void:
 	for i in range(50):
 		boss._physics_process(0.02)
 	_check(int(boss._state) == 0, "boss2 summon must return to cooldown")
+
+	room.free()
+
+
+## Полный цикл атак boss3: рычание с падающими микросхемами, три лазера
+## и серия из 5–7 прыжков с четырьмя лазерами после каждого приземления.
+func _check_boss3_attacks() -> void:
+	var room := Node2D.new()
+	root.add_child(room)
+	var player := Node2D.new()
+	player.add_to_group("player")
+	room.add_child(player)
+	player.global_position = Vector2(320.0, 0.0)
+
+	var boss = load("res://scenes/enemies/Boss3.tscn").instantiate()
+	room.add_child(boss)
+	boss.global_position = Vector2.ZERO
+	_check(boss.sprite != null and boss.sprite.texture != null,
+		"boss3 must initialise its sprite in the scene tree")
+
+	boss._start_roar()
+	for i in range(260):
+		boss._physics_process(0.02)
+		if int(boss._state) == 0:
+			break
+	_check(int(boss._state) == 0, "boss3 roar must finish and return to cooldown")
+	_check(int(boss.debris_spawned) > 0, "boss3 roar must drop microchip debris")
+	_check(_count_script(room, load("res://scripts/boss_debris.gd")) > 0,
+		"boss3 roar must add debris to the room")
+
+	boss._start_lasers()
+	for i in range(220):
+		boss._physics_process(0.02)
+		if int(boss._state) == 0:
+			break
+	_check(int(boss._state) == 0, "boss3 laser attack must return to cooldown")
+	_check(int(boss.lasers_fired) == 3, "boss3 must fire exactly three lasers")
+
+	boss._start_jump_sequence()
+	for i in range(1000):
+		boss._physics_process(0.02)
+		if int(boss._state) == 0:
+			break
+	_check(int(boss._state) == 0, "boss3 jump sequence must return to cooldown")
+	_check(int(boss.jumps_done) >= 5 and int(boss.jumps_done) <= 7,
+		"boss3 must jump between five and seven times")
+	_check(int(boss.lasers_fired) == 3 + int(boss.jumps_done) * 4,
+		"boss3 must release four lasers after every landing")
 
 	room.free()
 
@@ -1429,3 +1494,10 @@ func _check(condition: bool, message: String) -> void:
 		return
 	errors.append(message)
 	push_error("[GAME SMOKE] " + message)
+
+func _count_script(parent: Node, script: Script) -> int:
+	var count := 0
+	for child in parent.get_children():
+		if child.get_script() == script:
+			count += 1
+	return count
