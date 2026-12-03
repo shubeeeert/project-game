@@ -21,9 +21,17 @@ class MockPlayer extends Node2D:
 		add_child(health)
 
 
+class MockEnemy extends Node2D:
+	var effect_damage: int = 0
+
+	func take_effect_damage(amount: int) -> void:
+		effect_damage += amount
+
+
 func run() -> void:
 	_test_base_stats()
 	_test_item_stacking()
+	_test_nunchaku()
 	_test_item_sprites()
 	_test_random_item()
 	_test_allowed_room_types()
@@ -54,11 +62,37 @@ func _test_item_stacking() -> void:
 	Items.apply(player, "sodom_apple")
 	Items.apply(player, "sodom_apple")
 	assert_eq(health.max_health, base_max + 40, "two apples must add 40 max health")
-	# Гитара и Интерлюдия не меняют характеристики напрямую.
+	# Гитара, Интерлюдия и Нунчаки не меняют характеристики напрямую.
 	Items.apply(player, "electric_guitar")
 	Items.apply(player, "interlude")
-	assert_eq(player.stats.damage, 14.0, "guitar/interlude must not change damage")
+	Items.apply(player, "nunchaku")
+	Items.apply(player, "nunchaku")
+	assert_eq(player.stats.damage, 14.0, "guitar/interlude/nunchaku must not change damage")
+	assert_eq(int(player.items.get("nunchaku", 0)), 0, "Items.apply must not touch the item counter")
 	player.free()
+
+
+## «Нунчаки»: 25% шанса и 50% урона за копию, шанс ограничен 100%.
+func _test_nunchaku() -> void:
+	assert_true(Items.ITEM_IDS.has("nunchaku"), "nunchaku must be in the item registry")
+	assert_eq(Items.display_name("nunchaku"), "Нунчаки", "nunchaku must have a Russian name")
+	assert_eq(CombatEffects.nunchaku_chance(0), 0.0, "zero nunchaku must have zero chance")
+	assert_eq(CombatEffects.nunchaku_chance(1), 0.25, "one nunchaku must have 25% chance")
+	assert_eq(CombatEffects.nunchaku_chance(2), 0.5, "two nunchaku must have 50% chance")
+	assert_eq(CombatEffects.nunchaku_chance(4), 1.0, "four nunchaku must have 100% chance")
+	assert_eq(CombatEffects.nunchaku_chance(8), 1.0, "nunchaku chance must cap at 100%")
+	assert_eq(CombatEffects.nunchaku_extra_damage(10.0, 0), 0.0, "zero nunchaku must add no damage")
+	assert_eq(CombatEffects.nunchaku_extra_damage(10.0, 1), 5.0, "one nunchaku must add 50% damage")
+	assert_eq(CombatEffects.nunchaku_extra_damage(10.0, 2), 10.0, "two nunchaku must add 100% damage")
+	assert_eq(CombatEffects.nunchaku_extra_damage(10.0, 4), 20.0, "four nunchaku must add 200% damage")
+	var enemy := MockEnemy.new()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 1
+	assert_false(CombatEffects.try_nunchaku(enemy, 10.0, 0, rng), "zero nunchaku must never trigger")
+	assert_eq(enemy.effect_damage, 0, "failed nunchaku proc must not damage the enemy")
+	assert_true(CombatEffects.try_nunchaku(enemy, 10.0, 4, rng), "four nunchaku must always trigger")
+	assert_eq(enemy.effect_damage, 20, "four nunchaku must deal 200% extra damage")
+	enemy.free()
 
 
 func _test_item_sprites() -> void:

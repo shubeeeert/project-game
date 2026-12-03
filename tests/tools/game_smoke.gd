@@ -389,6 +389,20 @@ func _check_combat_effects() -> void:
 	enemy._process_burn(0.2)
 	_check(enemy._burn_time_left == 0.0, "burn must expire after its duration")
 
+	# «Нунчаки»: 4 копии гарантируют повторный удар на 200% урона,
+	# который проходит сквозь неуязвимость первой атаки.
+	var nunchaku_target = enemies[2]
+	nunchaku_target.health.take_damage(1)
+	var nunchaku_after_first: int = nunchaku_target.health.current_health
+	var nunchaku_rng := RandomNumberGenerator.new()
+	nunchaku_rng.seed = 1
+	_check(not CombatEffects.try_nunchaku(nunchaku_target, 10.0, 0, nunchaku_rng),
+		"zero nunchaku must not trigger")
+	_check(CombatEffects.try_nunchaku(nunchaku_target, 10.0, 4, nunchaku_rng),
+		"four nunchaku must always trigger")
+	_check(int(nunchaku_target.health.current_health) == nunchaku_after_first - 20,
+		"four nunchaku must deal 200% extra damage through invincibility")
+
 	player.free()
 	room.free()
 

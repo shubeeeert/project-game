@@ -5,7 +5,10 @@ extends RefCounted
 ## Урон считается от текущей характеристики урона игрока (PlayerStats).
 
 const LIGHTNING_COLOR: Color = Color(0.65, 0.85, 1.0, 0.95)
+const NUNCHAKU_COLOR: Color = Color(1.0, 0.85, 0.35, 0.95)
 const BURN_DURATION: float = 5.0
+const NUNCHAKU_CHANCE_PER_COPY: float = 0.25
+const NUNCHAKU_DAMAGE_PER_COPY: float = 0.5
 
 ## Цепная молния: стартует с врага и перескакивает на jumps ближайших врагов.
 ## damage_start=true — первый враг тоже получает урон (эффект «Интерлюдии»),
@@ -30,6 +33,33 @@ static func chain_lightning(player: Node2D, start_enemy: Node2D, jumps: int, dam
 static func ignite(enemy: Node2D, dps: float, duration: float = BURN_DURATION) -> void:
 	if is_instance_valid(enemy) and enemy.has_method("apply_burn"):
 		enemy.apply_burn(dps, duration)
+
+## «Нунчаки»: шанс на повторный удар. Каждая копия добавляет 25% шанса
+## и 50% урона от текущего урона игрока; шанс ограничен 100%.
+static func nunchaku_chance(count: int) -> float:
+	return clampf(NUNCHAKU_CHANCE_PER_COPY * float(maxi(0, count)), 0.0, 1.0)
+
+static func nunchaku_extra_damage(base_damage: float, count: int) -> float:
+	return maxf(0.0, base_damage) * NUNCHAKU_DAMAGE_PER_COPY * float(maxi(0, count))
+
+## Пробует сработать «Нунчаки» и наносит дополнительный удар по тому же врагу.
+## Возвращает true, если эффект сработал.
+static func try_nunchaku(enemy: Node2D, base_damage: float, count: int, rng: RandomNumberGenerator = null) -> bool:
+	if count <= 0 or not is_instance_valid(enemy):
+		return false
+	var roll: float = rng.randf() if rng != null else randf()
+	if roll >= nunchaku_chance(count):
+		return false
+	nunchaku_strike(enemy, nunchaku_extra_damage(base_damage, count))
+	return true
+
+## Дополнительный удар «Нунчаков»: проходит сквозь неуязвимость, полученную
+## от первой атаки, и не даёт новую (как урон от эффектов).
+static func nunchaku_strike(enemy: Node2D, damage: float) -> void:
+	if not is_instance_valid(enemy):
+		return
+	_damage_enemy(enemy, damage)
+	_draw_nunchaku_hit(enemy)
 
 ## «Интерлюдия»: один из трёх случайных эффектов.
 static func trigger_interlude(player: Node2D) -> void:
@@ -116,3 +146,24 @@ static func _draw_lightning(from: Node2D, to: Node2D) -> void:
 	var tween := line.create_tween()
 	tween.tween_property(line, "modulate:a", 0.0, 0.25)
 	tween.tween_callback(line.queue_free)
+
+## Короткий крестообразный след повторного удара «Нунчаков».
+static func _draw_nunchaku_hit(enemy: Node2D) -> void:
+	var room := enemy.get_parent()
+	if room == null or not (room is Node2D) or enemy.get_tree() == null:
+		return
+	var holder := Node2D.new()
+	holder.global_position = enemy.global_position
+	holder.z_index = 11
+	room.add_child(holder)
+	for angle in [0.6, -0.6]:
+		var line := Line2D.new()
+		line.width = 3.0
+		line.default_color = NUNCHAKU_COLOR
+		var direction := Vector2(cos(angle), sin(angle)) * 18.0
+		line.add_point(-direction)
+		line.add_point(direction)
+		holder.add_child(line)
+	var tween := holder.create_tween()
+	tween.tween_property(holder, "modulate:a", 0.0, 0.18)
+	tween.tween_callback(holder.queue_free)

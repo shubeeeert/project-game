@@ -7,7 +7,7 @@ extends RefCounted
 
 const ITEM_IDS: Array = [
 	"sodom_apple", "gamepad", "electric_guitar", "interlude", "fire",
-	"pill", "sharpener", "hoof",
+	"pill", "sharpener", "hoof", "nunchaku",
 ]
 
 const DEFINITIONS: Dictionary = {
@@ -43,6 +43,10 @@ const DEFINITIONS: Dictionary = {
 	"hoof": {
 		"name": "Копыто",
 		"description": "+0.2 скорости передвижения (складывается, не выше максимума 2.0).",
+	},
+	"nunchaku": {
+		"name": "Нунчаки",
+		"description": "При попадании базовой атакой по врагу есть шанс 25% (складывается) моментально атаковать ещё раз, нанося 50% (складывается) урона.",
 	},
 }
 
@@ -93,5 +97,5 @@ static func apply(player: Node, item_id: String) -> void:
 		"hoof":
 			if player.stats:
 				player.stats.add_move_speed(0.2)
-		"electric_guitar", "interlude":
+		"electric_guitar", "interlude", "nunchaku":
 			pass

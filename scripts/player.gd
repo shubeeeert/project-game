@@ -607,7 +607,8 @@ func _show_item_pickup(item_id: String) -> void:
 # ============================================
 # ЭФФЕКТЫ ПРЕДМЕТОВ
 # ============================================
-## Атака задела врага: шанс цепной молнии («Электрогитара») и поджога («Огонь!»).
+## Атака задела врага: шанс цепной молнии («Электрогитара»), поджога
+## («Огонь!») и повторного удара («Нунчаки»).
 func _on_attack_hit(area: Area2D) -> void:
 	if not is_attacking or is_dead:
 		return
@@ -625,6 +626,9 @@ func _on_attack_hit(area: Area2D) -> void:
 	var fire := item_count("fire")
 	if fire > 0 and randf() < minf(1.0, 0.05 * fire):
 		ElementalReactions.apply_attack(enemy, Items.elements_for("fire"), 0, [], self, damage * 0.25)
+	var nunchaku := item_count("nunchaku")
+	if nunchaku > 0:
+		CombatEffects.try_nunchaku(enemy, damage, nunchaku)
 
 ## «Яблоко Содома»: шанс 10% вернуть половину полученного урона через 0.5 с.
 func _on_health_damage_taken(amount: int) -> void:
