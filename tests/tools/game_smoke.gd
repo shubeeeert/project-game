@@ -22,6 +22,18 @@ const SCENES: Dictionary = {
 	"boss": "res://scenes/rooms/room_boss.tscn"
 }
 
+## Лёгкая цель для проверки дуги второго взмаха «Нунчаков».
+class NunchakuDummy extends Node2D:
+	var effect_damage: int = 0
+	var health: HealthComponent = null
+
+	func _init() -> void:
+		health = HealthComponent.new()
+		add_child(health)
+
+	func take_effect_damage(amount: int) -> void:
+		effect_damage += amount
+
 var errors: Array[String] = []
 var checks: int = 0
 var _map = null
@@ -153,9 +165,11 @@ func _check_player() -> void:
 	root.add_child(nunchaku_target)
 	player.hitbox_area.monitoring = true
 	player.is_attacking = true
-	player._queue_nunchaku_swing(nunchaku_target)
+	player._queue_nunchaku_swing(nunchaku_target, 20.0)
 	_check(player._nunchaku_swing_pending,
 		"nunchaku proc must queue an extra sword swing")
+	_check(player._nunchaku_damage == 20.0,
+		"nunchaku extra swing must store the stacked extra damage")
 	player._end_swing()
 	_check(not player._nunchaku_swing_pending,
 		"nunchaku extra swing must start after the main strike")
@@ -164,7 +178,7 @@ func _check_player() -> void:
 	_check(absf(angle_difference(player.attack_pivot.rotation, 0.0)) < 0.001,
 		"nunchaku extra swing must face the struck enemy")
 	player._kill_attack_tweens()
-	player._perform_nunchaku_strike(0.0, 1.0, 0.1, 1.0)
+	player._perform_nunchaku_strike(0.0, 0.0, 1.0, 0.1, 1.0)
 	_check(trail != null and trail.visible,
 		"nunchaku extra swing must show the sword trail")
 	player._end_nunchaku_swing()
@@ -173,6 +187,32 @@ func _check_player() -> void:
 	player._finish_attack()
 	_check(not player.is_attacking, "nunchaku extra swing must return to idle")
 	player._kill_attack_tweens()
+
+	# Дальность второго взмаха — две обычные атаки: 100 px попадает,
+	# 200 px — уже нет.
+	var close_dummy := NunchakuDummy.new()
+	close_dummy.add_to_group("enemy")
+	root.add_child(close_dummy)
+	close_dummy.global_position = player.global_position + Vector2(100.0, 0.0)
+	var far_dummy := NunchakuDummy.new()
+	far_dummy.add_to_group("enemy")
+	root.add_child(far_dummy)
+	far_dummy.global_position = player.global_position + Vector2(200.0, 0.0)
+	var behind_dummy := NunchakuDummy.new()
+	behind_dummy.add_to_group("enemy")
+	root.add_child(behind_dummy)
+	behind_dummy.global_position = player.global_position + Vector2(-100.0, 0.0)
+	player._nunchaku_damage = 10.0
+	player._perform_nunchaku_strike(0.0, -1.3, 1.3, 0.1, 1.0)
+	_check(close_dummy.effect_damage == 10,
+		"nunchaku extra swing must reach twice the normal attack range")
+	_check(far_dummy.effect_damage == 0,
+		"nunchaku extra swing must not reach beyond twice the normal range")
+	_check(behind_dummy.effect_damage == 0,
+		"nunchaku extra swing must respect its arc")
+	close_dummy.free()
+	far_dummy.free()
+	behind_dummy.free()
 	nunchaku_target.free()
 
 	_check(player.get_node_or_null("Shadow") != null, "player must have a floor shadow")
@@ -440,18 +480,25 @@ func _check_combat_effects() -> void:
 	enemy._process_burn(0.2)
 	_check(enemy._burn_time_left == 0.0, "burn must expire after its duration")
 
-	# «Нунчаки»: 4 копии гарантируют повторный удар на 200% урона,
-	# который проходит сквозь неуязвимость первой атаки.
+	# «Нунчаки»: шанс фиксирован, 4 копии дают 200% урона при срабатывании.
+	# Дополнительный урон проходит сквозь неуязвимость первой атаки.
 	var nunchaku_target = enemies[2]
 	nunchaku_target.health.take_damage(1)
 	var nunchaku_after_first: int = nunchaku_target.health.current_health
 	var nunchaku_rng := RandomNumberGenerator.new()
-	nunchaku_rng.seed = 1
+	var proc_seed := 0
+	for seed_value in range(1, 100):
+		nunchaku_rng.seed = seed_value
+		if nunchaku_rng.randf() < CombatEffects.nunchaku_chance(1):
+			proc_seed = seed_value
+			break
+	_check(proc_seed > 0, "smoke test must find a seed that triggers nunchaku")
 	var nunchaku_children_before: int = room.get_child_count()
 	_check(not CombatEffects.try_nunchaku(nunchaku_target, 10.0, 0, nunchaku_rng),
 		"zero nunchaku must not trigger")
+	nunchaku_rng.seed = proc_seed
 	_check(CombatEffects.try_nunchaku(nunchaku_target, 10.0, 4, nunchaku_rng),
-		"four nunchaku must always trigger")
+		"four nunchaku must trigger on a successful 25% roll")
 	_check(int(nunchaku_target.health.current_health) == nunchaku_after_first - 20,
 		"four nunchaku must deal 200% extra damage through invincibility")
 	_check(room.get_child_count() == nunchaku_children_before,

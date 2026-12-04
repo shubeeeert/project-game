@@ -63,6 +63,8 @@ const NUNCHAKU_WINDUP: float = 0.035
 const NUNCHAKU_STRIKE: float = 0.09
 const NUNCHAKU_RECOVER: float = 0.06
 const NUNCHAKU_SWING_ARC: float = 2.6
+## Дополнительный удар достаёт вдвое дальше обычной атаки.
+const NUNCHAKU_RANGE_MULTIPLIER: float = 2.0
 
 ## РџРѕР·Р° В«РІ РЅРѕР¶РЅР°С…В»: РјРµС‡ РІРёСЃРёС‚ Р·Р° СЃРїРёРЅРѕР№ РёРіСЂРѕРєР° Рё Р»РµС‚Р°РµС‚ Р·Р° РЅРёРј.
 ## Меч висит у игрока: немного позади прицела и всегда ниже персонажа.
@@ -103,6 +105,7 @@ var _recover_tween: Tween
 var _nunchaku_swing_pending: bool = false
 var _nunchaku_target: Node2D = null
 var _nunchaku_target_position: Vector2 = Vector2.ZERO
+var _nunchaku_damage: float = 0.0
 
 ## РћРєРЅРѕ РёРіСЂС‹ РІ С„РѕРєСѓСЃРµ. РљРѕРіРґР° РёРіСЂРѕРє СЃРІРµСЂРЅСѓР» РёРіСЂСѓ, РїСЂРёС†РµР» РїРѕ РєСѓСЂСЃРѕСЂСѓ
 ## РЅРµ РѕР±РЅРѕРІР»СЏРµС‚СЃСЏ вЂ” РёРЅР°С‡Рµ РјРµС‡ РїСЂРѕРґРѕР»Р¶Р°Р» Р±С‹ СЃР»РµРґРёС‚СЊ Р·Р° РјС‹С€СЊСЋ РІ РґСЂСѓРіРёС… РѕРєРЅР°С….
@@ -385,11 +388,12 @@ func _attack_speed() -> float:
 
 ## «Нунчаки»: запоминаем цель и очередь на второй взмах. Если удар пришёлся
 ## уже после активной фазы, взмах начинается сразу, чтобы эффект не потерялся.
-func _queue_nunchaku_swing(target: Node2D) -> void:
+func _queue_nunchaku_swing(target: Node2D, extra_damage: float) -> void:
 	if not is_attacking or not is_instance_valid(target):
 		return
 	_nunchaku_target = target
 	_nunchaku_target_position = target.global_position
+	_nunchaku_damage = maxf(0.0, extra_damage)
 	if hitbox_area.monitoring:
 		_nunchaku_swing_pending = true
 		return
@@ -432,12 +436,13 @@ func _start_nunchaku_swing() -> void:
 	_slash_tween.parallel().tween_property(sword, "rotation", -side * 0.2, windup)
 	_slash_tween.parallel().tween_property(sword, "scale", Vector2(1.12, 1.12), windup)
 	_slash_tween.parallel().tween_property(sword_glow, "modulate", Color(1.0, 0.9, 0.55, 0.75), windup)
-	_slash_tween.tween_callback(_perform_nunchaku_strike.bind(from_angle, to_angle, strike, side))
+	_slash_tween.tween_callback(_perform_nunchaku_strike.bind(base_angle, from_angle, to_angle, strike, side))
 
 
-func _perform_nunchaku_strike(from_angle: float, to_angle: float, duration: float, side: float) -> void:
-	var reach_px: float = stats.attack_range * RoomGrid.CELL_SIZE
+func _perform_nunchaku_strike(base_angle: float, from_angle: float, to_angle: float, duration: float, side: float) -> void:
+	var reach_px: float = stats.attack_range * RoomGrid.CELL_SIZE * NUNCHAKU_RANGE_MULTIPLIER
 	sword_trail.begin(from_angle, to_angle, reach_px)
+	_apply_nunchaku_arc_damage(base_angle, reach_px)
 
 	_strike_tween = create_tween()
 	_strike_tween.set_trans(Tween.TRANS_QUART).set_ease(Tween.EASE_OUT)
@@ -452,6 +457,31 @@ func _perform_nunchaku_strike(from_angle: float, to_angle: float, duration: floa
 func _end_nunchaku_swing() -> void:
 	sword_trail.finish()
 	_start_recovery(NUNCHAKU_RECOVER / _attack_speed())
+
+
+## Урон второго взмаха по всем врагам в его дуге. Дальность — двойная
+## обычная атака, поэтому второй удар достаёт цели вне обычного радиуса.
+func _apply_nunchaku_arc_damage(base_angle: float, reach_px: float) -> void:
+	if _nunchaku_damage <= 0.0:
+		return
+	var tree := get_tree()
+	if tree == null:
+		return
+	var half_arc: float = NUNCHAKU_SWING_ARC * 0.5
+	for enemy in tree.get_nodes_in_group("enemy"):
+		if not is_instance_valid(enemy) or not (enemy is Node2D):
+			continue
+		if enemy.get("is_respawning") == true:
+			continue
+		var health_component = enemy.get("health")
+		if health_component != null and health_component.has_method("is_dead") and health_component.is_dead():
+			continue
+		var offset: Vector2 = (enemy as Node2D).global_position - global_position
+		if offset.length() > reach_px:
+			continue
+		if absf(angle_difference(offset.angle(), base_angle)) > half_arc:
+			continue
+		CombatEffects.nunchaku_strike(enemy as Node2D, _nunchaku_damage)
 
 
 func _finish_attack() -> void:
@@ -484,6 +514,7 @@ func _kill_attack_tweens() -> void:
 	_recover_tween = null
 	_nunchaku_swing_pending = false
 	_nunchaku_target = null
+	_nunchaku_damage = 0.0
 
 
 # ============================================
@@ -719,8 +750,8 @@ func _on_attack_hit(area: Area2D) -> void:
 	if fire > 0 and randf() < minf(1.0, 0.05 * fire):
 		ElementalReactions.apply_attack(enemy, Items.elements_for("fire"), 0, [], self, damage * 0.25)
 	var nunchaku := item_count("nunchaku")
-	if nunchaku > 0 and CombatEffects.try_nunchaku(enemy, damage, nunchaku):
-		_queue_nunchaku_swing(enemy)
+	if nunchaku > 0 and CombatEffects.roll_nunchaku(nunchaku):
+		_queue_nunchaku_swing(enemy, CombatEffects.nunchaku_extra_damage(damage, nunchaku))
 
 ## «Яблоко Содома»: шанс 40% вернуть половину полученного урона через 0.5 с.
 func _on_health_damage_taken(amount: int) -> void:

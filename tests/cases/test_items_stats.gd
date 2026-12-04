@@ -72,25 +72,32 @@ func _test_item_stacking() -> void:
 	player.free()
 
 
-## «Нунчаки»: 25% шанса и 50% урона за копию, шанс ограничен 100%.
+## «Нунчаки»: шанс фиксирован и не складывается, урон 50% за копию.
 func _test_nunchaku() -> void:
 	assert_true(Items.ITEM_IDS.has("nunchaku"), "nunchaku must be in the item registry")
 	assert_eq(Items.display_name("nunchaku"), "Нунчаки", "nunchaku must have a Russian name")
 	assert_eq(CombatEffects.nunchaku_chance(0), 0.0, "zero nunchaku must have zero chance")
 	assert_eq(CombatEffects.nunchaku_chance(1), 0.25, "one nunchaku must have 25% chance")
-	assert_eq(CombatEffects.nunchaku_chance(2), 0.5, "two nunchaku must have 50% chance")
-	assert_eq(CombatEffects.nunchaku_chance(4), 1.0, "four nunchaku must have 100% chance")
-	assert_eq(CombatEffects.nunchaku_chance(8), 1.0, "nunchaku chance must cap at 100%")
+	assert_eq(CombatEffects.nunchaku_chance(2), 0.25, "nunchaku chance must not stack")
+	assert_eq(CombatEffects.nunchaku_chance(4), 0.25, "nunchaku chance must not stack")
+	assert_eq(CombatEffects.nunchaku_chance(8), 0.25, "nunchaku chance must not stack")
 	assert_eq(CombatEffects.nunchaku_extra_damage(10.0, 0), 0.0, "zero nunchaku must add no damage")
 	assert_eq(CombatEffects.nunchaku_extra_damage(10.0, 1), 5.0, "one nunchaku must add 50% damage")
 	assert_eq(CombatEffects.nunchaku_extra_damage(10.0, 2), 10.0, "two nunchaku must add 100% damage")
 	assert_eq(CombatEffects.nunchaku_extra_damage(10.0, 4), 20.0, "four nunchaku must add 200% damage")
 	var enemy := MockEnemy.new()
 	var rng := RandomNumberGenerator.new()
-	rng.seed = 1
+	var proc_seed := 0
+	for seed_value in range(1, 100):
+		rng.seed = seed_value
+		if rng.randf() < CombatEffects.nunchaku_chance(1):
+			proc_seed = seed_value
+			break
+	assert_gt(float(proc_seed), 0.0, "test must find a seed that triggers nunchaku")
 	assert_false(CombatEffects.try_nunchaku(enemy, 10.0, 0, rng), "zero nunchaku must never trigger")
 	assert_eq(enemy.effect_damage, 0, "failed nunchaku proc must not damage the enemy")
-	assert_true(CombatEffects.try_nunchaku(enemy, 10.0, 4, rng), "four nunchaku must always trigger")
+	rng.seed = proc_seed
+	assert_true(CombatEffects.try_nunchaku(enemy, 10.0, 4, rng), "four nunchaku must trigger on a successful roll")
 	assert_eq(enemy.effect_damage, 20, "four nunchaku must deal 200% extra damage")
 	enemy.free()
 

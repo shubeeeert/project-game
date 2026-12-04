@@ -6,7 +6,8 @@ extends RefCounted
 
 const LIGHTNING_COLOR: Color = Color(0.65, 0.85, 1.0, 0.95)
 const BURN_DURATION: float = 5.0
-const NUNCHAKU_CHANCE_PER_COPY: float = 0.25
+## Шанс «Нунчаков» фиксирован и не складывается. Копии увеличивают только урон.
+const NUNCHAKU_CHANCE: float = 0.25
 const NUNCHAKU_DAMAGE_PER_COPY: float = 0.5
 
 ## Цепная молния: стартует с врага и перескакивает на jumps ближайших врагов.
@@ -33,21 +34,28 @@ static func ignite(enemy: Node2D, dps: float, duration: float = BURN_DURATION) -
 	if is_instance_valid(enemy) and enemy.has_method("apply_burn"):
 		enemy.apply_burn(dps, duration)
 
-## «Нунчаки»: шанс на повторный удар. Каждая копия добавляет 25% шанса
-## и 50% урона от текущего урона игрока; шанс ограничен 100%.
+## «Нунчаки»: шанс на повторный удар фиксирован — копии его не повышают.
+## Урон складывается: каждая копия добавляет 50% от текущего урона игрока.
 static func nunchaku_chance(count: int) -> float:
-	return clampf(NUNCHAKU_CHANCE_PER_COPY * float(maxi(0, count)), 0.0, 1.0)
+	return NUNCHAKU_CHANCE if count > 0 else 0.0
 
 static func nunchaku_extra_damage(base_damage: float, count: int) -> float:
 	return maxf(0.0, base_damage) * NUNCHAKU_DAMAGE_PER_COPY * float(maxi(0, count))
 
-## Пробует сработать «Нунчаки» и наносит дополнительный удар по тому же врагу.
-## Возвращает true, если эффект сработал.
+## Бросок шанса «Нунчаков» без нанесения урона: игрок сам разыгрывает
+## дополнительный взмах и его попадания.
+static func roll_nunchaku(count: int, rng: RandomNumberGenerator = null) -> bool:
+	if count <= 0:
+		return false
+	var roll: float = rng.randf() if rng != null else randf()
+	return roll < nunchaku_chance(count)
+
+## Пробует сработать «Нунчаки» и сразу наносит дополнительный удар.
+## Используется тестами и внешними эффектами; игрок применяет урон вторым взмахом.
 static func try_nunchaku(enemy: Node2D, base_damage: float, count: int, rng: RandomNumberGenerator = null) -> bool:
 	if count <= 0 or not is_instance_valid(enemy):
 		return false
-	var roll: float = rng.randf() if rng != null else randf()
-	if roll >= nunchaku_chance(count):
+	if not roll_nunchaku(count, rng):
 		return false
 	nunchaku_strike(enemy, nunchaku_extra_damage(base_damage, count))
 	return true
