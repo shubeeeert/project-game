@@ -142,6 +142,39 @@ func _check_player() -> void:
 	player._finish_attack()
 	_check(not player.is_attacking, "attack state must reset after recovery")
 	player._kill_attack_tweens()
+
+	# «Нунчаки»: дополнительный удар — ускоренный второй взмах мечом.
+	player.add_item("nunchaku")
+	player.add_item("nunchaku")
+	player.add_item("nunchaku")
+	player.add_item("nunchaku")
+	var nunchaku_target := Node2D.new()
+	nunchaku_target.global_position = player.global_position + Vector2(120.0, 0.0)
+	root.add_child(nunchaku_target)
+	player.hitbox_area.monitoring = true
+	player.is_attacking = true
+	player._queue_nunchaku_swing(nunchaku_target)
+	_check(player._nunchaku_swing_pending,
+		"nunchaku proc must queue an extra sword swing")
+	player._end_swing()
+	_check(not player._nunchaku_swing_pending,
+		"nunchaku extra swing must start after the main strike")
+	_check(player._slash_tween != null and player._slash_tween.is_valid(),
+		"nunchaku extra hit must animate a fast second swing")
+	_check(absf(angle_difference(player.attack_pivot.rotation, 0.0)) < 0.001,
+		"nunchaku extra swing must face the struck enemy")
+	player._kill_attack_tweens()
+	player._perform_nunchaku_strike(0.0, 1.0, 0.1, 1.0)
+	_check(trail != null and trail.visible,
+		"nunchaku extra swing must show the sword trail")
+	player._end_nunchaku_swing()
+	_check(hitbox != null and not hitbox.monitoring,
+		"nunchaku extra swing must not re-enable the hitbox")
+	player._finish_attack()
+	_check(not player.is_attacking, "nunchaku extra swing must return to idle")
+	player._kill_attack_tweens()
+	nunchaku_target.free()
+
 	_check(player.get_node_or_null("Shadow") != null, "player must have a floor shadow")
 	_check(player.get_node_or_null("EntityGlow") != null, "player must have a neon glow")
 
@@ -414,21 +447,15 @@ func _check_combat_effects() -> void:
 	var nunchaku_after_first: int = nunchaku_target.health.current_health
 	var nunchaku_rng := RandomNumberGenerator.new()
 	nunchaku_rng.seed = 1
+	var nunchaku_children_before: int = room.get_child_count()
 	_check(not CombatEffects.try_nunchaku(nunchaku_target, 10.0, 0, nunchaku_rng),
 		"zero nunchaku must not trigger")
 	_check(CombatEffects.try_nunchaku(nunchaku_target, 10.0, 4, nunchaku_rng),
 		"four nunchaku must always trigger")
 	_check(int(nunchaku_target.health.current_health) == nunchaku_after_first - 20,
 		"four nunchaku must deal 200% extra damage through invincibility")
-	var nunchaku_effect = null
-	for child in room.get_children():
-		if child is Node2D and child.get_child_count() >= 5 and child.get_child(0) is Line2D:
-			nunchaku_effect = child
-			break
-	_check(nunchaku_effect != null, "nunchaku extra hit must spawn a visible effect")
-	if nunchaku_effect != null:
-		_check(nunchaku_effect.global_position == nunchaku_target.global_position,
-			"nunchaku effect must be centered on the struck enemy")
+	_check(room.get_child_count() == nunchaku_children_before,
+		"nunchaku must be animated by the player's sword, not a detached flash")
 
 	player.free()
 	room.free()

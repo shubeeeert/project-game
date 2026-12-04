@@ -5,7 +5,6 @@ extends RefCounted
 ## Урон считается от текущей характеристики урона игрока (PlayerStats).
 
 const LIGHTNING_COLOR: Color = Color(0.65, 0.85, 1.0, 0.95)
-const NUNCHAKU_COLOR: Color = Color(1.0, 0.85, 0.35, 0.95)
 const BURN_DURATION: float = 5.0
 const NUNCHAKU_CHANCE_PER_COPY: float = 0.25
 const NUNCHAKU_DAMAGE_PER_COPY: float = 0.5
@@ -54,12 +53,12 @@ static func try_nunchaku(enemy: Node2D, base_damage: float, count: int, rng: Ran
 	return true
 
 ## Дополнительный удар «Нунчаков»: проходит сквозь неуязвимость, полученную
-## от первой атаки, и не даёт новую (как урон от эффектов).
+## от первой атаки, и не даёт новую (как урон от эффектов). Визуал — второй
+## ускоренный взмах мечом — запускает сам игрок, а не отдельный эффект.
 static func nunchaku_strike(enemy: Node2D, damage: float) -> void:
 	if not is_instance_valid(enemy):
 		return
 	_damage_enemy(enemy, damage)
-	_draw_nunchaku_hit(enemy)
 
 ## «Интерлюдия»: один из трёх случайных эффектов.
 static func trigger_interlude(player: Node2D) -> void:
@@ -147,38 +146,4 @@ static func _draw_lightning(from: Node2D, to: Node2D) -> void:
 	tween.tween_property(line, "modulate:a", 0.0, 0.25)
 	tween.tween_callback(line.queue_free)
 
-## Заметный след повторного удара «Нунчаков»: золотая вспышка,
-## расходящиеся лучи и короткое увеличение. Позиция задаётся уже после
-## добавления в комнату, иначе transform родителя смещает эффект.
-static func _draw_nunchaku_hit(enemy: Node2D) -> void:
-	var room := enemy.get_parent()
-	if room == null or not (room is Node2D) or enemy.get_tree() == null:
-		return
-	var holder := Node2D.new()
-	holder.z_index = 20
-	room.add_child(holder)
-	holder.global_position = enemy.global_position
-	# Восемь лучей: четыре длинных по диагоналям и четыре коротких
-	# по осям, чтобы вспышка читалась на любом фоне.
-	for angle in [0.6, -0.6, PI * 0.5 + 0.6, PI * 0.5 - 0.6, 0.0, PI * 0.5, PI, -PI * 0.5]:
-		var line := Line2D.new()
-		line.width = 4.0
-		line.default_color = NUNCHAKU_COLOR
-		line.antialiased = true
-		var direction := Vector2(cos(angle), sin(angle)) * 26.0
-		line.add_point(-direction)
-		line.add_point(direction)
-		holder.add_child(line)
-	var core := Line2D.new()
-	core.width = 7.0
-	core.default_color = Color(1.0, 0.98, 0.75, 0.95)
-	core.add_point(Vector2(-7, 0))
-	core.add_point(Vector2(7, 0))
-	holder.add_child(core)
-	holder.scale = Vector2(0.45, 0.45)
-	var tween := holder.create_tween()
-	tween.set_parallel(true)
-	tween.tween_property(holder, "scale", Vector2(1.5, 1.5), 0.28).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	tween.tween_property(holder, "modulate:a", 0.0, 0.38).set_delay(0.12)
-	tween.set_parallel(false)
-	tween.tween_callback(holder.queue_free)
+
