@@ -237,6 +237,14 @@ func _on_damage_taken(damage: int, hitbox: HitboxComponent, was_fatal: bool) -> 
 	else:
 		_apply_knockback(hitbox)
 
+## Инструменты разработчика: гарантированно убрать врага из комнаты и
+## засчитать его смерть, даже если он не был помечен как persistent.
+func debug_kill() -> void:
+	if is_respawning:
+		return
+	persistent_death = true
+	_die()
+
 func _die() -> void:
 	if is_respawning:
 		return

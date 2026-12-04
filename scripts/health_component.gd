@@ -8,6 +8,9 @@ signal died()
 @export var max_health: int = 100
 @export var invincibility_duration: float = 0.5
 
+## Режим инструментов разработчика: урон полностью игнорируется.
+var invincible: bool = false
+
 var current_health: int
 var _is_dead: bool = false
 var _invincibility_timer: float = 0.0
@@ -20,7 +23,7 @@ func _physics_process(delta: float) -> void:
 		_invincibility_timer -= delta
 
 func take_damage(amount: int, ignore_invincibility: bool = false, grant_invincibility: bool = true) -> bool:
-	if _is_dead or amount <= 0:
+	if _is_dead or amount <= 0 or invincible:
 		return false
 	if _invincibility_timer > 0 and not ignore_invincibility:
 		return false

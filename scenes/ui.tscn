@@ -5,6 +5,7 @@
 [ext_resource type="Script" uid="uid://ggoej84l5b5" path="res://scripts/skill_bar.gd" id="3_yev5y"]
 [ext_resource type="Script" uid="uid://d3msgjn1f0c2l" path="res://scripts/death_screen.gd" id="4_death"]
 [ext_resource type="Script" path="res://scripts/pause_menu.gd" id="5_pause"]
+[ext_resource type="Script" path="res://scripts/developer_menu.gd" id="6_dev"]
 
 [node name="UI" type="CanvasLayer" unique_id=868192531]
 script = ExtResource("1_nt7q6")
@@ -97,3 +98,6 @@ script = ExtResource("4_death")
 [node name="PauseMenu" type="CanvasLayer" parent="." unique_id=1948271631]
 layer = 40
 script = ExtResource("5_pause")
+
+[node name="DeveloperMenu" type="CanvasLayer" parent="." unique_id=1948271632]
+script = ExtResource("6_dev")

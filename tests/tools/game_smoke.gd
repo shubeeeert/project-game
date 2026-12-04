@@ -14,6 +14,7 @@
 ##   godot --headless --path E:\ill-try --script res://tests/tools/game_smoke.gd
 
 const RoomGrid = preload("res://scripts/room_grid.gd")
+const DevTools = preload("res://scripts/developer_tools.gd")
 
 const SCENES: Dictionary = {
 	"start": "res://scenes/rooms/room_start.tscn",
@@ -60,6 +61,7 @@ func _on_first_frame() -> void:
 	_check_run_economy()
 	_check_enemy_kill_reward()
 	_check_ui_hud()
+	_check_developer_tools()
 	_check_room_clear_reward()
 	_check_shop_key_purchase()
 	var sample := _find_floor_with_lock()
@@ -1203,6 +1205,121 @@ func _check_ui_hud() -> void:
 	_check(difficulty != null and difficulty.text == "Сложность: %.1f" % game_manager.get_difficulty(),
 		"HUD must show current difficulty under the floor map")
 	ui.free()
+
+## Инструменты разработчика: переключатель в паузе, M-меню и каталог врагов.
+func _check_developer_tools() -> void:
+	var player_scene: PackedScene = load("res://scenes/player.tscn")
+	var ui_scene: PackedScene = load("res://scenes/ui.tscn")
+	if player_scene == null or ui_scene == null:
+		_check(false, "developer tools check requires player and ui scenes")
+		return
+
+	var player = player_scene.instantiate()
+	root.add_child(player)
+	var ui = ui_scene.instantiate()
+	root.add_child(ui)
+
+	var pause_menu = ui.get_node_or_null("PauseMenu")
+	_check(pause_menu != null, "pause menu must be part of the UI")
+	if pause_menu != null:
+		var toggle = _find_node_by_name(pause_menu, "DeveloperToolsCheckBox")
+		_check(toggle is CheckBox, "pause settings must contain a developer tools checkbox")
+		if toggle is CheckBox:
+			_check(String(toggle.text) == "Инструменты разработчика",
+				"developer tools checkbox must have a clear Russian label")
+
+	var dev_menu = ui.get_node_or_null("DeveloperMenu")
+	_check(dev_menu != null, "developer menu must be part of the UI")
+	if dev_menu != null:
+		_check(dev_menu.get_node_or_null("Center/Panel") != null, "developer menu must build its panel")
+		_check(dev_menu._section_buttons.size() == DevTools.SECTIONS.size(),
+			"developer menu must build a button for every section")
+
+		var original_enabled := DevTools.is_enabled()
+		DevTools.set_enabled(true, false)
+		var m_event := InputEventKey.new()
+		m_event.physical_keycode = KEY_M
+		m_event.pressed = true
+		dev_menu._unhandled_input(m_event)
+		_check(dev_menu.visible, "M must open the developer menu when enabled")
+		_check(paused, "developer menu must pause the game")
+		for section_id in DevTools.section_ids():
+			dev_menu._show_section(String(section_id))
+			_check(dev_menu._content != null and dev_menu._content.get_child_count() > 0,
+				"developer menu %s section must build its content" % section_id)
+
+		dev_menu._show_section("game")
+		_check(dev_menu._content != null and dev_menu._content.get_child_count() > 0,
+			"developer menu game section must build its content")
+
+		var fire_before: int = player.item_count("fire")
+		dev_menu._give_item("fire", 2)
+		_check(player.item_count("fire") == fire_before + 2,
+			"developer menu must give the requested item copies")
+
+		var skill_manager = player.get_node_or_null("SkillManager")
+		dev_menu._grant_skill(SkillLibrary.FIREBALL)
+		_check(skill_manager.has_skill(SkillLibrary.FIREBALL),
+			"developer menu must grant a skill")
+		var fireball_slot: int = skill_manager.slot_for_skill(SkillLibrary.FIREBALL)
+		var fireball_level: int = skill_manager.get_skill(fireball_slot).level
+		dev_menu._grant_skill(SkillLibrary.FIREBALL)
+		_check(skill_manager.get_skill(fireball_slot).level == fireball_level + 1,
+			"developer menu must upgrade an owned skill")
+
+		var game_manager = root.get_node_or_null("/root/GameManager")
+		var original_difficulty: float = game_manager.get_difficulty()
+		dev_menu._on_difficulty_changed(1.0)
+		_check(is_equal_approx(game_manager.get_difficulty(), 1.0),
+			"developer menu must set the run difficulty")
+		dev_menu._on_difficulty_changed(original_difficulty)
+		var gold_before: int = game_manager.gold
+		game_manager.set_gold(gold_before + 123)
+		_check(game_manager.gold == gold_before + 123, "developer menu must set exact gold")
+		game_manager.set_gold(gold_before)
+		var keys_before: int = game_manager.get_key_count()
+		game_manager.set_keys(keys_before + 2)
+		_check(game_manager.get_key_count() == keys_before + 2, "developer menu must set exact keys")
+		game_manager.set_keys(keys_before)
+
+		dev_menu.close()
+		_check(not dev_menu.visible and not paused, "closing developer menu must resume the game")
+		DevTools.set_enabled(original_enabled, false)
+
+	# Каталог должен находить сцены и обычных врагов, и боссов.
+	var room = load("res://scenes/rooms/room_normal.tscn").instantiate()
+	root.add_child(room)
+	for entry in DevTools.ENEMY_CATALOG:
+		var enemy_id := String(entry["id"])
+		_check(room._scene_for_enemy_type(enemy_id) != null,
+			"room must resolve the %s enemy scene" % enemy_id)
+
+	# Реальный спавн в комнате: обычный враг и босс учитываются в зачистке.
+	var room_data: Dictionary = _map.get_room_data(_map.starting_room)
+	_check(not room_data.is_empty(), "developer spawn check requires generated room data")
+	if not room_data.is_empty():
+		room.setup(room_data)
+		var before: int = room.active_enemies
+		var spawned = room.spawn_debug_enemy("normal")
+		_check(spawned != null, "developer menu must spawn a regular enemy")
+		_check(room.active_enemies == before + 1,
+			"developer-spawned enemy must count toward room clear")
+		var boss = room.spawn_debug_enemy("boss1")
+		_check(boss != null, "developer menu must spawn a boss")
+		_check(room.active_enemies == before + 2,
+			"developer-spawned boss must count toward room clear")
+	room.free()
+	ui.free()
+	player.free()
+
+func _find_node_by_name(node: Node, target_name: String) -> Node:
+	if node.name == target_name:
+		return node
+	for child in node.get_children():
+		var found := _find_node_by_name(child, target_name)
+		if found != null:
+			return found
+	return null
 
 ## Награда за зачистку выдаётся один раз на комнату с врагами.
 func _check_room_clear_reward() -> void:

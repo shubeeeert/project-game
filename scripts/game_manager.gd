@@ -110,6 +110,11 @@ func add_gold(amount: int) -> void:
 	gold += amount
 	gold_changed.emit(gold)
 
+## Точная установка кошелька для инструментов разработчика.
+func set_gold(value: int) -> void:
+	gold = maxi(0, int(value))
+	gold_changed.emit(gold)
+
 func spend_gold(amount: int) -> bool:
 	if amount <= 0:
 		return true
@@ -129,6 +134,11 @@ func add_key(amount: int = 1) -> void:
 	if amount <= 0:
 		return
 	keys += amount
+	keys_changed.emit(keys)
+
+## Точная установка ключей для инструментов разработчика.
+func set_keys(value: int) -> void:
+	keys = maxi(0, int(value))
 	keys_changed.emit(keys)
 
 func spend_key(amount: int = 1) -> bool:

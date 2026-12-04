@@ -39,6 +39,7 @@ func _ready() -> void:
 	layer = 60
 	process_mode = Node.PROCESS_MODE_WHEN_PAUSED
 	visible = false
+	add_to_group("level_up_menu")
 	_build()
 
 

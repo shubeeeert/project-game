@@ -1,0 +1,96 @@
+class_name DeveloperTools
+extends RefCounted
+
+## Состояние инструментов разработчика и справочники для отладочного меню.
+##
+## Настройка хранится в user://developer_tools.cfg, чтобы переключатель в меню
+## паузы не сбрасывался между запусками. Само меню живёт отдельным CanvasLayer
+## и открывается клавишей M только при включённых инструментах.
+
+const CONFIG_PATH := "user://developer_tools.cfg"
+const CONFIG_SECTION := "developer_tools"
+const CONFIG_KEY_ENABLED := "enabled"
+
+## Разделы меню. Порядок задаёт порядок кнопок в боковой панели.
+const SECTIONS: Array = [
+	{"id": "character", "name": "Персонаж", "hint": "Здоровье, характеристики, опыт и ресурсы."},
+	{"id": "enemies", "name": "Враги", "hint": "Спавн и мгновенная зачистка комнаты."},
+	{"id": "items", "name": "Предметы", "hint": "Выдача любых предметов по одному или пачкой."},
+	{"id": "skills", "name": "Навыки", "hint": "Выдача, улучшение и сброс навыков."},
+	{"id": "game", "name": "Игра", "hint": "Сложность, этаж, таймер и seed забега."},
+]
+
+## Все типы врагов, доступные для спавна. boss=true отделяет боссов в меню.
+const ENEMY_CATALOG: Array = [
+	{"id": "normal", "name": "Обычный", "hint": "Базовый враг, преследует игрока.", "boss": false},
+	{"id": "fast", "name": "Быстрый", "hint": "Быстрый и хрупкий преследователь.", "boss": false},
+	{"id": "elite", "name": "Элитный", "hint": "Больше здоровья и урона.", "boss": false},
+	{"id": "shooting", "name": "Стреляющий", "hint": "Атакует снарядами на дистанции.", "boss": false},
+	{"id": "jumping", "name": "Прыгающий", "hint": "Совершает прыжковые атаки.", "boss": false},
+	{"id": "chaotic", "name": "Хаотичный", "hint": "Двигается непредсказуемо.", "boss": false},
+	{"id": "boss1", "name": "Босс 1 — Блёб", "hint": "Слайм первого этажа.", "boss": true},
+	{"id": "boss2", "name": "Босс 2 — Раствор", "hint": "Блоб второго этажа.", "boss": true},
+	{"id": "boss3", "name": "Босс 3 — Микросхема", "hint": "Трёхглазый блоб третьего этажа.", "boss": true},
+]
+
+static var _enabled: bool = false
+static var _loaded: bool = false
+
+## Включены ли инструменты разработчика. При первом обращении читает конфиг.
+static func is_enabled() -> bool:
+	_ensure_loaded()
+	return _enabled
+
+## Включает или выключает инструменты. persist=false нужен тестам, чтобы не
+## трогать пользовательский конфиг.
+static func set_enabled(value: bool, persist: bool = true) -> void:
+	_loaded = true
+	_enabled = value
+	if persist:
+		_save()
+
+## Сбрасывает кэш, чтобы следующее обращение перечитало файл. Полезно тестам.
+static func reload() -> void:
+	_loaded = false
+	_enabled = false
+
+static func section_ids() -> Array:
+	var ids: Array = []
+	for section in SECTIONS:
+		ids.append(String(section["id"]))
+	return ids
+
+static func section_name(section_id: String) -> String:
+	for section in SECTIONS:
+		if String(section["id"]) == section_id:
+			return String(section["name"])
+	return section_id
+
+static func enemy_name(enemy_id: String) -> String:
+	for entry in ENEMY_CATALOG:
+		if String(entry["id"]) == enemy_id:
+			return String(entry["name"])
+	return enemy_id
+
+static func enemies(bosses: bool = false) -> Array:
+	var result: Array = []
+	for entry in ENEMY_CATALOG:
+		if bool(entry.get("boss", false)) == bosses:
+			result.append(entry)
+	return result
+
+static func _ensure_loaded() -> void:
+	if _loaded:
+		return
+	_loaded = true
+	var config := ConfigFile.new()
+	if config.load(CONFIG_PATH) != OK:
+		return
+	_enabled = bool(config.get_value(CONFIG_SECTION, CONFIG_KEY_ENABLED, false))
+
+static func _save() -> void:
+	var config := ConfigFile.new()
+	config.set_value(CONFIG_SECTION, CONFIG_KEY_ENABLED, _enabled)
+	var err := config.save(CONFIG_PATH)
+	if err != OK:
+		push_warning("Не удалось сохранить настройки разработчика: %s" % error_string(err))

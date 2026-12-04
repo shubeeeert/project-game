@@ -613,9 +613,11 @@ func _spawn_enemies() -> void:
 ## Динамический призыв врага (атака босса). Враг сразу учитывается в
 ## active_enemies, поэтому комната не откроется, пока его не убьют.
 func summon_enemy(enemy_type: String, cell: Vector2i) -> Node2D:
-	if not enemy_scenes.has(enemy_type) or not is_valid_grid_pos(cell):
+	if not is_valid_grid_pos(cell):
 		return null
-	var scene: PackedScene = enemy_scenes[enemy_type]
+	var scene := _scene_for_enemy_type(enemy_type)
+	if scene == null:
+		return null
 	var enemy = scene.instantiate()
 	enemy.global_position = grid_to_world(cell)
 	enemy.persistent_death = true
@@ -624,6 +626,52 @@ func summon_enemy(enemy_type: String, cell: Vector2i) -> Node2D:
 	active_enemies += 1
 	_room_had_enemies = true
 	return enemy
+
+## Инструменты разработчика: спавн любого врага, включая боссов, в свободной
+## клетке рядом с игроком. Возвращает созданного врага или null.
+func spawn_debug_enemy(enemy_type: String, cell: Vector2i = Vector2i(-1, -1)) -> Node2D:
+	var scene := _scene_for_enemy_type(enemy_type)
+	if scene == null:
+		return null
+	if not is_valid_grid_pos(cell):
+		cell = _debug_spawn_cell()
+	var enemy = scene.instantiate()
+	enemy.global_position = grid_to_world(cell)
+	enemy.persistent_death = true
+	enemy.set_action_delay(0.5)
+	add_child(enemy)
+	active_enemies += 1
+	_room_had_enemies = true
+	return enemy
+
+## Сцена врага по строковому id: обычные типы, "boss" (по этажу) и boss1..3.
+func _scene_for_enemy_type(enemy_type: String) -> PackedScene:
+	if enemy_type == "boss":
+		return boss_scene_for_floor(MapGenerator.floor_index)
+	if enemy_type.begins_with("boss"):
+		var suffix := enemy_type.substr(4)
+		if suffix.is_valid_int():
+			var boss_scene: PackedScene = boss_scenes.get(int(suffix), null)
+			return boss_scene
+	return enemy_scenes.get(enemy_type, null)
+
+## Клетка в 2–4 шагах от игрока, не занятая дверьми и границей комнаты.
+func _debug_spawn_cell() -> Vector2i:
+	var player := get_tree().get_first_node_in_group("player") as Node2D
+	if player == null:
+		return get_random_grid_position()
+	var player_cell := world_to_grid(to_local(player.global_position))
+	var candidates := get_spawnable_grid_positions([player_cell])
+	var near: Array[Vector2i] = []
+	for cell in candidates:
+		var distance := maxi(absi(cell.x - player_cell.x), absi(cell.y - player_cell.y))
+		if distance >= 2 and distance <= 4:
+			near.append(cell)
+	if near.is_empty():
+		near = candidates
+	if near.is_empty():
+		return Vector2i(RoomGrid.WIDTH / 2, RoomGrid.HEIGHT / 2)
+	return near[randi() % near.size()]
 
 # ============================================
 # ПРЕПЯТСТВИЯ

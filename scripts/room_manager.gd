@@ -58,7 +58,13 @@ func _make_run_seed() -> int:
 
 ## Переход на следующий этаж. Вызывается из портала в комнате босса.
 func advance_floor() -> void:
-	GameManager.set_floor(GameManager.current_floor + 1)
+	load_floor(GameManager.current_floor + 1)
+
+## Загрузка выбранного этажа. Используется порталом и инструментами
+## разработчика: карта перегенерируется, игрок возвращается в стартовую
+## комнату, предметы и характеристики при этом сохраняются.
+func load_floor(value: int) -> void:
+	GameManager.set_floor(value)
 	MapGenerator.go_to_floor(GameManager.current_floor)
 	GameManager.notify_keys_changed()
 	room_history.clear()

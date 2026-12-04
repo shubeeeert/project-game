@@ -4,6 +4,7 @@ extends CanvasLayer
 ## поэтому узел работает в режиме PROCESS_MODE_ALWAYS.
 
 const MAIN_MENU_SCENE := "res://scenes/main_menu.tscn"
+const DevTools = preload("res://scripts/developer_tools.gd")
 
 @export var button_size: Vector2 = Vector2(300, 52)
 @export var font_size: int = 22
@@ -16,6 +17,7 @@ func _ready() -> void:
 	layer = 40
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	visible = false
+	add_to_group("pause_menu")
 	_build_ui()
 
 # ============================================
@@ -108,6 +110,21 @@ func _build_settings_panel() -> PanelContainer:
 	fs.toggled.connect(_on_fullscreen_toggled)
 	box.add_child(fs)
 
+	var dev_tools := CheckBox.new()
+	dev_tools.name = "DeveloperToolsCheckBox"
+	dev_tools.text = "Инструменты разработчика"
+	dev_tools.add_theme_font_size_override("font_size", font_size)
+	dev_tools.button_pressed = DevTools.is_enabled()
+	dev_tools.toggled.connect(_on_developer_tools_toggled)
+	box.add_child(dev_tools)
+
+	var dev_hint := Label.new()
+	dev_hint.name = "DeveloperToolsHint"
+	dev_hint.text = "Клавиша M открывает меню параметров игры."
+	dev_hint.add_theme_font_size_override("font_size", 14)
+	dev_hint.add_theme_color_override("font_color", Color(0.62, 0.72, 0.84))
+	box.add_child(dev_hint)
+
 	box.add_child(_make_button("Назад", func(): _show_panel(_main_box)))
 	return panel
 
@@ -159,6 +176,13 @@ func _unhandled_input(event: InputEvent) -> void:
 		var player := get_tree().get_first_node_in_group("player")
 		if player != null and player.get("is_dead"):
 			return
+		# Меню разработчика и выбор навыка обрабатывают Esc сами.
+		var dev_menu := get_tree().get_first_node_in_group("developer_menu")
+		if dev_menu != null and dev_menu.visible:
+			return
+		var level_up := get_tree().get_first_node_in_group("level_up_menu")
+		if level_up != null and level_up.visible:
+			return
 		if not visible:
 			open()
 		elif _settings_panel.visible or _confirm_panel.visible:
@@ -168,6 +192,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 func open() -> void:
+	var dev_menu := get_tree().get_first_node_in_group("developer_menu")
+	if dev_menu != null and dev_menu.visible and dev_menu.has_method("close"):
+		dev_menu.close()
 	_show_panel(_main_box)
 	visible = true
 	get_tree().paused = true
@@ -197,3 +224,7 @@ func _on_fullscreen_toggled(enabled: bool) -> void:
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
 	else:
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
+
+func _on_developer_tools_toggled(enabled: bool) -> void:
+	DevTools.set_enabled(enabled)
+	GameManager.show_message("Инструменты разработчика: %s" % ("вкл" if enabled else "выкл"))
