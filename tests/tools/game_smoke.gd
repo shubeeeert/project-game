@@ -352,6 +352,15 @@ func _check_level_up_menu_hotkeys() -> void:
 	_check(not owned_card_text.contains("Поджигающий"), "owned skill card must not show a description")
 	_check(owned_card_text.contains("→"), "owned skill card must show stat change only")
 	_check(not owned_card_text.contains("КД:"), "owned skill card must not show unchanged stats")
+
+	# «Сила земли» показывает радиус и его рост при улучшении.
+	manager.set_skill(2, SkillLibrary.create(SkillLibrary.EARTH_PULSE))
+	menu._choices = [manager.get_skill(2)]
+	menu._refresh()
+	var earth_card_text: String = owned_cards.get_child(0).get_child(0).get_parsed_text()
+	_check(earth_card_text.contains("Радиус"), "earth pulse card must show the radius stat")
+	_check(earth_card_text.contains("2.0") and earth_card_text.contains("2.5"),
+		"earth pulse card must preview radius growth from 2.0 to 2.5 cells")
 	menu.close()
 
 	menu.free()
@@ -571,6 +580,14 @@ func _check_skill_execution() -> void:
 		"earth pulse must deal player-scaled damage inside 2 cells")
 	_check(far_target.health.current_health == far_hp_before,
 		"earth pulse must not hit enemies outside 2 cells")
+
+	# На втором уровне радиус растёт до 2.5 клеток и достаёт цель на 160px.
+	earth.upgrade()
+	earth.reset_cooldown()
+	far_hp_before = far_target.health.current_health
+	earth.use(user)
+	_check(far_target.health.current_health == far_hp_before - earth.damage_for(user),
+		"upgraded earth pulse radius must reach 2.5 cells")
 
 	# Рывок ветра: урон только после завершения, одна цель = базовый урон.
 	var wind_target = enemy_scene.instantiate()

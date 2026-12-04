@@ -2,21 +2,29 @@ extends Skill
 class_name EarthPulseSkill
 
 const RADIUS_CELLS: float = 2.0
+const RADIUS_GROWTH_PER_LEVEL: float = 0.25
 
 func _init() -> void:
 	skill_id = SkillLibrary.EARTH_PULSE
 	skill_name = "Сила земли"
-	description = "Волна камней радиусом 2 клетки. Снимает поджог. Урон: 100% + 25% за уровень."
+	description = "Волна камней радиусом 2 клетки (+25% за уровень). Снимает поджог. Урон: 100% + 25% за уровень."
 	cooldown = 15.0
 	elements = [Elements.EARTH]
 
 func damage_multiplier() -> float:
 	return 1.0 + 0.25 * float(level)
 
+## Радиус растёт на 25% базового значения за каждый уровень после первого.
+func radius_multiplier() -> float:
+	return 1.0 + RADIUS_GROWTH_PER_LEVEL * float(level - 1)
+
+func radius_cells() -> float:
+	return RADIUS_CELLS * radius_multiplier()
+
 func _execute(user: Node2D) -> void:
 	if user == null:
 		return
-	var radius := RADIUS_CELLS * 64.0
+	var radius := radius_cells() * 64.0
 	var targets: Array = []
 	var tree := user.get_tree()
 	if tree != null:

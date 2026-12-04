@@ -292,6 +292,19 @@ func _render_card(button: Button, skill: Skill) -> void:
 		"old": old_damage_text,
 		"new": "%s (%d)" % [_percent(new_multiplier), new_damage],
 	})
+
+	# Навыки с областью действия показывают радиус и его рост от уровня.
+	var new_radius: float = preview.radius_cells()
+	if new_radius > 0.0:
+		var old_radius_text: String = ""
+		if show_old:
+			old_radius_text = _cells(owned.radius_cells())
+		stats.append({
+			"label": "Радиус",
+			"old": old_radius_text,
+			"new": _cells(new_radius),
+		})
+
 	for stat in stats:
 		_render_stat_line(info, String(stat["label"]), String(stat["old"]), String(stat["new"]), show_old)
 		info.newline()
@@ -330,6 +343,10 @@ func _pop_style(info: RichTextLabel) -> void:
 
 func _percent(value: float) -> String:
 	return "%d%%" % int(roundf(value * 100.0))
+
+
+func _cells(value: float) -> String:
+	return "%s клетки" % String.num(value, 1)
 
 
 func _on_skill_selected(index: int) -> void:

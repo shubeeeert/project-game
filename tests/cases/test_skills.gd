@@ -18,6 +18,7 @@ func run() -> void:
 	assert_eq(fireball.damage_for(stats), 15, "fireball level 1 damage (150% of player damage)")
 	assert_eq(fireball.cooldown, 10.0, "fireball cooldown")
 	assert_eq(fireball.get_elements(), [Elements.FIRE], "fireball must be fire")
+	assert_eq(fireball.radius_cells(), 0.0, "skills without an area must have zero radius")
 
 	var ice := SkillLibrary.create(SkillLibrary.ICE_SLASH)
 	assert_eq(ice.damage_for(stats), 10, "ice slash level 1 damage (100% of player damage)")
@@ -34,6 +35,7 @@ func run() -> void:
 	assert_eq(earth.damage_for(stats), 13, "earth pulse level 1 damage (125% of player damage)")
 	assert_eq(earth.cooldown, 15.0, "earth pulse cooldown")
 	assert_eq(earth.get_elements(), [Elements.EARTH], "earth pulse must be earth")
+	assert_eq(earth.radius_cells(), 2.0, "earth pulse level 1 radius must be 2 cells")
 
 	fireball.upgrade()
 	assert_eq(fireball.damage_for(stats), 18, "fireball level 2 damage (180% of player damage)")
@@ -43,6 +45,9 @@ func run() -> void:
 	assert_eq(wind.damage_for(stats), 5, "wind dash level 2 damage (50% of player damage per hit)")
 	earth.upgrade()
 	assert_eq(earth.damage_for(stats), 15, "earth pulse level 2 damage (150% of player damage)")
+	assert_eq(earth.radius_cells(), 2.5, "earth pulse level 2 radius must grow by 25%")
+	earth.upgrade()
+	assert_eq(earth.radius_cells(), 3.0, "earth pulse level 3 radius must grow by another 25%")
 
 	stats.damage = 20.0
 	assert_eq(fireball.damage_for(stats), 36, "skill damage must scale with player damage")

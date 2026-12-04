@@ -630,11 +630,11 @@ func _on_attack_hit(area: Area2D) -> void:
 	if nunchaku > 0:
 		CombatEffects.try_nunchaku(enemy, damage, nunchaku)
 
-## «Яблоко Содома»: шанс 10% вернуть половину полученного урона через 0.5 с.
+## «Яблоко Содома»: шанс 40% вернуть половину полученного урона через 0.5 с.
 func _on_health_damage_taken(amount: int) -> void:
 	if item_count("sodom_apple") <= 0 or amount <= 0:
 		return
-	if randf() >= 0.10:
+	if randf() >= 0.40:
 		return
 	var heal_amount := int(round(float(amount) * 0.5))
 	if heal_amount <= 0:

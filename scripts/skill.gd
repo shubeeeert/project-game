@@ -80,6 +80,11 @@ func get_player_damage(user: Node) -> float:
 func damage_multiplier() -> float:
 	return 0.0
 
+##Радиус навыка в клетках. 0 — у навыка нет радиусной характеристики.
+##Наследники с областью действия переопределяют метод с учётом уровня.
+func radius_cells() -> float:
+	return 0.0
+
 ##Итоговый целочисленный урон с учётом текущего урона игрока.
 ##hit_count используется рывком ветра: формула умножается на число задетых врагов.
 func damage_for(user: Node, hit_count: int = 1) -> int:
