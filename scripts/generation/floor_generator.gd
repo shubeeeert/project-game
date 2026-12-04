@@ -178,7 +178,8 @@ func _repository() -> RefCounted:
 func _build_fallback(seed_value: int, floor_index: int, tuning: Dictionary, rng: RefCounted, request: Dictionary) -> Dictionary:
 	var min_rooms := maxi(5, int(tuning.get("min_rooms", 5)))
 	var max_rooms := maxi(6, int(tuning.get("max_rooms", min_rooms)))
-	var line_length: int = clampi(min_rooms - 1, 4, max_rooms - 1)
+	var side_count := 5
+	var line_length: int = clampi(min_rooms - side_count, 4, max_rooms - side_count)
 	var floor_data := Types.make_floor(seed_value, floor_index)
 	floor_data["biome_id"] = String(request.get("biome_id", "basement"))
 	var rooms: Dictionary = {}
@@ -200,17 +201,29 @@ func _build_fallback(seed_value: int, floor_index: int, tuning: Dictionary, rng:
 				"kind": "spine"
 			})
 		previous = room_id
-	# TREASURE на отдельной ветке.
-	var treasure_pos := Vector2i(1, 1)
-	var treasure_id := Ids.room_id(floor_index, treasure_pos)
-	rooms[treasure_id] = Types.make_room(treasure_id, "TREASURE", treasure_pos)
-	rooms[treasure_id]["floor_index"] = floor_index
-	edges.append({
-		"id": Ids.edge_id(Ids.room_id(floor_index, Vector2i(1, 0)), treasure_id),
-		"from": Ids.room_id(floor_index, Vector2i(1, 0)),
-		"to": treasure_id,
-		"kind": "branch"
-	})
+	# 3-4 сокровищницы и магазин на отдельных тупиках. Эта резервная
+	# структура тоже должна давать полноценный этаж, а не одну награду.
+	var side_specs: Array = [
+		{"pos": Vector2i(1, 1), "type": "TREASURE"},
+		{"pos": Vector2i(3, 1), "type": "TREASURE"},
+		{"pos": Vector2i(5, 1), "type": "TREASURE"},
+		{"pos": Vector2i(7, 1), "type": "TREASURE"},
+		{"pos": Vector2i(1, -1), "type": "SHOP"}
+	]
+	for spec in side_specs:
+		var side_pos: Vector2i = spec["pos"]
+		var parent_pos := Vector2i(side_pos.x, 0)
+		if not rooms.has(Ids.room_id(floor_index, parent_pos)):
+			continue
+		var side_id := Ids.room_id(floor_index, side_pos)
+		rooms[side_id] = Types.make_room(side_id, String(spec["type"]), side_pos)
+		rooms[side_id]["floor_index"] = floor_index
+		edges.append({
+			"id": Ids.edge_id(Ids.room_id(floor_index, parent_pos), side_id),
+			"from": Ids.room_id(floor_index, parent_pos),
+			"to": side_id,
+			"kind": "branch"
+		})
 	floor_data["rooms"] = rooms
 	floor_data["room_order"] = _sorted_room_ids(rooms)
 	floor_data["edges"] = edges

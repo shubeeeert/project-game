@@ -104,17 +104,10 @@ func _on_floor_three_continue() -> void:
 	_clear_end_choice_screen()
 	continue_run()
 
-## Бесконечный режим: возвращаемся на этаж 1, не сбрасывая состояние забега.
-## Предметы и уровень живут на игроке, монеты/ключи/сложность — в GameManager.
+## Бесконечный режим: после третьего босса начинается этаж 4 на 60 комнат,
+## затем этажи 5, 6 и дальше. Состояние забега не сбрасывается.
 func continue_run() -> void:
-	GameManager.set_floor(1)
-	MapGenerator.go_to_floor(1)
-	GameManager.notify_keys_changed()
-	room_history.clear()
-	_heal_player_after_floor()
-	if room_container != null:
-		_load_room_internal(MapGenerator.starting_room, "")
-	GameManager.show_message("ЭТАЖ 1")
+	load_floor(4)
 
 func _on_floor_three_new_run() -> void:
 	get_tree().paused = false

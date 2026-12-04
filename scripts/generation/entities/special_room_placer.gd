@@ -12,7 +12,7 @@ static func populate(room: Dictionary, floor_index: int, pools: RefCounted, budg
 		"BOSS":
 			_place_boss(room, floor_index, pools, budget, rng, safe, occupied, reachable)
 		"TREASURE":
-			_place_reward_item(room, floor_index, pools, rng, occupied, reachable, "rare_item")
+			_place_treasure_items(room, floor_index, rng, occupied, reachable)
 		"SHOP":
 			_place_shop(room, floor_index, pools, rng, occupied, reachable)
 		_:
@@ -32,24 +32,40 @@ static func _place_boss(room, floor_index: int, pools: RefCounted, budget: RefCo
 	room["entities"].append(entity)
 	Factory.reserve_footprint(occupied, cell_value, 2, 2)
 
-static func _place_reward_item(room, floor_index: int, pools: RefCounted, rng: RefCounted, occupied: Dictionary, reachable: Variant, preferred_id: String) -> void:
-	var entry: Dictionary = {}
-	if preferred_id != "":
-		for candidate in pools.eligible_items(floor_index):
-			if String(candidate.get("id", "")) == preferred_id:
-				entry = candidate
-				break
-	if entry.is_empty():
-		var candidates: Array = pools.eligible_items(floor_index)
-		if candidates.is_empty():
-			return
-		entry = candidates[0]
-	var cell_value := _item_cell(room, rng, occupied, reachable)
-	if cell_value.is_empty():
+## В сокровищнице лежат 2-3 случайных предмета прямо на пьедесталах.
+## Сундуков здесь больше нет: предмет подбирается касанием.
+static func _place_treasure_items(room, floor_index: int, rng: RefCounted, occupied: Dictionary, reachable: Variant) -> void:
+	var count := 2
+	if rng != null and rng.has_method("next_int"):
+		count = rng.next_int(2, 3)
+	var pool: Array = Items.ITEM_IDS.duplicate()
+	if pool.is_empty():
 		return
-	var item := Factory.make_item(floor_index, room, entry, cell_value, room.get("items", []).size(), 0)
-	room["items"].append(item)
-	Factory.reserve(occupied, cell_value)
+	if rng != null and rng.has_method("shuffle"):
+		rng.shuffle(pool)
+	else:
+		pool.sort()
+	var room_id := String(room.get("id", ""))
+	for i in range(mini(count, pool.size())):
+		var reward_item_id := String(pool[i])
+		var cell_value := _item_cell(room, rng, occupied, reachable)
+		if cell_value.is_empty():
+			break
+		var stable_id := Ids.item_id(floor_index, room_id, "treasure_" + reward_item_id, i)
+		room["items"].append({
+			"id": stable_id,
+			"item_id": stable_id,
+			"type": reward_item_id,
+			"kind": "pickup",
+			"cell": Types.cell_from(cell_value),
+			"cost": 0,
+			"value": 1,
+			"price": 0,
+			"rarity": "rare",
+			"tags": ["treasure", "item", "loot"],
+			"reward_item_id": reward_item_id
+		})
+		Factory.reserve(occupied, cell_value)
 
 static func _place_shop(room, floor_index: int, pools: RefCounted, rng: RefCounted, occupied: Dictionary, reachable: Variant) -> void:
 	var count := 2
@@ -118,8 +134,13 @@ static func _place_shop(room, floor_index: int, pools: RefCounted, rng: RefCount
 		})
 		Factory.reserve(occupied, npc_cell)
 
-static func _boss_spawn_cell(room: Dictionary, rng: RefCounted, safe: Dictionary, occupied: Dictionary, reachable: Variant) -> Dictionary:
+static func _boss_spawn_cell(room: Dictionary, rng: RefCounted, _safe: Dictionary, occupied: Dictionary, reachable: Variant) -> Dictionary:
+	# Валидатор запрещает боссу стоять на клетках входа, поэтому блокируем
+	# именно зону entrance, а не весь safe: в safe входит и сам спавн босса,
+	# из-за чего 2x2 не находился нигде.
 	var blocked := {}
+	for cell_value in room.get("zones", {}).get("entrance", []):
+		blocked[Types.cell_index(cell_value)] = true
 	var allowed := [Types.TILE_FLOOR, Types.TILE_SPAWN_POINT]
 	for point in room.get("spawn_points", []):
 		if String(point.get("kind", "")) != "boss":

@@ -2,9 +2,12 @@
   "version": "1.0",
   "max_attempts": 3,
   "warnings_max": 5,
-  "min_rooms": 9,
-  "max_rooms": 20,
-  "max_generation_ms": 50.0,
+  "min_rooms": 15,
+  "max_rooms": 60,
+  "max_spine_length": 24,
+  "treasure_rooms_min": 3,
+  "treasure_rooms_max": 4,
+  "max_generation_ms": 500.0,
   "validate_ms": 10.0,
   "repair_ms": 20.0,
   "safe_zone_radius": 3,
@@ -39,17 +42,17 @@
     "SHOP": 0.3
   },
   "special_limits": {
-    "TREASURE": 1,
+    "TREASURE": 4,
     "SHOP": 1
   },
   "floors": [
     {
       "floor_index": 1,
-      "target_rooms": 10,
-      "min_rooms": 9,
-      "max_rooms": 13,
-      "spine_length": 5,
-      "boss_depth": 5,
+      "target_rooms": 20,
+      "min_rooms": 15,
+      "max_rooms": 25,
+      "spine_length": 8,
+      "boss_depth": 8,
       "difficulty": 1.0,
       "max_locks": 1,
       "elite_chance": 0.08,
@@ -63,11 +66,11 @@
     },
     {
       "floor_index": 2,
-      "target_rooms": 14,
-      "min_rooms": 11,
-      "max_rooms": 17,
-      "spine_length": 6,
-      "boss_depth": 6,
+      "target_rooms": 35,
+      "min_rooms": 30,
+      "max_rooms": 40,
+      "spine_length": 10,
+      "boss_depth": 10,
       "difficulty": 1.6,
       "max_locks": 2,
       "elite_chance": 0.14,
@@ -81,11 +84,11 @@
     },
     {
       "floor_index": 3,
-      "target_rooms": 18,
-      "min_rooms": 14,
-      "max_rooms": 20,
-      "spine_length": 8,
-      "boss_depth": 8,
+      "target_rooms": 50,
+      "min_rooms": 45,
+      "max_rooms": 55,
+      "spine_length": 12,
+      "boss_depth": 12,
       "difficulty": 2.3,
       "max_locks": 2,
       "elite_chance": 0.2,
@@ -97,5 +100,23 @@
         "SHOP": 0.9
       }
     }
-  ]
+  ],
+  "endless": {
+    "floor_index": 4,
+    "target_rooms": 60,
+    "min_rooms": 60,
+    "max_rooms": 60,
+    "spine_length": 14,
+    "boss_depth": 14,
+    "difficulty": 3.0,
+    "max_locks": 2,
+    "elite_chance": 0.24,
+    "trap_density": 0.26,
+    "allow_loops": true,
+    "allow_locked_doors": true,
+    "special_room_weights": {
+      "TREASURE": 1.0,
+      "SHOP": 0.9
+    }
+  }
 }

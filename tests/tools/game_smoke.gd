@@ -52,6 +52,7 @@ func _on_first_frame() -> void:
 	_check_skills_and_elements()
 	_check_skill_execution()
 	_check_special_rooms_no_enemies()
+	_check_treasure_pickups()
 	_check_chest_always_gives_item()
 	_check_reward_chest_persists()
 	_check_new_enemies()
@@ -419,6 +420,15 @@ func _check_combat_effects() -> void:
 		"four nunchaku must always trigger")
 	_check(int(nunchaku_target.health.current_health) == nunchaku_after_first - 20,
 		"four nunchaku must deal 200% extra damage through invincibility")
+	var nunchaku_effect = null
+	for child in room.get_children():
+		if child is Node2D and child.get_child_count() >= 5 and child.get_child(0) is Line2D:
+			nunchaku_effect = child
+			break
+	_check(nunchaku_effect != null, "nunchaku extra hit must spawn a visible effect")
+	if nunchaku_effect != null:
+		_check(nunchaku_effect.global_position == nunchaku_target.global_position,
+			"nunchaku effect must be centered on the struck enemy")
 
 	player.free()
 	room.free()
@@ -750,6 +760,47 @@ func _check_special_rooms_no_enemies() -> void:
 		if checked >= 8:
 			break
 	_check(checked > 0, "must find at least one SHOP/TREASURE room to verify")
+
+## Сокровищница содержит 2-3 предмета-подбиралки, и каждый выдаёт предмет.
+func _check_treasure_pickups() -> void:
+	_map.use_procedural_generator = true
+	_map.generation_seed = 0
+	_map.floor_index = 1
+	_map.generate_map()
+	var treasure_data: Dictionary = {}
+	for pos in _map.rooms:
+		var data: Dictionary = _map.rooms[pos]
+		if String(data.get("domain_type", "")) == "TREASURE" and (data.get("items", []) as Array).size() >= 2:
+			treasure_data = data
+			break
+	_check(not treasure_data.is_empty(), "smoke floor must contain a TREASURE room with loot")
+	if treasure_data.is_empty():
+		return
+	var room = _instantiate_room(String(treasure_data.get("type", "normal")), _map.current_room_pos)
+	if room == null:
+		_check(false, "TREASURE room scene must instantiate")
+		return
+	room.setup(treasure_data)
+	var pickups: Array = []
+	for feature in room.features:
+		if String(feature.feature_kind) == "pickup":
+			pickups.append(feature)
+	_check(pickups.size() >= 2, "TREASURE room must spawn 2-3 pickup features")
+	if not pickups.is_empty():
+		var player_scene: PackedScene = load("res://scenes/player.tscn")
+		var player = player_scene.instantiate()
+		player.add_to_group("player")
+		root.add_child(player)
+		var before := 0
+		for item_id in player.items:
+			before += int(player.items[item_id])
+		pickups[0]._on_body_entered(player)
+		var after := 0
+		for item_id in player.items:
+			after += int(player.items[item_id])
+		_check(after == before + 1, "treasure pickup must grant exactly one item")
+		player.free()
+	room.free()
 
 ## Сундук всегда выдаёт случайный предмет вместе с монетами.
 func _check_chest_always_gives_item() -> void:
@@ -1108,8 +1159,9 @@ func _check_floor_three_choice() -> void:
 		choice_screen._on_continue_pressed()
 	_check(not paused, "continue must unpause the game")
 
-	_check(game_manager.current_floor == 1, "continue must return the run to floor 1")
-	_check(_map.floor_index == 1, "continue must regenerate floor 1")
+	_check(game_manager.current_floor == 4, "continue must start the endless run on floor 4")
+	_check(_map.floor_index == 4, "continue must regenerate floor 4")
+	_check(_map.rooms.size() == 60, "endless floor 4 must contain exactly 60 rooms")
 	_check(game_manager.gold == 123, "continue must preserve gold")
 	_check(game_manager.keys == 4, "continue must preserve keys")
 	_check(absf(game_manager.difficulty - difficulty_before) < 0.0001,
@@ -1186,6 +1238,11 @@ func _check_ui_hud() -> void:
 	if scene == null:
 		_check(false, "ui.tscn must load for HUD check")
 		return
+	# Для проверки миникарты нужен большой этаж: босс заведомо далеко.
+	_map.use_procedural_generator = true
+	_map.generation_seed = 0
+	_map.floor_index = 3
+	_map.generate_map()
 	var ui = scene.instantiate()
 	root.add_child(ui)
 	var game_manager = root.get_node_or_null("/root/GameManager")
@@ -1204,6 +1261,48 @@ func _check_ui_hud() -> void:
 	var difficulty := ui.get_node_or_null("MinimapContainer/Minimap/DifficultyLabel") as Label
 	_check(difficulty != null and difficulty.text == "Сложность: %.1f" % game_manager.get_difficulty(),
 		"HUD must show current difficulty under the floor map")
+	var minimap = ui.get_node_or_null("MinimapContainer/Minimap")
+	var boss_pos: Vector2i = _map.boss_room_position
+	_check(minimap != null, "HUD must contain the minimap")
+	if minimap != null and boss_pos != Vector2i(-1, -1):
+		# Босс либо виден в локальном окне красной клеткой, либо за его
+		# пределами отмечен стрелкой направления. Одно из двух обязано быть.
+		var start_delta: Vector2i = boss_pos - _map.current_room_pos
+		var boss_in_window: bool = absi(start_delta.x) <= int(minimap.max_visible_range) and absi(start_delta.y) <= int(minimap.max_visible_range)
+		if boss_in_window:
+			_check(minimap._room_cells.has(boss_pos),
+				"minimap must mark the boss room inside the local window")
+			if minimap._room_cells.has(boss_pos):
+				var boss_cell = minimap._room_cells[boss_pos]
+				_check(boss_cell.color == Color(0.9, 0.2, 0.2, 1.0),
+					"boss room must be marked red on the minimap")
+		else:
+			_check(minimap._boss_arrow != null and minimap._boss_arrow.visible,
+				"minimap must show a direction arrow when the boss is outside the local window")
+		var far_pos: Vector2i = _map.starting_room
+		var far_delta := boss_pos - far_pos
+		if absi(far_delta.x) <= minimap.max_visible_range and absi(far_delta.y) <= minimap.max_visible_range:
+			for pos in _map.rooms:
+				var delta: Vector2i = boss_pos - pos
+				if absi(delta.x) > minimap.max_visible_range or absi(delta.y) > minimap.max_visible_range:
+					far_pos = pos
+					break
+		_map.current_room_pos = far_pos
+		minimap._rebuild_map()
+		_check(minimap._boss_arrow != null and minimap._boss_arrow.visible,
+			"minimap must show a direction arrow when the boss is outside the local window")
+		_map.current_room_pos = boss_pos
+		minimap._rebuild_map()
+		_check(minimap._room_cells.has(boss_pos),
+			"minimap must mark the boss room when it is the current room")
+		if minimap._room_cells.has(boss_pos):
+			var boss_cell = minimap._room_cells[boss_pos]
+			_check(boss_cell.color == Color(0.9, 0.2, 0.2, 1.0),
+				"boss room must be marked red on the minimap")
+		_check(minimap._boss_arrow == null or not minimap._boss_arrow.visible,
+			"minimap must hide the arrow when the boss is inside the local window")
+		_map.current_room_pos = _map.starting_room
+		minimap._rebuild_map()
 	ui.free()
 
 ## Инструменты разработчика: переключатель в паузе, M-меню и каталог врагов.

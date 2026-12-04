@@ -4,6 +4,10 @@ extends RefCounted
 ## Данные встроены по умолчанию, но могут быть заменены таблицами из JSON.
 ## Никакой движковой логики.
 
+## Контентные таблицы описаны для этажей 1-3. Бесконечные этажи 4+
+## используют тот же пул, иначе на них не остаётся врагов и босса.
+const MAX_CONTENT_FLOOR: int = 3
+
 var enemies: Array = []
 var traps: Array = []
 var items: Array = []
@@ -54,10 +58,10 @@ func _load_builtin() -> void:
 	]
 
 func eligible_enemies(floor_index: int) -> Array:
-	return _filter_by_floor(enemies, "min_floor", "max_floor", floor_index, "threat_cost")
+	return _filter_by_floor(enemies, "min_floor", "max_floor", mini(floor_index, MAX_CONTENT_FLOOR), "threat_cost")
 
 func eligible_traps(floor_index: int) -> Array:
-	return _filter_by_floor(traps, "min_floor", "max_floor", floor_index, "hazard_cost")
+	return _filter_by_floor(traps, "min_floor", "max_floor", mini(floor_index, MAX_CONTENT_FLOOR), "hazard_cost")
 
 func eligible_items(floor_index: int, kind: String = "") -> Array:
 	var result: Array = []

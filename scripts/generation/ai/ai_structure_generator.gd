@@ -70,7 +70,7 @@ func _predict(tuning: Dictionary, rng: RefCounted, floor_index: int) -> Dictiona
 	if Runtime.output_size("structure") != 3:
 		return {}
 	var features: Array = [
-		float(floor_index) / 3.0,
+		clampf(float(floor_index) / 4.0, 0.0, 1.0),
 		clampf(float(tuning.get("difficulty", 1.0)) / 3.0, 0.0, 1.0)
 	]
 	for i in range(4):
@@ -78,10 +78,22 @@ func _predict(tuning: Dictionary, rng: RefCounted, floor_index: int) -> Dictiona
 	var output: PackedFloat32Array = Runtime.forward("structure", features)
 	if output.size() != 3:
 		return {}
-	var min_rooms: int = maxi(3, int(tuning.get("min_rooms", 9)))
-	var max_rooms: int = maxi(min_rooms, int(tuning.get("max_rooms", 20)))
-	var target: int = clampi(int(roundf(9.0 + output[0] * 12.0)), min_rooms, max_rooms)
-	var spine: int = clampi(int(roundf(2.0 + output[1] * 8.0)), 2, maxi(2, target - 1))
+	var min_rooms: int = maxi(3, int(tuning.get("min_rooms", 15)))
+	var max_rooms: int = maxi(min_rooms, int(tuning.get("max_rooms", 60)))
+	# Модель обучена на нормализованном положении цели внутри диапазона
+	# конкретного этажа, поэтому 15-25 / 30-40 / 45-55 / 60 работают
+	# без переобучения под старые 9-21 комнату.
+	var target: int = clampi(
+		int(roundf(lerpf(float(min_rooms), float(max_rooms), clampf(output[0], 0.0, 1.0)))),
+		min_rooms,
+		max_rooms
+	)
+	var spine_cap: int = maxi(2, mini(int(tuning.get("spine_length", 8)), target - 1))
+	var spine: int = clampi(
+		int(roundf(lerpf(2.0, float(spine_cap), clampf(output[1], 0.0, 1.0)))),
+		2,
+		spine_cap
+	)
 	var allow_loops: bool = output[2] >= 0.5 and bool(tuning.get("allow_loops", true))
 	return {
 		"target_rooms": target,

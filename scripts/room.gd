@@ -730,6 +730,8 @@ func _spawn_features() -> void:
 			feature_kind = "shop_good"
 		elif kind == "shop_key":
 			feature_kind = "shop_key"
+		elif kind == "pickup":
+			feature_kind = "pickup"
 		_spawn_feature(feature_kind, item_data, _cell_from_data(item_data))
 
 	for npc_data in room_data.get("npcs", []):

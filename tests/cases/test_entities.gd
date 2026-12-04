@@ -47,7 +47,12 @@ func _validate_room(room: Dictionary, label: String, seen_ids: Dictionary) -> vo
 	if room_type == "START":
 		assert_eq((room.get("entities", []) as Array).size(), 0, "%s/%s: start room must be empty" % [label, room_id])
 	if room_type == "TREASURE":
-		assert_not_empty(room.get("items", []), "%s/%s: treasure room must contain an item" % [label, room_id])
+		var loot: Array = room.get("items", [])
+		assert_ge(float(loot.size()), 2.0, "%s/%s: treasure room must contain 2-3 items" % [label, room_id])
+		assert_le(float(loot.size()), 3.0, "%s/%s: treasure room must contain 2-3 items" % [label, room_id])
+		for entry in loot:
+			assert_eq(String(entry.get("kind", "")), "pickup", "%s/%s: treasure loot must be a direct pickup" % [label, room_id])
+			assert_not_empty(String(entry.get("reward_item_id", "")), "%s/%s: treasure loot must reference an item" % [label, room_id])
 	if room_type == "SHOP":
 		var priced := 0
 		for item in room.get("items", []):

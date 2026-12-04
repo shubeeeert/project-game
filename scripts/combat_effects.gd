@@ -147,23 +147,38 @@ static func _draw_lightning(from: Node2D, to: Node2D) -> void:
 	tween.tween_property(line, "modulate:a", 0.0, 0.25)
 	tween.tween_callback(line.queue_free)
 
-## Короткий крестообразный след повторного удара «Нунчаков».
+## Заметный след повторного удара «Нунчаков»: золотая вспышка,
+## расходящиеся лучи и короткое увеличение. Позиция задаётся уже после
+## добавления в комнату, иначе transform родителя смещает эффект.
 static func _draw_nunchaku_hit(enemy: Node2D) -> void:
 	var room := enemy.get_parent()
 	if room == null or not (room is Node2D) or enemy.get_tree() == null:
 		return
 	var holder := Node2D.new()
-	holder.global_position = enemy.global_position
-	holder.z_index = 11
+	holder.z_index = 20
 	room.add_child(holder)
-	for angle in [0.6, -0.6]:
+	holder.global_position = enemy.global_position
+	# Восемь лучей: четыре длинных по диагоналям и четыре коротких
+	# по осям, чтобы вспышка читалась на любом фоне.
+	for angle in [0.6, -0.6, PI * 0.5 + 0.6, PI * 0.5 - 0.6, 0.0, PI * 0.5, PI, -PI * 0.5]:
 		var line := Line2D.new()
-		line.width = 3.0
+		line.width = 4.0
 		line.default_color = NUNCHAKU_COLOR
-		var direction := Vector2(cos(angle), sin(angle)) * 18.0
+		line.antialiased = true
+		var direction := Vector2(cos(angle), sin(angle)) * 26.0
 		line.add_point(-direction)
 		line.add_point(direction)
 		holder.add_child(line)
+	var core := Line2D.new()
+	core.width = 7.0
+	core.default_color = Color(1.0, 0.98, 0.75, 0.95)
+	core.add_point(Vector2(-7, 0))
+	core.add_point(Vector2(7, 0))
+	holder.add_child(core)
+	holder.scale = Vector2(0.45, 0.45)
 	var tween := holder.create_tween()
-	tween.tween_property(holder, "modulate:a", 0.0, 0.18)
+	tween.set_parallel(true)
+	tween.tween_property(holder, "scale", Vector2(1.5, 1.5), 0.28).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tween.tween_property(holder, "modulate:a", 0.0, 0.38).set_delay(0.12)
+	tween.set_parallel(false)
 	tween.tween_callback(holder.queue_free)

@@ -17,7 +17,7 @@ func _defaults_are_valid() -> void:
 	var defaults := GenerationConfig.defaults()
 	assert_true(GenerationConfig.validate(defaults).is_empty(), "default config must validate")
 	assert_eq(int(defaults.get("max_attempts", 0)), 3, "default max_attempts must be 3")
-	assert_eq(float(defaults.get("max_generation_ms", 0.0)), 50.0, "default performance budget must be 50 ms")
+	assert_eq(float(defaults.get("max_generation_ms", 0.0)), 500.0, "default performance budget must be 500 ms")
 	assert_eq((defaults.get("floors", []) as Array).size(), 3, "default config must describe three floors")
 	_assert_allowed_type_keys(defaults, "defaults")
 	var normalized := GenerationConfig.from_dict({})

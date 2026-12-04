@@ -400,22 +400,44 @@ static func _ensure_special_content(floor_data: Dictionary, repairs: Array) -> v
 static func _ensure_treasure_item(room: Dictionary, floor_index: int, _rng: RefCounted, repairs: Array) -> void:
 	if not room.get("items", []).is_empty():
 		return
-	var cell_value := _free_center(room)
-	if cell_value.is_empty():
+	var cells: Array = []
+	var first := _free_center(room)
+	if not first.is_empty():
+		cells.append(first)
+	var tiles: Array = room.get("interior", {}).get("tiles", [])
+	if not tiles.is_empty():
+		for y in range(1, Types.HEIGHT - 1):
+			for x in range(1, Types.WIDTH - 1):
+				if int(tiles[y][x]) in [Types.TILE_WALL, Types.TILE_OBSTACLE]:
+					continue
+				if not first.is_empty() and int(first.get("x", -1)) == x and int(first.get("y", -1)) == y:
+					continue
+				cells.append(Types.cell(x, y))
+				if cells.size() >= 2:
+					break
+			if cells.size() >= 2:
+				break
+	if cells.is_empty():
 		return
+	var room_id := String(room.get("id", ""))
 	room["items"] = room.get("items", [])
-	room["items"].append({
-		"id": Ids.item_id(floor_index, String(room.get("id", "")), "rare_item_repair", 0),
-		"type": "rare_item",
-		"kind": "item",
-		"cell": cell_value,
-		"cost": 0,
-		"value": 25,
-		"price": 0,
-		"rarity": "rare",
-		"tags": ["loot", "reward"]
-	})
-	_add_repair(repairs, "TREASURE_ITEM_ADDED", "missing treasure item restored", String(room.get("id", "")))
+	for i in range(cells.size()):
+		var reward_item_id := String(Items.ITEM_IDS[i % Items.ITEM_IDS.size()])
+		var stable_id := Ids.item_id(floor_index, room_id, "treasure_" + reward_item_id + "_repair", i)
+		room["items"].append({
+			"id": stable_id,
+			"item_id": stable_id,
+			"type": reward_item_id,
+			"kind": "pickup",
+			"cell": cells[i],
+			"cost": 0,
+			"value": 1,
+			"price": 0,
+			"rarity": "rare",
+			"tags": ["treasure", "item", "loot"],
+			"reward_item_id": reward_item_id
+		})
+	_add_repair(repairs, "TREASURE_ITEMS_ADDED", "missing treasure items restored", room_id)
 
 static func _ensure_shop_goods(room: Dictionary, floor_index: int, repairs: Array) -> void:
 	var priced := 0

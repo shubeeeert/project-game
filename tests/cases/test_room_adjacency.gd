@@ -4,7 +4,7 @@ extends "res://tests/framework/test_case.gd"
 ##   1. Любые две соседние по сетке комнаты обязаны иметь дверь (и в домене,
 ##      и в payload для MapGenerator/миникарты).
 ##   2. BOSS, TREASURE и SHOP касаются ровно одной комнаты, и эта комната —
-##      обычная (NORMAL).
+##      обычная (NORMAL). Сокровищниц на этаже 3-4.
 
 const Fixtures = preload("res://tests/framework/fixtures.gd")
 const Types = preload("res://scripts/generation/core/generation_types.gd")
@@ -72,10 +72,11 @@ func _check_special_rooms(floor_data: Dictionary, label: String) -> void:
 		if neighbors.size() == 1:
 			assert_eq(String(rooms[neighbors[0]].get("type", "NORMAL")), "NORMAL",
 				"%s: %s room %s must connect to a normal room" % [label, room_type, room_id])
-	# Обязательны BOSS и TREASURE; SHOP размещается по бюджету этажа.
+	# Обязательны BOSS и 3-4 сокровищницы; SHOP размещается по бюджету этажа.
 	assert_eq(boss_count, 1, "%s: floor must contain exactly one BOSS" % label)
-	assert_eq(treasure_count, 1, "%s: floor must contain exactly one TREASURE" % label)
-	assert_ge(float(specials), 2.0, "%s: floor must contain BOSS and TREASURE" % label)
+	assert_ge(float(treasure_count), 3.0, "%s: floor must contain at least three TREASURE rooms" % label)
+	assert_le(float(treasure_count), 4.0, "%s: floor must contain at most four TREASURE rooms" % label)
+	assert_ge(float(specials), 4.0, "%s: floor must contain BOSS and three TREASURE rooms" % label)
 
 
 func _check_payload_doors(floor_data: Dictionary, label: String) -> void:

@@ -99,21 +99,29 @@ func _build_spine_and_branches(floor_index: int, target: int, spine_length: int,
 	rooms[current_id]["domain_type"] = "BOSS"
 	var boss_id := current_id
 
-	# Ветки навешиваем только на комнаты, которые не являются боссом,
-	# и не глубже (spine_length - 2), чтобы босс остался самым глубоким.
-	var depths := Metrics.bfs_depths(rooms, edges, start_id)
+	# Ветки навешиваем на любые комнаты, кроме текущего конца позвоночника.
+	# Глубину не ограничиваем: босс всё равно переезжает на самый глубокий
+	# лист после построения, а короткий позвоночник иначе не добирает комнаты.
 	var attempts := 0
 	while rooms.size() < target and attempts < target * 40:
 		attempts += 1
-		var candidates: Array = []
+		var non_leaves: Array = []
+		var leaves: Array = []
 		for room_id in _sorted_room_ids(rooms):
 			if room_id == boss_id:
 				continue
-			if int(depths.get(room_id, 999)) <= spine_length - 2:
-				candidates.append(room_id)
+			if Metrics.is_leaf(edges, room_id):
+				leaves.append(room_id)
+			else:
+				non_leaves.append(room_id)
+		# Сначала растим ветки от внутренних комнат: каждый такой побег
+		# добавляет лист, а листья нужны сокровищницам. Листья — резерв,
+		# если свободных направлений у внутренних комнат не осталось.
+		rng.shuffle(non_leaves)
+		rng.shuffle(leaves)
+		var candidates: Array = non_leaves + leaves
 		if candidates.is_empty():
 			break
-		rng.shuffle(candidates)
 		var attached := false
 		for base_id in candidates:
 			var base_pos := Types.vec(rooms[base_id]["grid_position"])
@@ -122,7 +130,12 @@ func _build_spine_and_branches(floor_index: int, target: int, spine_length: int,
 				continue
 			var dir: Vector2i = free_dirs[0]
 			var branch_pos := base_pos + dir
-			var chain_length: int = rng.next_int(1, 2)
+			# Короткие ветки дают больше листьев: сокровищницам нужно 3-4
+			# отдельных тупика на каждом этаже. Длинные цепочки оставляем
+			# только большим этажам, чтобы не разрастаться по сетке.
+			var chain_length: int = 1
+			if target > 25 and rng.chance(0.35):
+				chain_length = 2
 			var previous: String = String(base_id)
 			var branch_built := true
 			var added_rooms := 0
@@ -144,7 +157,6 @@ func _build_spine_and_branches(floor_index: int, target: int, spine_length: int,
 				previous = new_id
 				added_rooms += 1
 			if added_rooms > 0:
-				depths = Metrics.bfs_depths(rooms, edges, start_id)
 				attached = true
 				break
 		if not attached:
@@ -160,7 +172,8 @@ func _build_spine_and_branches(floor_index: int, target: int, spine_length: int,
 
 func _build_line_fallback(floor_index: int, min_rooms: int) -> Dictionary:
 	## Минимальная гарантированно валидная структура: линия START -> NORMAL... -> BOSS
-	## плюс TREASURE на отдельной ветке. Используется только как аварийная.
+	## плюс пять нормальных тупиков под 3-4 сокровищницы и магазин. Используется
+	## только как аварийная, но тоже обязана давать полноценный этаж.
 	var rooms: Dictionary = {}
 	var edges: Array = []
 	var positions: Dictionary = {}
@@ -168,7 +181,8 @@ func _build_line_fallback(floor_index: int, min_rooms: int) -> Dictionary:
 	var start_id := Ids.room_id(floor_index, start_pos)
 	_add_room(rooms, positions, start_id, start_pos, "START", floor_index)
 	var previous := start_id
-	var line_length: int = maxi(4, min_rooms - 1)
+	var side_count := 5
+	var line_length: int = maxi(4, min_rooms - side_count)
 	for x in range(1, line_length):
 		var pos := Vector2i(x, 0)
 		var room_id := Ids.room_id(floor_index, pos)
@@ -178,10 +192,20 @@ func _build_line_fallback(floor_index: int, min_rooms: int) -> Dictionary:
 	rooms[previous]["type"] = "BOSS"
 	rooms[previous]["domain_type"] = "BOSS"
 	var boss_id := previous
-	var treasure_pos := Vector2i(2, 1)
-	var treasure_id := Ids.room_id(floor_index, treasure_pos)
-	_add_room(rooms, positions, treasure_id, treasure_pos, "TREASURE", floor_index)
-	_add_edge(edges, Ids.room_id(floor_index, Vector2i(2, 0)), treasure_id, "branch", floor_index)
+	# Тупики с двух сторон линии, через клетку: они касаются только своей
+	# обычной комнаты и не касаются друг друга.
+	var side_positions: Array = [
+		Vector2i(1, 1), Vector2i(3, 1), Vector2i(5, 1), Vector2i(7, 1), Vector2i(1, -1)
+	]
+	for side_pos in side_positions:
+		if not _within_bounds(side_pos) or positions.has(side_pos):
+			continue
+		var parent_pos := Vector2i(int(side_pos.x), 0)
+		if not positions.has(parent_pos):
+			continue
+		var side_id := Ids.room_id(floor_index, side_pos)
+		_add_room(rooms, positions, side_id, side_pos, "NORMAL", floor_index)
+		_add_edge(edges, positions[parent_pos], side_id, "branch", floor_index)
 	return {
 		"rooms": rooms,
 		"edges": edges,

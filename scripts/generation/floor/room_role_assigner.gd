@@ -20,15 +20,39 @@ static func assign(floor_data: Dictionary, config: Dictionary, tuning: Dictionar
 	rng.shuffle(leaves)
 
 	var assigned: Array = []
+	# На каждом этаже 3-4 сокровищницы. Каждая занимает отдельный лист,
+	# поэтому генератор веток оставляет достаточно коротких тупиков.
+	var treasure_min: int = clampi(int(config.get("treasure_rooms_min", 3)), 1, 8)
+	var treasure_max: int = clampi(int(config.get("treasure_rooms_max", 4)), treasure_min, 8)
+	var desired_treasures: int = treasure_min
+	if treasure_max > treasure_min and rng != null and rng.has_method("next_int"):
+		desired_treasures = rng.next_int(treasure_min, treasure_max)
+	var existing_treasures := 0
+	for room_id in rooms:
+		if String(rooms[room_id].get("type", "")) == "TREASURE":
+			existing_treasures += 1
+	for i in range(maxi(0, desired_treasures - existing_treasures)):
+		var chosen := _pick_leaf(leaves, rooms, reserved, assigned, boss_id, "TREASURE", pos_map)
+		if chosen == "":
+			break
+		_set_type(rooms[chosen], "TREASURE")
+		reserved.append(chosen)
+		assigned.append(chosen)
+
+	# Остальные обязательные спецкомнаты (по умолчанию магазин). TREASURE
+	# уже назначен выше в нужном количестве.
 	var required: Array = []
-	for room_type in tuning.get("required_special_rooms", ["TREASURE", "SHOP"]):
+	var required_source: Array = tuning.get("required_special_rooms", ["SHOP"])
+	for room_type in required_source:
 		var required_type := String(room_type)
+		if required_type == "TREASURE":
+			continue
 		if not Types.is_special(required_type):
 			continue
 		if not required.has(required_type):
 			required.append(required_type)
-	if not required.has("TREASURE"):
-		required.append("TREASURE")
+	if required.is_empty() and not tuning.has("required_special_rooms"):
+		required.append("SHOP")
 	for room_type in required:
 		var chosen := _pick_leaf(leaves, rooms, reserved, assigned, boss_id, room_type, pos_map)
 		if chosen != "":

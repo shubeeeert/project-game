@@ -70,8 +70,11 @@ func _title() -> String:
 			return "КЛЮЧ: %d монет" % GameManager.scaled_price(int(data.get("price", 50)))
 		"shop_npc":
 			return "ТОРГОВЕЦ"
+		"pickup":
+			var pickup_id := String(data.get("reward_item_id", ""))
+			return Items.display_name(pickup_id) if pickup_id != "" else "ПРЕДМЕТ"
 		"stairs":
-			if GameManager.current_floor >= 3:
+			if GameManager.current_floor == 3:
 				return "ЗАВЕРШЕНИЕ ЗАБЕГА"
 			return "СЛЕДУЮЩИЙ ЭТАЖ"
 	return ""
@@ -117,6 +120,17 @@ func _draw() -> void:
 			draw_circle(Vector2(0, -8), 7.0, Color(0.95, 0.8, 0.65, 1.0))
 			draw_rect(Rect2(-13, 4, 26, 18), Color(0.2, 0.4, 0.25, 0.95))
 			draw_rect(Rect2(-17, -18, 34, 6), Color(0.85, 0.7, 0.2, 0.95))
+		"pickup":
+			# Предмет сокровищницы: светящийся пьедестал и иконка предмета.
+			draw_circle(Vector2(0, 4), 18.0, Color(0.95, 0.78, 0.25, 0.22))
+			draw_rect(Rect2(-15, 8, 30, 8), Color(0.5, 0.32, 0.1, 0.95))
+			var pickup_id := String(data.get("reward_item_id", ""))
+			var pickup_texture := ItemSprites.texture_for(pickup_id) if pickup_id != "" else null
+			if pickup_texture:
+				draw_texture_rect(pickup_texture, Rect2(-16, -24, 32, 32), false)
+			else:
+				draw_circle(Vector2(0, -7), 12.0, Color(0.98, 0.82, 0.28, 1.0))
+				draw_circle(Vector2(-4, -11), 4.0, Color(1, 1, 1, 0.5))
 		"stairs":
 			draw_circle(Vector2.ZERO, 22.0, Color(0.15, 0.3, 0.85, 0.55))
 			draw_circle(Vector2.ZERO, 15.0, Color(0.3, 0.55, 1.0, 0.8))
@@ -146,6 +160,8 @@ func _on_body_entered(body: Node2D) -> void:
 		"chest":
 			if not _try_open_chest(body):
 				return
+		"pickup":
+			_pick_up(body)
 		"key":
 			_activate(body)
 		_:
@@ -160,6 +176,17 @@ func _activate(body: Node2D) -> void:
 			_take_key()
 		"chest":
 			_open_chest(body)
+
+## Предмет из сокровищницы подбирается сразу, без ключа и без сундука.
+func _pick_up(body: Node2D) -> void:
+	var reward_item_id := String(data.get("reward_item_id", ""))
+	if reward_item_id == "":
+		reward_item_id = Items.random_item_id()
+	var claimed_id := String(data.get("item_id", data.get("id", "")))
+	MapGenerator.mark_item_claimed(claimed_id)
+	if body.has_method("add_item"):
+		body.add_item(reward_item_id)
+	GameManager.show_message("Сокровище: %s" % Items.display_name(reward_item_id))
 
 func _take_key() -> void:
 	var key_id := String(data.get("key_id", ""))
@@ -236,10 +263,11 @@ func _enter_stairs() -> void:
 		return
 	_used = true
 	GameManager.show_message("Этаж пройден!")
-	if GameManager.current_floor >= 3:
-		# После третьего босса забег можно продолжить с этажа 1 или завершить.
+	if GameManager.current_floor == 3:
+		# После третьего босса забег можно продолжить с 4 этажа или завершить.
 		RoomManager.show_end_choice()
 		return
+	# Этажи 4+ — бесконечный режим: каждый следующий этаж тоже проходится.
 	RoomManager.advance_floor()
 
 # ============================================

@@ -258,17 +258,26 @@ def main():
     print(f"training records: {len(floors)}")
 
     # --- structure: 6 -> 16 -> 16 -> 3 ---
+    # Цель нормируется внутри диапазона конкретного этажа: 15-25, 30-40,
+    # 45-55 и 60 комнат. Так одна модель обслуживает и обычные, и бесконечные
+    # этажи, а inference умножает выход на min/max из tuning.
     sx, sy = [], []
     for rec in floors:
-        sx.append([rec["floor_index"] / 3.0, min(1.0, float(rec["difficulty"]) / 3.0)]
+        min_rooms = float(rec.get("min_rooms", 9))
+        max_rooms = float(rec.get("max_rooms", 21))
+        room_span = max(1.0, max_rooms - min_rooms)
+        spine_cap = float(rec.get("spine_cap", rec.get("spine_length", 10)))
+        spine_span = max(1.0, spine_cap - 2.0)
+        sx.append([min(1.0, rec["floor_index"] / 4.0),
+                   min(1.0, float(rec["difficulty"]) / 3.0)]
                   + [float(v) for v in rec["z"]])
         sy.append([
-            (float(rec["target_rooms"]) - 9.0) / 12.0,
-            (float(rec["spine_length"]) - 2.0) / 8.0,
+            min(1.0, max(0.0, (float(rec["target_rooms"]) - min_rooms) / room_span)),
+            min(1.0, max(0.0, (float(rec["spine_length"]) - 2.0) / spine_span)),
             1.0 if rec["allow_loops"] else 0.0,
         ])
     structure = MLP([6, 16, 16, 3], ["relu", "relu", "sigmoid"], seed=1)
-    train(structure, np.asarray(sx), np.asarray(sy), "mse", epochs=80, lr=0.01)
+    train(structure, np.asarray(sx), np.asarray(sy), "mse", epochs=100, lr=0.01)
     print("structure trained (6->16->16->3)")
 
     # --- tile: low-res layout decoder, 7 -> 16 -> 16 -> 15 ---

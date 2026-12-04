@@ -1,7 +1,7 @@
 extends "res://tests/framework/test_case.gd"
 
 ## Производительность: 100 seed на каждый этаж, p95 генерации меньше бюджета
-## из конфигурации (50 мс), без повторных попыток и fallback-этажей.
+## из конфигурации (500 мс), без повторных попыток и fallback-этажей.
 
 const Fixtures = preload("res://tests/framework/fixtures.gd")
 
