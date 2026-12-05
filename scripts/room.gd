@@ -142,16 +142,24 @@ func _setup_floor() -> void:
 
 	# Текстура поверх базового цвета. Создаётся здесь, чтобы все четыре room-сцены
 	# работали без правок .tscn; добавляется до стен, поэтому остаётся под ними.
-	var floor_texture := get_node_or_null("FloorTexture") as Sprite2D
+	# Не растягиваем текстуру на увеличенную комнату: она повторяется в
+	# натуральном размере, поэтому клетка пола везде остаётся 64 px.
+	var floor_texture := get_node_or_null("FloorTexture") as TextureRect
 	if floor_texture == null:
-		floor_texture = Sprite2D.new()
+		var stale := get_node_or_null("FloorTexture")
+		if stale != null:
+			stale.free()
+		floor_texture = TextureRect.new()
 		floor_texture.name = "FloorTexture"
+		floor_texture.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		add_child(floor_texture)
 	floor_texture.texture = FLOOR_TEXTURE
-	floor_texture.centered = true
-	floor_texture.position = Vector2.ZERO
-	var size: Vector2 = FLOOR_TEXTURE.get_size()
-	floor_texture.scale = Vector2(room_width / size.x, room_height / size.y)
+	floor_texture.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
+	floor_texture.stretch_mode = TextureRect.STRETCH_TILE
+	floor_texture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	floor_texture.position = Vector2(-room_width / 2.0, -room_height / 2.0)
+	floor_texture.size = Vector2(room_width, room_height)
+	floor_texture.scale = Vector2.ONE
 	# Пол и фон — самый нижний слой отрисовки.
 	floor_texture.z_index = -19
 

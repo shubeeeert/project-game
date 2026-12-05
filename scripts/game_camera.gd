@@ -14,8 +14,10 @@ const ZOOM: Vector2 = Vector2(
 	BASE_VIEWPORT.y / RoomGrid.ROOM_HEIGHT,
 	BASE_VIEWPORT.y / RoomGrid.ROOM_HEIGHT
 )
-## Насколько игрок может отойти от центра, прежде чем камера начнёт слежение.
-const FOLLOW_MARGIN: float = 96.0
+## Доля половины кадра, которую игрок может пройти от центра, прежде чем
+## камера начнёт слежение. 0.8 оставляет 20% половины кадра до края — камера
+## трогается раньше, чем игрок окажется у самой кромки экрана.
+const FOLLOW_EDGE_RATIO: float = 0.2
 const FOLLOW_SPEED: float = 10.0
 
 var _tween: Tween
@@ -131,8 +133,8 @@ func _camera_target() -> Vector2:
 	var viewport_size := get_viewport_rect().size
 	var player := get_tree().get_first_node_in_group("player") as Node2D
 	if player == null:
-		return solve_follow_target(center, center, room_size, viewport_size, FOLLOW_MARGIN, zoom.x)
-	return solve_follow_target(player.global_position, center, room_size, viewport_size, FOLLOW_MARGIN, zoom.x)
+		return solve_follow_target(center, center, room_size, viewport_size, FOLLOW_EDGE_RATIO, zoom.x)
+	return solve_follow_target(player.global_position, center, room_size, viewport_size, FOLLOW_EDGE_RATIO, zoom.x)
 
 ## Размер комнаты в мировых пикселях. Для big/long/L он больше базового.
 func _room_size(room: Node2D) -> Vector2:
@@ -147,14 +149,13 @@ func _room_size(room: Node2D) -> Vector2:
 	return Vector2(width, height)
 
 ## Точка камеры: игрок внутри «мёртвой зоны» не двигает камеру, а у краёв
-## камера следует за ним. Итоговая точка всегда внутри комнаты.
-static func solve_follow_target(player_pos: Vector2, room_center: Vector2, room_size: Vector2, viewport_size: Vector2, margin: float = FOLLOW_MARGIN, zoom: float = 1.0) -> Vector2:
+## камера следует за ним. edge_ratio — доля половины кадра, остающаяся до
+## края; 0.2 означает, что слежение начинается на 80% пути от центра.
+## Итоговая точка всегда внутри комнаты.
+static func solve_follow_target(player_pos: Vector2, room_center: Vector2, room_size: Vector2, viewport_size: Vector2, edge_ratio: float = FOLLOW_EDGE_RATIO, zoom: float = 1.0) -> Vector2:
 	var visible := viewport_size / maxf(zoom, 0.001)
 	var half := visible * 0.5
-	var safe := Vector2(
-		maxf(half.x - maxf(margin, 0.0), visible.x * 0.25),
-		maxf(half.y - maxf(margin, 0.0), visible.y * 0.25)
-	)
+	var safe := half * (1.0 - clampf(edge_ratio, 0.0, 0.75))
 	var desired := room_center
 	if player_pos.x > room_center.x + safe.x:
 		desired.x = player_pos.x - safe.x

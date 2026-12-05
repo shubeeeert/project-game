@@ -1491,6 +1491,19 @@ func _check_shape_door_clearance() -> void:
 	if room == null:
 		return
 	room.setup(data)
+	var floor_tex = room.get_node_or_null("FloorTexture")
+	_check(floor_tex is TextureRect,
+		"shaped room floor must tile at the normal cell size")
+	if floor_tex is TextureRect:
+		var floor_rect: TextureRect = floor_tex
+		_check(floor_rect.stretch_mode == TextureRect.STRETCH_TILE,
+			"shaped room floor texture must repeat instead of stretching")
+		_check(floor_rect.scale == Vector2.ONE,
+			"shaped room floor must keep the normal tile scale")
+		_check(floor_rect.size == Vector2(room.room_width, room.room_height),
+			"shaped room floor must cover the enlarged room with tiles")
+		_check(floor_rect.texture.get_size() == Vector2(RoomGrid.ROOM_WIDTH, RoomGrid.ROOM_HEIGHT),
+			"shaped room floor must use the normal 960x576 cell texture")
 	room.open_doors()
 	await physics_frame
 	await physics_frame
@@ -2056,6 +2069,20 @@ func _check_room_visuals(sample: Dictionary) -> void:
 			"room must use a cyber floor texture")
 		_check(floor_tex != null and floor_tex.z_index == -19,
 			"floor texture must render just above the floor color (z=-19)")
+		_check(floor_tex is TextureRect,
+			"room floor must tile at the normal cell size")
+		if floor_tex is TextureRect:
+			var floor_rect: TextureRect = floor_tex
+			_check(floor_rect.stretch_mode == TextureRect.STRETCH_TILE,
+				"room floor texture must repeat instead of stretching")
+			_check(floor_rect.texture_repeat == CanvasItem.TEXTURE_REPEAT_ENABLED,
+				"room floor texture must allow horizontal and vertical repeat")
+			_check(floor_rect.scale == Vector2.ONE,
+				"room floor texture must keep its native scale in every room")
+			_check(floor_rect.size == Vector2(room.room_width, room.room_height),
+				"room floor must cover the whole room with tiled cells")
+			_check(floor_rect.texture.get_size() == Vector2(RoomGrid.ROOM_WIDTH, RoomGrid.ROOM_HEIGHT),
+				"floor texture must match one normal room, keeping 64 px cells")
 
 		var wall_textured := false
 		var walls_block_dash := true

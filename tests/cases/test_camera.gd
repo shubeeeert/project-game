@@ -45,18 +45,27 @@ func _test_normal_room_is_static() -> void:
 	for offset in corners:
 		var player: Vector2 = CENTER + offset
 		var target := GameCamera.solve_follow_target(
-			player, CENTER, NORMAL_SIZE, VIEWPORT, GameCamera.FOLLOW_MARGIN, zoom.x)
+			player, CENTER, NORMAL_SIZE, VIEWPORT, GameCamera.FOLLOW_EDGE_RATIO, zoom.x)
 		assert_eq(target, CENTER,
 			"normal room must stay static even when the player is at %s" % str(offset))
 		_assert_player_visible(player, target, zoom)
 
 func _test_dead_zone() -> void:
 	var zoom := _zoom()
+	var visible := VIEWPORT / zoom
+	var safe := visible * 0.5 * (1.0 - GameCamera.FOLLOW_EDGE_RATIO)
 	var inside := GameCamera.solve_follow_target(
-		CENTER + Vector2(400.0, 100.0), CENTER, BIG_SIZE, VIEWPORT,
-		GameCamera.FOLLOW_MARGIN, zoom.x)
+		CENTER + safe - Vector2(1.0, 1.0), CENTER, BIG_SIZE, VIEWPORT,
+		GameCamera.FOLLOW_EDGE_RATIO, zoom.x)
 	assert_eq(inside, CENTER,
 		"camera must stay centered while the player is inside the dead zone")
+	var outside := GameCamera.solve_follow_target(
+		CENTER + Vector2(safe.x + 1.0, 0.0), CENTER, BIG_SIZE, VIEWPORT,
+		GameCamera.FOLLOW_EDGE_RATIO, zoom.x)
+	assert_gt(outside.x, CENTER.x,
+		"camera must start following as soon as the player leaves the dead zone")
+	assert_true(is_equal_approx(safe.y, visible.y * 0.5 * 0.8),
+		"camera must reserve 20% of the half-frame before the edge")
 
 func _test_large_rooms_keep_player_visible() -> void:
 	var zoom := _zoom()
@@ -67,7 +76,7 @@ func _test_large_rooms_keep_player_visible() -> void:
 		for offset in [Vector2(0, -480), Vector2(0, 480), Vector2(-400, 480)]:
 			var player: Vector2 = CENTER + offset
 			var target := GameCamera.solve_follow_target(
-				player, CENTER, size, VIEWPORT, GameCamera.FOLLOW_MARGIN, zoom.x)
+				player, CENTER, size, VIEWPORT, GameCamera.FOLLOW_EDGE_RATIO, zoom.x)
 			_assert_player_visible(player, target, zoom)
 			assert_le(absf(target.y - CENTER.y), max_offset_y + 0.001,
 				"large room camera must stay inside the room vertically")
@@ -75,7 +84,7 @@ func _test_large_rooms_keep_player_visible() -> void:
 	for offset in [Vector2(-800, 0), Vector2(800, 0)]:
 		var player: Vector2 = CENTER + offset
 		var target := GameCamera.solve_follow_target(
-			player, CENTER, LONG_H_SIZE, VIEWPORT, GameCamera.FOLLOW_MARGIN, zoom.x)
+			player, CENTER, LONG_H_SIZE, VIEWPORT, GameCamera.FOLLOW_EDGE_RATIO, zoom.x)
 		_assert_player_visible(player, target, zoom)
 		assert_eq(target.y, CENTER.y,
 			"long horizontal room must keep the vertical camera centered")
