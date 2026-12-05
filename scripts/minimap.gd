@@ -12,6 +12,12 @@ const MAP_SIZE: Vector2 = Vector2(170.0, 170.0)
 const MAP_MARGIN: float = 5.0
 const ARROW_RADIUS: float = 62.0
 
+## Размер одного блока формы на миникарте. 0.44 шага сетки оставляет
+## big/L-комнате (2x2 блока) место внутри своей клетки, нормальная комната
+## (1x1) выглядит заметно меньше — размеры на карте соответствуют форме.
+const SHAPE_UNIT_RATIO: float = 0.44
+const CONNECTION_WIDTH: float = 3.0
+
 # ⭐ ЦВЕТА
 const COLOR_CURRENT: Color = Color(1.0, 1.0, 1.0, 1.0)
 const COLOR_VISITED: Color = Color(0.7, 0.7, 0.7, 1.0)
@@ -23,12 +29,24 @@ const COLOR_SHOP: Color = Color(0.35, 0.6, 1.0, 1.0)
 const COLOR_BORDER: Color = Color(1.0, 1.0, 1.0, 0.9)
 const COLOR_BACKGROUND: Color = Color(0.0, 0.0, 0.0, 0.5)
 const COLOR_FRAME: Color = Color(0.0, 0.0, 0.0, 1.0)
+const COLOR_CONNECTION: Color = Color(0.62, 0.68, 0.75, 0.75)
+
+const RoomShape = preload("res://scripts/generation/core/room_shape.gd")
 
 # ⭐ СОСТОЯНИЕ
-var _room_cells: Dictionary = {}  # Vector2i → ColorRect
+## pos → ColorRect первого блока. Словарь сохранён для HUD-проверок и
+## обратной совместимости; форма комнаты хранится в _block_cells.
+var _room_cells: Dictionary = {}
+var _block_cells: Dictionary = {}       # pos → Array[ColorRect]
+var _icon_rects: Dictionary = {}        # pos → Rect2 (габарит формы)
+var _connections: Dictionary = {}       # "x:y:dir" → Line2D
+var _border_cells: Array = []
 var _border_rect: ColorRect = null
 var _bg_rect: ColorRect = null
 var _frame_rect: ColorRect = null
+var _connection_layer: Node2D = null
+var _border_layer: Control = null
+var _room_layer: Control = null
 var _difficulty_label: Label = null
 var _boss_arrow: Polygon2D = null
 var _effective_cell_size: float = 24.0
@@ -38,6 +56,7 @@ func _ready() -> void:
 	position = Vector2(-180, 10)
 	size = MAP_SIZE
 
+	_create_static_layers()
 	RoomManager.room_changed.connect(_on_room_changed)
 	if not GameManager.difficulty_changed.is_connected(_on_difficulty_changed):
 		GameManager.difficulty_changed.connect(_on_difficulty_changed)
@@ -46,6 +65,35 @@ func _ready() -> void:
 	_on_difficulty_changed(GameManager.get_difficulty())
 
 	print("=== MINIMAP READY ===")
+
+func _create_static_layers() -> void:
+	_frame_rect = ColorRect.new()
+	_frame_rect.name = "Frame"
+	_frame_rect.color = COLOR_FRAME
+	_frame_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_frame_rect)
+
+	_bg_rect = ColorRect.new()
+	_bg_rect.name = "Background"
+	_bg_rect.color = COLOR_BACKGROUND
+	_bg_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_bg_rect)
+
+	_connection_layer = Node2D.new()
+	_connection_layer.name = "Connections"
+	add_child(_connection_layer)
+
+	_border_layer = Control.new()
+	_border_layer.name = "Borders"
+	_border_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_border_layer)
+
+	_room_layer = Control.new()
+	_room_layer.name = "Rooms"
+	_room_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_room_layer)
+
+	_update_static_layers()
 
 func _on_room_changed(new_pos: Vector2i, room_type: String) -> void:
 	_rebuild_map()
@@ -74,9 +122,10 @@ func _update_difficulty_label_position() -> void:
 	_difficulty_label.position = Vector2(0, MAP_SIZE.y + 4)
 	_difficulty_label.size = Vector2(MAP_SIZE.x, 24)
 
-## Миникарта показывает локальное окно вокруг текущей комнаты. Так даже
-## этаж на 60 комнат остаётся читаемым. Комната босса отмечается всегда,
-## даже неисследованная; если она за пределами окна — рисуется стрелка.
+## Миникарта показывает локальное окно вокруг текущей комнаты. Комната
+## рисуется настоящим набором блоков формы: big/L занимают 2x2 блока,
+## long — 2x1, поэтому их размер и ориентация видны сразу. Связи рисуются
+## между дверными клетками соседних форм, а не между условными центрами.
 func _rebuild_map() -> void:
 	var rooms: Dictionary = MapGenerator.rooms
 	if rooms.is_empty():
@@ -90,90 +139,256 @@ func _rebuild_map() -> void:
 		cell_size + cell_spacing,
 		(MAP_SIZE.x - MAP_MARGIN * 2.0) / float(window_cells)
 	)
-	var effective: float = maxf(2.0, step - cell_spacing)
-	_effective_cell_size = effective
+	var unit: float = maxf(3.0, step * SHAPE_UNIT_RATIO)
+	_effective_cell_size = unit
 	var visible_rooms := _get_visible_rooms(current_pos, boss_pos, radius)
+	var visible_set: Dictionary = {}
+	for pos in visible_rooms:
+		visible_set[pos] = true
 
-	# ⭐ ШАГ 1: Удаляем квадраты, которых больше нет в окне
-	var to_remove: Array = []
-	for pos in _room_cells.keys():
-		if not visible_rooms.has(pos):
-			to_remove.append(pos)
-	for pos in to_remove:
-		var cell = _room_cells[pos]
-		if is_instance_valid(cell):
-			remove_child(cell)
-			cell.queue_free()
-		_room_cells.erase(pos)
-
+	_remove_stale_rooms(visible_set)
 	_update_static_layers()
 	var center := MAP_SIZE * 0.5
-	var cell_offset := Vector2(effective, effective) * 0.5
 
-	# ⭐ ШАГ 2: Обновляем или создаём квадраты комнат
+	# ⭐ Обновляем блоки форм и запоминаем габариты для связей.
 	for pos in visible_rooms:
 		var room_data = rooms.get(pos, {})
-		var room_type = room_data.get("type", "normal")
-		var domain_type = String(room_data.get("domain_type", ""))
-		var visited = room_data.get("visited", false)
-		var is_current = (pos == current_pos)
-		var is_boss = (room_type == "boss" or domain_type == "BOSS" or pos == boss_pos)
+		var cell_center := center + Vector2(pos - current_pos) * step
+		var color := _color_for_room(pos, current_pos, boss_pos, room_data)
+		_update_room_blocks(pos, room_data, cell_center, unit, color)
 
-		# Босс виден всегда, остальные спецкомнаты — только после посещения.
-		var color: Color
-		if is_boss:
-			color = COLOR_BOSS
-		elif is_current:
-			color = COLOR_CURRENT
-		elif not visited:
-			color = COLOR_HIDDEN
-		else:
-			color = _room_color(domain_type)
+	_update_borders(current_pos, unit)
 
-		var cell_position := center + Vector2(pos - current_pos) * step - cell_offset
-		if _room_cells.has(pos):
-			var cell = _room_cells[pos]
-			cell.color = color
-			cell.size = Vector2(effective, effective)
-			cell.position = cell_position
-		else:
-			var cell = ColorRect.new()
-			cell.size = Vector2(effective, effective)
-			cell.position = cell_position
-			cell.color = color
-			add_child(cell)
-			_room_cells[pos] = cell
-
-	# ⭐ ШАГ 3: Обводка текущей комнаты
-	if _room_cells.has(current_pos):
-		_update_border((_room_cells[current_pos] as ColorRect).position)
-	elif _border_rect and is_instance_valid(_border_rect):
-		_border_rect.visible = false
+	# ⭐ Связи: каждая дверь ведёт к реальной двери соседа.
+	var active: Dictionary = {}
+	for pos in visible_rooms:
+		var room_data = rooms.get(pos, {})
+		var doors: Dictionary = room_data.get("doors", {})
+		for direction in ["right", "down"]:
+			if not bool(doors.get(direction, false)):
+				continue
+			var delta := _direction_vector(String(direction))
+			var neighbor: Vector2i = pos + delta
+			if not visible_set.has(neighbor) or not _icon_rects.has(neighbor):
+				continue
+			var neighbor_data = rooms.get(neighbor, {})
+			var key := "%d:%d:%s" % [pos.x, pos.y, String(direction)]
+			active[key] = true
+			var from_point := door_anchor(room_data, String(direction), _icon_rects[pos])
+			var to_point := door_anchor(neighbor_data, _opposite_direction(String(direction)), _icon_rects[neighbor])
+			var visited: bool = bool(room_data.get("visited", false)) or bool(neighbor_data.get("visited", false))
+			_update_connection(key, from_point, to_point, _connection_color(visited))
+	_remove_stale_connections(active)
 
 	_update_boss_arrow(current_pos, boss_pos, radius, center)
 	_update_difficulty_label_position()
 
+## Цвет комнаты на миникарте: босс виден всегда, остальные — как раньше.
+func _color_for_room(pos: Vector2i, current_pos: Vector2i, boss_pos: Vector2i, room_data: Dictionary) -> Color:
+	var room_type = room_data.get("type", "normal")
+	var domain_type = String(room_data.get("domain_type", ""))
+	var visited = room_data.get("visited", false)
+	var is_current = (pos == current_pos)
+	var is_boss = (room_type == "boss" or domain_type == "BOSS" or pos == boss_pos)
+	if is_boss:
+		return COLOR_BOSS
+	if is_current:
+		return COLOR_CURRENT
+	if not visited:
+		return COLOR_HIDDEN
+	return _room_color(domain_type)
+
+## Клетки, которые занимает форма комнаты, в локальных блочных координатах.
+static func room_extent(room: Dictionary) -> Vector2i:
+	var extent := Vector2i(1, 1)
+	for value in RoomShape.blocks(room):
+		var block: Vector2i = value
+		extent.x = maxi(extent.x, block.x + 1)
+		extent.y = maxi(extent.y, block.y + 1)
+	return extent
+
+## Прямоугольник иконки формы внутри клетки миникарты.
+static func icon_rect(room: Dictionary, cell_center: Vector2, unit: float) -> Rect2:
+	var extent := room_extent(room)
+	var icon_size := Vector2(float(extent.x), float(extent.y)) * unit
+	return Rect2(cell_center - icon_size * 0.5, icon_size)
+
+## Мировая (экранная) точка двери на краю иконки. Дверная клетка берётся из
+## payload (game-grid), поэтому для L-формы связь выходит из занятой части
+## стороны, а не из середины пустого габарита.
+static func door_anchor(room: Dictionary, direction: String, rect: Rect2) -> Vector2:
+	var extent := room_extent(room)
+	var domain_w := extent.x * RoomShape.BLOCK_WIDTH
+	var domain_h := extent.y * RoomShape.BLOCK_HEIGHT
+	var cell := _door_domain_cell(room, direction, domain_w, domain_h)
+	var point := rect.position + Vector2(
+		(float(cell.x) + 0.5) / float(domain_w) * rect.size.x,
+		(float(cell.y) + 0.5) / float(domain_h) * rect.size.y
+	)
+	match direction:
+		"up":
+			point.y = rect.position.y
+		"down":
+			point.y = rect.position.y + rect.size.y
+		"left":
+			point.x = rect.position.x
+		"right":
+			point.x = rect.position.x + rect.size.x
+	return point
+
+static func _door_domain_cell(room: Dictionary, direction: String, domain_w: int, domain_h: int) -> Vector2i:
+	var raw_cells: Variant = room.get("door_cells", {})
+	if raw_cells is Dictionary and (raw_cells as Dictionary).has(direction):
+		var raw: Variant = (raw_cells as Dictionary)[direction]
+		if raw is Dictionary:
+			return Vector2i(
+				clampi(int((raw as Dictionary).get("grid_x", 1)) - 1, 0, domain_w - 1),
+				clampi(int((raw as Dictionary).get("grid_y", 1)) - 1, 0, domain_h - 1)
+			)
+	# Старые данные без door_cells: середина соответствующей стороны.
+	match direction:
+		"up":
+			return Vector2i(domain_w / 2, 0)
+		"down":
+			return Vector2i(domain_w / 2, domain_h - 1)
+		"left":
+			return Vector2i(0, domain_h / 2)
+		"right":
+			return Vector2i(domain_w - 1, domain_h / 2)
+	return Vector2i(domain_w / 2, domain_h / 2)
+
+func _update_room_blocks(pos: Vector2i, room_data: Dictionary, cell_center: Vector2, unit: float, color: Color) -> void:
+	var rect := icon_rect(room_data, cell_center, unit)
+	_icon_rects[pos] = rect
+	var shape_blocks: Array = RoomShape.blocks(room_data)
+	var existing: Array = _block_cells.get(pos, [])
+	# Форма могла измениться при перегенерации этажа — пересобираем иконку.
+	if existing.size() != shape_blocks.size():
+		_free_room_blocks(pos)
+		existing = []
+		for i in range(shape_blocks.size()):
+			var block := ColorRect.new()
+			block.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			_room_layer.add_child(block)
+			existing.append(block)
+		_block_cells[pos] = existing
+	for i in range(shape_blocks.size()):
+		var block_pos: Vector2i = shape_blocks[i]
+		var block_rect := Rect2(
+			rect.position + Vector2(float(block_pos.x), float(block_pos.y)) * unit,
+			Vector2(unit, unit)
+		)
+		var cell: ColorRect = existing[i]
+		cell.position = block_rect.position
+		cell.size = block_rect.size
+		cell.color = color
+	if not existing.is_empty():
+		_room_cells[pos] = existing[0]
+	else:
+		_room_cells.erase(pos)
+
+func _update_borders(current_pos: Vector2i, unit: float) -> void:
+	for cell in _border_cells:
+		if is_instance_valid(cell):
+			cell.queue_free()
+	_border_cells.clear()
+	_border_rect = null
+	if not _icon_rects.has(current_pos):
+		return
+	var rect: Rect2 = _icon_rects[current_pos]
+	var room_data = MapGenerator.rooms.get(current_pos, {})
+	var shape_blocks: Array = RoomShape.blocks(room_data)
+	for value in shape_blocks:
+		var block: Vector2i = value
+		var border := ColorRect.new()
+		border.name = "CurrentRoomBorder"
+		border.color = COLOR_BORDER
+		border.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		border.position = rect.position + Vector2(float(block.x), float(block.y)) * unit - Vector2(border_width, border_width)
+		border.size = Vector2(unit, unit) + Vector2(border_width * 2.0, border_width * 2.0)
+		_border_layer.add_child(border)
+		_border_cells.append(border)
+		if _border_rect == null:
+			_border_rect = border
+
+func _update_connection(key: String, from_point: Vector2, to_point: Vector2, color: Color) -> void:
+	var line: Line2D = _connections.get(key, null)
+	if line == null or not is_instance_valid(line):
+		line = Line2D.new()
+		line.name = "Connection"
+		line.width = CONNECTION_WIDTH
+		line.antialiased = false
+		_connection_layer.add_child(line)
+		_connections[key] = line
+	line.default_color = color
+	line.points = PackedVector2Array([from_point, to_point])
+
+func _connection_color(visited: bool) -> Color:
+	var color := COLOR_CONNECTION if visited else COLOR_HIDDEN
+	color.a = 0.75 if visited else 0.45
+	return color
+
+func _remove_stale_rooms(visible_set: Dictionary) -> void:
+	for pos in _room_cells.keys():
+		if visible_set.has(pos):
+			continue
+		_free_room_blocks(pos)
+		_room_cells.erase(pos)
+		_icon_rects.erase(pos)
+
+func _free_room_blocks(pos: Vector2i) -> void:
+	var existing: Array = _block_cells.get(pos, [])
+	for cell in existing:
+		if is_instance_valid(cell):
+			cell.queue_free()
+	_block_cells.erase(pos)
+
+func _remove_stale_connections(active: Dictionary) -> void:
+	for key in _connections.keys():
+		if active.has(key):
+			continue
+		var line = _connections[key]
+		if is_instance_valid(line):
+			line.queue_free()
+		_connections.erase(key)
+
+static func _direction_vector(direction: String) -> Vector2i:
+	match direction:
+		"up":
+			return Vector2i.UP
+		"down":
+			return Vector2i.DOWN
+		"left":
+			return Vector2i.LEFT
+		"right":
+			return Vector2i.RIGHT
+	return Vector2i.ZERO
+
+static func _opposite_direction(direction: String) -> String:
+	match direction:
+		"up":
+			return "down"
+		"down":
+			return "up"
+		"left":
+			return "right"
+		"right":
+			return "left"
+	return ""
+
 func _update_static_layers() -> void:
-	var bg_pos := Vector2.ZERO
-	if _bg_rect == null or not is_instance_valid(_bg_rect):
-		_bg_rect = ColorRect.new()
-		_bg_rect.name = "Background"
-		_bg_rect.color = COLOR_BACKGROUND
-		add_child(_bg_rect)
-	_bg_rect.position = bg_pos
+	_bg_rect.position = Vector2.ZERO
 	_bg_rect.size = MAP_SIZE
-
-	if _frame_rect == null or not is_instance_valid(_frame_rect):
-		_frame_rect = ColorRect.new()
-		_frame_rect.name = "Frame"
-		_frame_rect.color = COLOR_FRAME
-		add_child(_frame_rect)
-	_frame_rect.position = bg_pos - Vector2(frame_width, frame_width)
+	_frame_rect.position = -Vector2(frame_width, frame_width)
 	_frame_rect.size = MAP_SIZE + Vector2(frame_width * 2.0, frame_width * 2.0)
-
-	# Рамка позади фона, фон позади комнат.
+	# Рамка позади фона, фон позади связей и комнат.
 	move_child(_frame_rect, 0)
-	move_child(_bg_rect, 1 if _frame_rect and is_instance_valid(_frame_rect) else 0)
+	move_child(_bg_rect, 1)
+	move_child(_connection_layer, 2)
+	move_child(_border_layer, 3)
+	move_child(_room_layer, 4)
+	if _difficulty_label and is_instance_valid(_difficulty_label):
+		move_child(_difficulty_label, get_child_count() - 1)
 
 func _room_color(domain_type: String) -> Color:
 	match domain_type:
@@ -186,19 +401,6 @@ func _room_color(domain_type: String) -> Color:
 		"BOSS":
 			return COLOR_BOSS
 	return COLOR_VISITED
-
-func _update_border(pos: Vector2) -> void:
-	if _border_rect and is_instance_valid(_border_rect):
-		_border_rect.visible = true
-		_border_rect.position = pos - Vector2(border_width, border_width)
-		_border_rect.size = Vector2(_effective_cell_size + border_width * 2, _effective_cell_size + border_width * 2)
-	else:
-		_border_rect = ColorRect.new()
-		_border_rect.name = "CurrentRoomBorder"
-		_border_rect.color = COLOR_BORDER
-		_border_rect.position = pos - Vector2(border_width, border_width)
-		_border_rect.size = Vector2(_effective_cell_size + border_width * 2, _effective_cell_size + border_width * 2)
-		add_child(_border_rect)
 
 func _get_visible_rooms(current_pos: Vector2i, boss_pos: Vector2i, radius: int) -> Array:
 	var visible: Array = []

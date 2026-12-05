@@ -12,8 +12,19 @@ const EntityBudget = preload("res://scripts/generation/entities/entity_budget.gd
 const SafeZone = preload("res://scripts/generation/entities/safe_zone_builder.gd")
 const SpecialRooms = preload("res://scripts/generation/entities/special_room_placer.gd")
 
-const MAX_ENEMIES: int = 8
 const MAX_TRAPS: int = 4
+
+## Потолок врагов зависит от сложности забега: на старте обычная комната
+## держит 6 врагов, большая/L/длинная — не больше 10, а к сложности 10
+## любой этаж ограничен 20 врагами. Внутри потолка шанс большого количества
+## растёт вместе со сложностью.
+const ENEMY_HARD_CAP: int = 20
+const ENEMY_START_CAP_NORMAL: int = 6
+const ENEMY_START_CAP_LARGE: int = 10
+const ENEMY_START_MIN_NORMAL: int = 6
+const ENEMY_START_MIN_LARGE: int = 4
+const ENEMY_HARD_MIN: int = 8
+const ENEMY_HARD_DIFFICULTY: float = 10.0
 
 static func populate(room: Dictionary, floor_index: int, config: Dictionary, tuning: Dictionary, rng: RefCounted, pools: RefCounted, depth: int, picker_override: RefCounted = null) -> Dictionary:
 	room["floor_index"] = floor_index
@@ -44,7 +55,7 @@ static func populate(room: Dictionary, floor_index: int, config: Dictionary, tun
 
 	var room_type := String(room.get("type", "NORMAL"))
 	if room_type == "NORMAL":
-		_fill_enemies(room, floor_index, tuning, rng, pools, budget, safe, occupied, reachable, room_type, picker)
+		_fill_enemies(room, floor_index, tuning, rng, pools, budget, safe, occupied, reachable, picker)
 		_fill_traps(room, floor_index, tuning, rng, pools, budget, safe, occupied, reachable, picker)
 
 	if room_type == "START":
@@ -57,10 +68,44 @@ static func populate(room: Dictionary, floor_index: int, config: Dictionary, tun
 	room["entity_budget"] = budget.to_dict()
 	return room
 
-static func _fill_enemies(room: Dictionary, floor_index: int, tuning: Dictionary, rng: RefCounted, pools: RefCounted, budget: RefCounted, safe: Dictionary, occupied: Dictionary, reachable: Variant, room_type: String, picker: RefCounted = null) -> void:
+## Сложность, по которой считается количество врагов. Игровой забег передаёт
+## её отдельно от difficulty бюджета, чтобы рост сложности увеличивал именно
+## число врагов, не ломая остальные таблицы генерации.
+static func enemy_difficulty(tuning: Dictionary) -> float:
+	return maxf(0.0, float(tuning.get("enemy_count_difficulty", tuning.get("difficulty", 1.0))))
+
+static func _difficulty_bias(difficulty: float) -> float:
+	return clampf((difficulty - 1.0) / (ENEMY_HARD_DIFFICULTY - 1.0), 0.0, 1.0)
+
+## Верхняя граница врагов в комнате. Увеличенные комнаты на старте получают
+## не больше 10, обычные — 6; к сложности 10 потолок поднимается до 20.
+static func enemy_cap(room: Dictionary, difficulty: float) -> int:
+	var large := RoomShape.block_count(room) > 1
+	var start_cap := ENEMY_START_CAP_LARGE if large else ENEMY_START_CAP_NORMAL
+	var cap := roundi(lerpf(float(start_cap), float(ENEMY_HARD_CAP), _difficulty_bias(difficulty)))
+	return clampi(cap, start_cap, ENEMY_HARD_CAP)
+
+## Целевое число врагов для броска roll (0..1). С ростом сложности растёт и
+## потолок, и нижняя граница, а распределение всё чаще выбирает большие
+## значения: на старте roll возводится в куб, к сложности 10 — уже нет.
+static func enemy_target(room: Dictionary, difficulty: float, roll: float) -> int:
+	var cap := enemy_cap(room, difficulty)
+	var large := RoomShape.block_count(room) > 1
+	var start_min := ENEMY_START_MIN_LARGE if large else ENEMY_START_MIN_NORMAL
+	var bias := _difficulty_bias(difficulty)
+	var minimum := roundi(lerpf(float(start_min), float(ENEMY_HARD_MIN), bias))
+	minimum = clampi(minimum, 1, cap)
+	var exponent := lerpf(3.0, 1.0, bias)
+	var shaped := pow(clampf(roll, 0.0, 1.0), exponent)
+	var target := minimum + roundi(float(cap - minimum) * shaped)
+	return clampi(target, minimum, cap)
+
+static func _fill_enemies(room: Dictionary, floor_index: int, tuning: Dictionary, rng: RefCounted, pools: RefCounted, budget: RefCounted, safe: Dictionary, occupied: Dictionary, reachable: Variant, picker: RefCounted = null) -> void:
 	var eligible: Array = []
 	var elite_chance := clampf(float(tuning.get("elite_chance", 0.1)), 0.0, 1.0)
 	var elite_entries: Array = []
+	var difficulty := enemy_difficulty(tuning)
+	var max_count := enemy_target(room, difficulty, rng.next_float())
 	for entry in pools.eligible_enemies(floor_index):
 		var kind := String(entry.get("kind", "normal"))
 		if kind in ["boss", "miniboss"]:
@@ -71,12 +116,9 @@ static func _fill_enemies(room: Dictionary, floor_index: int, tuning: Dictionary
 		eligible.append(entry)
 	if eligible.is_empty():
 		return
-	var ratio := RoomShape.area_ratio(room)
-	var base_count := 6 if room_type == "NORMAL" else 4
-	var max_count := clampi(int(round(float(base_count) * ratio)), base_count, MAX_ENEMIES * 4)
 	var placed := 0
 	var guard := 0
-	while placed < max_count and guard < MAX_ENEMIES * 8:
+	while placed < max_count and guard < ENEMY_HARD_CAP * 8:
 		guard += 1
 		var pool: Array = eligible
 		if not elite_entries.is_empty() and rng.chance(elite_chance):

@@ -382,7 +382,10 @@ func _setup_shape_walls_and_doors(door_config: Dictionary) -> void:
 		if not bool(door_config.get(direction, false)):
 			continue
 		var geometry := _shape_door_geometry(direction)
+		# Проём должен пробивать оба ряда: клетку двери на границе формы и
+		# внешнюю клетку игровой рамки. Иначе стена перед дверью запирает её.
 		openings[geometry["outer_cell"]] = true
+		openings[geometry["door_cell"]] = true
 		_setup_wall_with_door(
 			direction, true, geometry["wall_center"],
 			Vector2.ZERO, geometry["door_size"], false
@@ -416,7 +419,12 @@ func _shape_door_geometry(direction: String) -> Dictionary:
 			outer = Vector2i(grid_size.x - 1, cell.y)
 			wall_center = Vector2(room_width / 2.0, grid_to_world(outer).y)
 			door_size = Vector2(WALL_THICKNESS, cell_size)
-	return {"outer_cell": outer, "wall_center": wall_center, "door_size": door_size}
+	return {
+		"door_cell": cell,
+		"outer_cell": outer,
+		"wall_center": wall_center,
+		"door_size": door_size
+	}
 
 ## Сплошные стены по всем клеткам, не занятым формой комнаты. Клетки дверей
 ## исключаются, чтобы проход оставался открытым. Горизонтальные ряды

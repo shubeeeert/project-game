@@ -85,7 +85,10 @@ func _on_first_frame() -> void:
 		_check_room_visuals(sample)
 		_check_locked_door(sample)
 		_check_boss_stairs(sample)
+	_check_enemy_counts_follow_difficulty()
+	await _check_camera_fixed_zoom()
 	await _check_dash_stops_at_walls()
+	await _check_shape_door_clearance()
 	_check_floor_three_choice()
 	_finish()
 
@@ -1357,6 +1360,188 @@ func _check_boss3_attacks() -> void:
 
 
 ## После босса третьего этажа: экран выбора, продолжение без сброса забега.
+## Сложность забега должна доходить до генератора: тот же этаж и seed на
+## сложности 10 содержит больше врагов, но не больше 20 в комнате.
+func _check_enemy_counts_follow_difficulty() -> void:
+	var game_manager = root.get_node_or_null("/root/GameManager")
+	_check(game_manager != null, "GameManager must be available for enemy difficulty check")
+	if game_manager == null:
+		return
+	var saved_floor: int = game_manager.current_floor
+	var saved_time: float = game_manager.run_time
+	var saved_seed: int = _map.generation_seed
+	var saved_floor_index: int = _map.floor_index
+	var saved_mode: bool = _map.use_procedural_generator
+
+	game_manager.stop_run_timer()
+	game_manager.set_floor(1)
+	game_manager.set_run_time(0.0)
+	_map.use_procedural_generator = true
+	_map.generation_seed = 0
+	_map.floor_index = 3
+	_map.generate_map()
+	var soft := _enemy_count_stats()
+	game_manager.set_run_time(600.0)
+	_check(is_equal_approx(game_manager.get_difficulty(), 10.0),
+		"ten minutes of run time must reach difficulty 10")
+	_map.generate_map()
+	var hard := _enemy_count_stats()
+
+	_check(int(soft.get("rooms", 0)) > 0 and int(hard.get("rooms", 0)) > 0,
+		"enemy difficulty check must sample normal rooms")
+	_check(int(soft.get("max_normal", 0)) <= 6,
+		"starting normal room must not exceed 6 enemies")
+	_check(int(soft.get("max_shaped", 0)) <= 10,
+		"starting big/L/long room must not exceed 10 enemies")
+	_check(int(hard.get("max", 0)) <= 20,
+		"difficulty 10 must never exceed 20 enemies per room")
+	_check(int(hard.get("total", 0)) > int(soft.get("total", 0)),
+		"difficulty 10 must place more enemies on the same floor")
+	_check(int(hard.get("max", 0)) > int(soft.get("max", 0)),
+		"difficulty 10 must allow larger squads than the start")
+
+	game_manager.set_floor(saved_floor)
+	game_manager.set_run_time(saved_time)
+	_map.generation_seed = saved_seed
+	_map.floor_index = saved_floor_index
+	_map.use_procedural_generator = saved_mode
+
+func _enemy_count_stats() -> Dictionary:
+	var stats := {
+		"rooms": 0,
+		"total": 0,
+		"max": 0,
+		"max_normal": 0,
+		"max_shaped": 0,
+	}
+	for pos in _map.rooms:
+		var data: Dictionary = _map.rooms[pos]
+		if String(data.get("domain_type", "")) != "NORMAL":
+			continue
+		var count: int = (data.get("enemies", []) as Array).size()
+		stats["rooms"] = int(stats["rooms"]) + 1
+		stats["total"] = int(stats["total"]) + count
+		stats["max"] = maxi(int(stats["max"]), count)
+		if String(data.get("shape", "normal")) == "normal":
+			stats["max_normal"] = maxi(int(stats["max_normal"]), count)
+		else:
+			stats["max_shaped"] = maxi(int(stats["max_shaped"]), count)
+	return stats
+
+## Камера использует один близкий зум независимо от размера комнаты.
+func _check_camera_fixed_zoom() -> void:
+	var scene: PackedScene = load("res://scenes/game_camera.tscn")
+	_check(scene != null, "game camera scene must load")
+	if scene == null:
+		return
+	var camera = scene.instantiate()
+	root.add_child(camera)
+	await process_frame
+	_check(camera.zoom == Vector2.ONE,
+		"game camera must start at the fixed close zoom")
+	_check(camera.is_in_group("game_camera"),
+		"game camera must register itself in the game_camera group")
+	camera.free()
+
+## Двери нестандартных комнат должны быть реально проходимы: стена формы не
+## имеет права закрывать дверную клетку и подход к ней изнутри.
+func _check_shape_door_clearance() -> void:
+	var sample: Dictionary = {}
+	for floor_index in [3, 2, 1]:
+		for seed_value in range(8):
+			_map.use_procedural_generator = true
+			_map.generation_seed = seed_value
+			_map.floor_index = floor_index
+			_map.generate_map()
+			for pos in _map.rooms:
+				var data: Dictionary = _map.rooms[pos]
+				if String(data.get("shape", "normal")) == "normal":
+					continue
+				var doors: Dictionary = data.get("doors", {})
+				var has_door := false
+				for direction in ["up", "down", "left", "right"]:
+					if bool(doors.get(direction, false)):
+						has_door = true
+						break
+				if not has_door:
+					continue
+				sample = {"pos": pos, "data": data}
+				break
+			if not sample.is_empty():
+				break
+		if not sample.is_empty():
+			break
+	_check(not sample.is_empty(), "a generated floor must contain a shaped room with a door")
+	if sample.is_empty():
+		return
+
+	var pos: Vector2i = sample["pos"]
+	var data: Dictionary = sample["data"]
+	var room = _instantiate_room(String(data.get("type", "normal")), pos)
+	_check(room != null, "a shaped room scene must instantiate")
+	if room == null:
+		return
+	room.setup(data)
+	room.open_doors()
+	await physics_frame
+	await physics_frame
+
+	var checked_doors := 0
+	for direction in ["up", "down", "left", "right"]:
+		if not bool(data.get("doors", {}).get(direction, false)):
+			continue
+		var raw: Variant = data.get("door_cells", {}).get(direction, null)
+		_check(raw is Dictionary,
+			"shaped room %s must publish the %s door cell" % [str(pos), direction])
+		if not (raw is Dictionary):
+			continue
+		var raw_cell: Dictionary = raw
+		var cell := Vector2i(int(raw_cell.get("grid_x", -1)), int(raw_cell.get("grid_y", -1)))
+		var inward := _inward_step(direction)
+		# Внешняя клетка рамки тоже должна быть открыта: именно её стена
+		# раньше запирала дверь снаружи.
+		var points: Array = [cell - inward, cell, cell + inward, cell + inward * 2]
+		var previous: Vector2 = room.get_door_spawn_position(direction)
+		for index in range(points.size()):
+			var world: Vector2 = room.to_global(room.grid_to_world(points[index]))
+			_check(not _point_blocked_by_wall(world),
+				"shaped room %s %s door point %d must be walkable" % [
+					str(pos), direction, index
+				])
+			_check_wall_segment(previous, world,
+				"shaped room %s %s door path" % [str(pos), direction])
+			previous = world
+		checked_doors += 1
+	_check(checked_doors > 0, "shaped room door clearance must cover at least one door")
+	room.free()
+
+func _inward_step(direction: String) -> Vector2i:
+	match direction:
+		"up":
+			return Vector2i.DOWN
+		"down":
+			return Vector2i.UP
+		"left":
+			return Vector2i.RIGHT
+		"right":
+			return Vector2i.LEFT
+	return Vector2i.ZERO
+
+func _check_wall_segment(from: Vector2, to: Vector2, label: String) -> void:
+	for index in range(1, 6):
+		var point := from.lerp(to, float(index) / 6.0)
+		_check(not _point_blocked_by_wall(point),
+			"%s must stay clear at %s" % [label, str(point)])
+
+func _point_blocked_by_wall(point: Vector2) -> bool:
+	var space: PhysicsDirectSpaceState2D = root.world_2d.direct_space_state
+	var query := PhysicsPointQueryParameters2D.new()
+	query.position = point
+	query.collision_mask = 128
+	query.collide_with_bodies = true
+	query.collide_with_areas = false
+	return not space.intersect_point(query, 1).is_empty()
+
 func _check_floor_three_choice() -> void:
 	var screen = load("res://scripts/end_choice_screen.gd").new()
 	root.add_child(screen)
@@ -1554,6 +1739,33 @@ func _check_ui_hud() -> void:
 			"minimap must hide the arrow when the boss is inside the local window")
 		_map.current_room_pos = _map.starting_room
 		minimap._rebuild_map()
+
+		# Нестандартная комната рисуется всеми своими блоками, а не одним
+		# квадратом: big/L занимают 2x2, long — 2x1 или 1x2.
+		var shaped_pos := Vector2i(-1, -1)
+		for pos in _map.rooms:
+			if String(_map.rooms[pos].get("shape", "normal")) != "normal":
+				shaped_pos = pos
+				break
+		_check(shaped_pos != Vector2i(-1, -1),
+			"generated floor must contain a shaped room for the minimap check")
+		if shaped_pos != Vector2i(-1, -1):
+			for pos in _map.rooms:
+				_map.mark_room_discovered(pos)
+			_map.current_room_pos = shaped_pos
+			minimap._rebuild_map()
+			var shaped_data: Dictionary = _map.rooms[shaped_pos]
+			var blocks: Array = minimap._block_cells.get(shaped_pos, [])
+			_check(blocks.size() == (shaped_data.get("shape_blocks", []) as Array).size(),
+				"minimap must draw every block of a shaped room")
+			_check(minimap._icon_rects.has(shaped_pos),
+				"minimap must keep the shaped room footprint")
+			if minimap._icon_rects.has(shaped_pos):
+				var rect: Rect2 = minimap._icon_rects[shaped_pos]
+				_check(maxf(rect.size.x, rect.size.y) >= minimap._effective_cell_size * 1.9,
+					"minimap must scale big/L/long rooms larger than a normal room")
+			_map.current_room_pos = _map.starting_room
+			minimap._rebuild_map()
 	ui.free()
 
 ## Инструменты разработчика: переключатель в паузе, M-меню и каталог врагов.

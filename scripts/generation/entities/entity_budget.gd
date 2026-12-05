@@ -7,6 +7,12 @@ const GenerationConfig = preload("res://scripts/generation/core/generation_confi
 const Types = preload("res://scripts/generation/core/generation_types.gd")
 const RoomShape = preload("res://scripts/generation/core/room_shape.gd")
 
+## При росте игровой сложности потолок врагов поднимается до 20; бюджет
+## обычной комнаты тоже растёт, иначе стоимость врагов не дала бы набрать
+## разрешённое количество.
+const ENEMY_COUNT_HARD_DIFFICULTY: float = 10.0
+const ENEMY_BUDGET_MAX_MULTIPLIER: float = 2.5
+
 var total: float = 0.0
 var spent: float = 0.0
 var hard_mode: bool = false
@@ -28,12 +34,26 @@ static func for_room(room: Dictionary, config: Dictionary, tuning: Dictionary, d
 		budget.total = GenerationConfig.room_budget(config, floor_index, room_type, depth)
 	# Большая комната вмещает пропорционально больше врагов и ловушек.
 	budget.total *= RoomShape.area_ratio(room)
+	# Количество врагов считается по отдельной игровой сложности; бюджет
+	# обычной комнаты должен успевать за ним, иначе потолок 20 недостижим.
+	if room_type == "NORMAL":
+		budget.total *= enemy_budget_multiplier(tuning)
 	budget.room_type = room_type
 	budget.difficulty = float(tuning.get("difficulty", 1.0))
 	budget.hard_mode = bool(config.get("budget", {}).get("hard_mode", false))
 	if room_type in ["SHOP", "TREASURE", "START"]:
 		budget.total = minf(budget.total, 18.0 * RoomShape.area_ratio(room))
 	return budget
+
+## Сложность количества врагов: игровой забег передаёт её отдельным ключом,
+## офлайн-генерация берёт обычную difficulty этажа.
+static func enemy_count_difficulty(tuning: Dictionary) -> float:
+	return maxf(0.0, float(tuning.get("enemy_count_difficulty", tuning.get("difficulty", 1.0))))
+
+static func enemy_budget_multiplier(tuning: Dictionary) -> float:
+	var difficulty := enemy_count_difficulty(tuning)
+	var bias := clampf((difficulty - 1.0) / (ENEMY_COUNT_HARD_DIFFICULTY - 1.0), 0.0, 1.0)
+	return lerpf(1.0, ENEMY_BUDGET_MAX_MULTIPLIER, bias)
 
 func cap() -> float:
 	return total * (1.0 if hard_mode else 1.05)

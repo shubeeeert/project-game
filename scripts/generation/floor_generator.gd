@@ -260,6 +260,10 @@ func _tuning_for(request: Dictionary, floor_index: int) -> Dictionary:
 	tuning["target_rooms"] = clampi(int(tuning.get("target_rooms", min_rooms)), min_rooms, max_rooms)
 	if request.has("difficulty"):
 		tuning["difficulty"] = float(request.get("difficulty", tuning.get("difficulty", 1.0)))
+	# Игровая сложность влияет только на количество врагов, не на бюджеты
+	# ролей и шаблонов. Офлайн-генерация без ключа использует difficulty этажа.
+	if request.has("enemy_count_difficulty"):
+		tuning["enemy_count_difficulty"] = maxf(0.0, float(request.get("enemy_count_difficulty", 1.0)))
 	var flags: Dictionary = request.get("flags", {})
 	for key in flags:
 		tuning[String(key)] = flags[key]

@@ -89,13 +89,21 @@ func _generate_procedural_map() -> void:
 		generation_config = GenerationDataLoader.load_config()
 	if generation_balance.is_empty():
 		generation_balance = GenerationDataLoader.load_balance()
-	var result: Dictionary = RunGenerator.generate_floor({
+	var request := {
 		"seed": generation_seed,
 		"floor_index": floor_index,
 		"biome_id": "basement",
 		"config": generation_config,
 		"balance": generation_balance
-	})
+	}
+	# Сложность забега определяет, сколько врагов может быть в комнате.
+	# Бюджеты и таблицы генерации продолжают использовать difficulty этажа.
+	var game_manager: Node = null
+	if is_inside_tree():
+		game_manager = get_node_or_null("/root/GameManager")
+	if game_manager != null and game_manager.has_method("get_difficulty"):
+		request["enemy_count_difficulty"] = float(game_manager.get_difficulty())
+	var result: Dictionary = RunGenerator.generate_floor(request)
 	if result.is_empty():
 		return
 	floor_plan = result
