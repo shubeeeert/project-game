@@ -1,7 +1,12 @@
 extends CharacterBody2D
 
-const KNOCKBACK_FORCE = 200.0
+## Отбрасывание от удара мечом: достаточно заметное, но меньше шага игрока
+## вперёд, чтобы серия из трёх ударов не выбивала цель из хитбокса.
+const KNOCKBACK_FORCE = 120.0
 const RESPAWN_TIME = 3.0
+## Краткое оглушение после каждого попадания. Чуть дольше паузы комбо
+## (0.3 с), чтобы все три удара гарантированно доставали одну цель.
+const HIT_STUN_TIME: float = 0.35
 
 # ⭐ ФИЗИЧЕСКИЕ СЛОИ (см. project.godot)
 ## 8 — тела врагов (не слипаются друг с другом), 16 — препятствия,
@@ -63,6 +68,7 @@ const CHILL_SPEED_MULTIPLIER: float = 0.75
 
 var _chill_time_left: float = 0.0
 var _freeze_time_left: float = 0.0
+var _stun_time_left: float = 0.0
 
 func _ready() -> void:
 	add_to_group("enemy")
@@ -103,7 +109,7 @@ func configure_difficulty(value: float) -> void:
 	if _base_contact_damage >= 0:
 		contact_damage = scaled_damage(_base_contact_damage)
 	if contact_hitbox != null:
-		contact_hitbox.damage = contact_damage
+		contact_hitbox.damage = 0 if is_stunned() else contact_damage
 	if health != null:
 		if _base_max_health < 0:
 			_base_max_health = health.max_health
@@ -215,7 +221,7 @@ func set_action_delay(delay: float) -> void:
 
 # ⭐ ПРОВЕРКА: может ли враг действовать
 func can_act() -> bool:
-	return not is_action_delayed and not is_frozen()
+	return not is_action_delayed and not is_frozen() and not is_stunned()
 
 ## Множитель скорости действий: обморожение замедляет на 25%.
 func action_speed() -> float:
@@ -229,12 +235,17 @@ func action_delta(delta: float) -> float:
 	return delta * action_speed()
 
 func current_move_speed() -> float:
+	if is_stunned():
+		return 0.0
 	return move_speed * action_speed()
 
 func _on_damage_taken(damage: int, hitbox: HitboxComponent, was_fatal: bool) -> void:
 	if was_fatal:
 		_die()
 	else:
+		# Сначала выключаем контактный урон, затем отбрасываем: игрок,
+		# нанёсший успешный удар, не должен пострадать от этой же цели.
+		apply_stun(HIT_STUN_TIME)
 		_apply_knockback(hitbox)
 
 ## Инструменты разработчика: гарантированно убрать врага из комнаты и
@@ -249,6 +260,7 @@ func _die() -> void:
 	if is_respawning:
 		return
 	is_respawning = true
+	_stun_time_left = 0.0
 	if persistent_death:
 		_give_xp_to_player()
 		_give_gold_to_player()
@@ -273,6 +285,8 @@ func _respawn() -> void:
 	remove_burn()
 	remove_chill()
 	_freeze_time_left = 0.0
+	_stun_time_left = 0.0
+	contact_hitbox.damage = contact_damage
 	sprite.modulate = Color.WHITE
 	# Позиция изменилась — старый маршрут больше не актуален.
 	_nav_path.clear()
@@ -306,9 +320,10 @@ func _apply_knockback(hitbox: HitboxComponent) -> void:
 		direction = Vector2.RIGHT
 	direction = direction.normalized()
 
+	# Игрока не отталкиваем: удар сам делает небольшой шаг вперёд, и
+	# ответная отдача ломала бы дистанцию комбо. Безопасность даёт
+	# оглушение и краткие i-frames атаки.
 	knockback_velocity = direction * KNOCKBACK_FORCE
-	if owner_node != null and owner_node.has_method("apply_knockback"):
-		owner_node.apply_knockback(-direction * KNOCKBACK_FORCE * 0.5)
 
 func apply_knockback(force: Vector2) -> void:
 	knockback_velocity = force
@@ -357,9 +372,40 @@ func freeze(duration: float = FREEZE_DURATION) -> void:
 func is_frozen() -> bool:
 	return _freeze_time_left > 0.0
 
+## Краткое оглушение от попадания мечом: враг не двигается и не наносит
+## контактный урон, пока действует оглушение.
+func is_stunned() -> bool:
+	return _stun_time_left > 0.0
+
+func apply_stun(duration: float = HIT_STUN_TIME) -> void:
+	if duration <= 0.0 or is_respawning or health == null or health.is_dead():
+		return
+	_stun_time_left = maxf(_stun_time_left, duration)
+	if contact_hitbox != null:
+		# Ноль урона страхует от гонки сигналов, а monitorable убирает
+		# контактную зону из восприятия hurtbox игрока.
+		contact_hitbox.damage = 0
+		contact_hitbox.set_deferred("monitorable", false)
+	if sprite != null:
+		sprite.modulate = status_tint()
+
+## Тик оглушения. По окончании возвращаем контактный урон, если враг жив.
+func _process_stun(delta: float) -> void:
+	if _stun_time_left <= 0.0:
+		return
+	_stun_time_left = maxf(0.0, _stun_time_left - delta)
+	if _stun_time_left > 0.0:
+		return
+	if is_respawning or health == null or health.is_dead():
+		return
+	if contact_hitbox != null:
+		contact_hitbox.damage = contact_damage
+
 func status_tint() -> Color:
 	if is_frozen():
 		return Color(0.55, 0.78, 1.0)
+	if is_stunned():
+		return Color(1.25, 1.25, 1.15)
 	if is_burning() and is_chilled():
 		return Color(0.85, 0.75, 1.0)
 	if is_chilled():
@@ -371,12 +417,13 @@ func status_tint() -> Color:
 func _refresh_status_tint() -> void:
 	if sprite != null:
 		sprite.modulate = status_tint()
-	# Заморозка полностью останавливает врага, включая контактный урон.
+	# Заморозка и оглушение полностью выключают контактный урон.
 	if contact_hitbox != null:
-		contact_hitbox.monitorable = not is_frozen()
+		contact_hitbox.monitorable = not is_frozen() and not is_stunned()
 
 func _process_statuses(delta: float) -> void:
 	_process_burn(delta)
+	_process_stun(delta)
 	if _chill_time_left > 0.0:
 		_chill_time_left = maxf(0.0, _chill_time_left - delta)
 	if _freeze_time_left > 0.0:

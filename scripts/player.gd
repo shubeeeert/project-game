@@ -47,25 +47,42 @@ var _dash_trail_timer: float = 0.0
 # ============================================
 # Р’Р—РњРђРҐ РњР•Р§РћРњ
 # ============================================
-## Видимый взмах почти мгновенный: минимальный замах, короткий удар и
-## быстрый возврат. Полный интервал между атаками задаётся отдельно.
-const SWING_TIME: float = 0.05        # активная фаза взмаха
-const SWING_RECOVER: float = 0.08     # быстрый возврат меча
-const SWING_WINDUP: float = 0.015     # минимальный замах перед ударом
-## Интервал между атаками при базовой скорости атаки 1.0 — ровно 1 секунда.
-## На него не влияет длительность видимого взмаха: анимация лишь короче.
-const ATTACK_INTERVAL: float = 1.0
+## Комбо из трёх базовых атак: 0.3 с между ударами и 0.75 с после третьего.
+## Каждые +0.1 скорости атаки сверх базовой ускоряют обе паузы на 10%.
+const COMBO_LENGTH: int = 3
+const COMBO_GAP: float = 0.30
+const COMBO_RECOVERY: float = 0.75
+const COMBO_SPEED_STEP: float = 0.1
+const COMBO_SPEED_REDUCTION: float = 0.10
+## Нижний предел паузы: между взмахами должно пройти несколько физических
+## кадров, иначе на высокой скорости атаки Area2D не успевает пересчитать
+## пересечения и повторный удар не засчитывается.
+const COMBO_MIN_INTERVAL: float = 0.10
+## Видимый взмах — короткий и резкий, чтобы три удара читались отдельно.
+const SWING_TIME: float = 0.03        # активная фаза взмаха
+const SWING_RECOVER: float = 0.015    # быстрый возврат меча
+const SWING_WINDUP: float = 0.01      # минимальный замах перед ударом
 ## Длительности фаз взмаха делятся на эту величину и скорость атаки.
 const ATTACK_SPEED_SCALE: float = 0.5
+## Минимальное время активного хитбокса: даже на предельной скорости атаки
+## удар должен гарантированно попасть в физический кадр (с запасом).
+const ATTACK_MIN_HITBOX_TIME: float = 0.05
+## Каждый удар двигает игрока вперёд и даёт краткие i-frames, чтобы
+## контактный хитбокс задетого врага не ударил в ответ. Импульс рывка
+## больше отбрасывания врага, поэтому серия не разрывает дистанцию.
+const ATTACK_LUNGE_IMPULSE: float = 220.0
+const ATTACK_IFRAME_TIME: float = 0.10
+const ATTACK_SHAKE_STRENGTH: float = 2.2
+const ATTACK_SHAKE_TIME: float = 0.09
 const SWING_ARC: float = 2.36         # ~135 РіСЂР°РґСѓСЃРѕРІ РІ РѕР±Рµ СЃС‚РѕСЂРѕРЅС‹ РѕС‚ РєСѓСЂСЃРѕСЂР°
 ## РЎС‚РѕСЂРѕРЅР° РІР·РјР°С…Р° С‡РµСЂРµРґСѓРµС‚СЃСЏ вЂ” РєР°Рє РІ Isaac.
 var _slash_side: float = 1.0
 
 ## «Нунчаки»: второй взмах заметно короче обычного, чтобы читался как
 ## дополнительный удар, а не как ещё одна полная атака.
-const NUNCHAKU_WINDUP: float = 0.035
-const NUNCHAKU_STRIKE: float = 0.09
-const NUNCHAKU_RECOVER: float = 0.06
+const NUNCHAKU_WINDUP: float = 0.02
+const NUNCHAKU_STRIKE: float = 0.04
+const NUNCHAKU_RECOVER: float = 0.03
 const NUNCHAKU_SWING_ARC: float = 2.6
 ## Дополнительный удар достаёт вдвое дальше обычной атаки.
 const NUNCHAKU_RANGE_MULTIPLIER: float = 2.0
@@ -106,9 +123,13 @@ var _aim_angle: float = 0.0
 var _slash_tween: Tween
 var _strike_tween: Tween
 var _recover_tween: Tween
-## Остаток интервала до следующей атаки. Взмах заканчивается раньше,
-## поэтому меч успевает вернуться в стойку, но новая атака ждёт цикл.
-var _attack_cooldown_left: float = 0.0
+## Комбо: сколько ударов уже выполнено, пауза до следующего и признак
+## активной серии. Нажатия во время серии игнорируются — темп задаёт таймер.
+var _combo_hits_done: int = 0
+var _combo_delay_left: float = 0.0
+var _combo_running: bool = false
+## Враги, уже задетые текущим взмахом: эффекты не должны срабатывать дважды.
+var _attack_hit_targets: Dictionary = {}
 var _nunchaku_swing_pending: bool = false
 var _nunchaku_target: Node2D = null
 var _nunchaku_target_position: Vector2 = Vector2.ZERO
@@ -243,7 +264,7 @@ func _process(delta: float) -> void:
 		return
 	if is_dead or is_falling:
 		return
-	_attack_cooldown_left = maxf(0.0, _attack_cooldown_left - delta)
+	_update_combo(delta)
 	# РџСЂРёС†РµР» РїРѕ РєСѓСЂСЃРѕСЂСѓ вЂ” С‚РѕР»СЊРєРѕ РєРѕРіРґР° РѕРєРЅРѕ РёРіСЂС‹ РІ С„РѕРєСѓСЃРµ.
 	# РЎРІС‘СЂРЅСѓС‚Р°СЏ РёРіСЂР° РЅРµ РґРѕР»Р¶РЅР° СЃР»РµРґРёС‚СЊ Р·Р° РјС‹С€СЊСЋ РІ РґСЂСѓРіРёС… РѕРєРЅР°С….
 	if _window_focused:
@@ -265,7 +286,7 @@ func _process(delta: float) -> void:
 		sword_scabbard_pose()
 
 	if _window_focused and Input.is_action_just_pressed("attack") \
-		and not is_attacking and _attack_cooldown_left <= 0.0 and not _is_paused():
+		and not _is_paused():
 		start_attack()
 		
 
@@ -301,17 +322,48 @@ func _update_aim_angle(delta: float) -> void:
 	_aim_angle = wrapf(_aim_angle + step, -PI, PI)
 
 
-## Быстрый взмах: минимальный замах → почти мгновенный удар со следом →
-## короткий возврат. Хитбокс включается сразу в направлении курсора.
+## Нажатие атаки запускает комбо из трёх взмахов. Повторные нажатия во
+## время серии игнорируются: интервалы задаёт таймер комбо.
 func start_attack() -> void:
-	if is_dead or is_falling or is_dashing or is_attacking:
+	if is_dead or is_falling or is_dashing:
 		return
-	if _attack_cooldown_left > 0.0:
+	if _combo_running or _combo_delay_left > 0.0:
 		return
+	_combo_hits_done = 0
+	_start_combo_swing()
 
+
+## Пауза комбо: 0.3 с между ударами и 0.75 с после третьего. Каждые
+## +0.1 скорости атаки сверх базовой умножают паузу на 0.9.
+func _combo_speed_factor() -> float:
+	var steps: float = (stats.attack_speed - PlayerStats.BASE_ATTACK_SPEED) / COMBO_SPEED_STEP
+	return pow(1.0 - COMBO_SPEED_REDUCTION, steps)
+
+
+func _combo_gap() -> float:
+	return maxf(COMBO_GAP * _combo_speed_factor(), COMBO_MIN_INTERVAL)
+
+
+func _combo_recovery() -> float:
+	return maxf(COMBO_RECOVERY * _combo_speed_factor(), COMBO_MIN_INTERVAL)
+
+
+## Полная длительность текущего взмаха с учётом минимального окна хитбокса.
+func _swing_total_time() -> float:
+	var speed: float = _attack_speed()
+	var strike: float = maxf(SWING_TIME / speed, ATTACK_MIN_HITBOX_TIME)
+	return SWING_WINDUP / speed + strike + SWING_RECOVER / speed
+
+
+## Следующий удар серии. Взмах короткий, хитбокс включается сразу по
+## направлению курсора, а игрок делает небольшой шаг вперёд.
+func _start_combo_swing() -> void:
+	_combo_hits_done += 1
+	_combo_running = true
 	_kill_attack_tweens()
+	_attack_hit_targets.clear()
+
 	is_attacking = true
-	_attack_cooldown_left = ATTACK_INTERVAL / maxf(stats.attack_speed, 0.1)
 	sword_sprite.visible = true
 	sword_glow.visible = true
 
@@ -324,6 +376,11 @@ func start_attack() -> void:
 	if animated_sprite.flip_h:
 		animated_sprite.flip_h = false
 
+	# Короткие i-frames + рывок вперёд: удар в упор не должен приводить
+	# к ответному контактному урону от того же врага.
+	health.grant_invincibility(ATTACK_IFRAME_TIME)
+	knockback_velocity += dir * ATTACK_LUNGE_IMPULSE
+
 	var side: float = _slash_side
 	var from_angle: float = base_angle - side * SWING_ARC * 0.5
 	var to_angle: float = base_angle + side * SWING_ARC * 0.5
@@ -331,7 +388,7 @@ func start_attack() -> void:
 
 	var speed: float = _attack_speed()
 	var windup: float = SWING_WINDUP / speed
-	var strike: float = SWING_TIME / speed
+	var strike: float = maxf(SWING_TIME / speed, ATTACK_MIN_HITBOX_TIME)
 
 	var pivot_start: float = sword_pivot.rotation
 	sword_trail.reset()
@@ -349,6 +406,33 @@ func start_attack() -> void:
 	_slash_tween.parallel().tween_property(sword, "scale", Vector2(1.18, 1.18), windup)
 	_slash_tween.parallel().tween_property(sword_glow, "modulate", Color(1.0, 0.9, 0.55, 0.75), windup)
 	_slash_tween.tween_callback(_perform_strike.bind(from_angle, to_angle, strike, side))
+
+	var pause: float = _combo_recovery() if _combo_hits_done >= COMBO_LENGTH else _combo_gap()
+	# На очень низкой скорости атаки взмах длиннее паузы: не запускаем
+	# следующий удар, пока лезвие ещё в активной фазе.
+	_combo_delay_left = maxf(pause, _swing_total_time() + 0.01)
+
+
+## Тик комбо-таймера. После первого и второго удара запускает следующий,
+## после третьего — выжидает 0.75 с и разрешает новую серию.
+func _update_combo(delta: float) -> void:
+	if _combo_delay_left <= 0.0:
+		return
+	_combo_delay_left = maxf(0.0, _combo_delay_left - delta)
+	if _combo_delay_left > 0.0 or not _combo_running:
+		return
+	if _combo_hits_done < COMBO_LENGTH:
+		_start_combo_swing()
+		return
+	_combo_running = false
+	_combo_hits_done = 0
+
+
+## Сброс серии (рывок, падение, смерть): не оставляем «хвост» из ударов.
+func _reset_combo() -> void:
+	_combo_running = false
+	_combo_hits_done = 0
+	_combo_delay_left = 0.0
 
 
 ## Фаза 2: почти мгновенный удар с дугой-следом. Хитбокс уже включён
@@ -483,6 +567,7 @@ func _apply_nunchaku_arc_damage(base_angle: float, reach_px: float) -> void:
 	if tree == null:
 		return
 	var half_arc: float = NUNCHAKU_SWING_ARC * 0.5
+	var hit_any: bool = false
 	for enemy in tree.get_nodes_in_group("enemy"):
 		if not is_instance_valid(enemy) or not (enemy is Node2D):
 			continue
@@ -497,6 +582,9 @@ func _apply_nunchaku_arc_damage(base_angle: float, reach_px: float) -> void:
 		if absf(angle_difference(offset.angle(), base_angle)) > half_arc:
 			continue
 		CombatEffects.nunchaku_strike(enemy as Node2D, _nunchaku_damage)
+		hit_any = true
+	if hit_any:
+		_shake_camera()
 
 
 func _finish_attack() -> void:
@@ -543,6 +631,7 @@ func grant_invincibility(duration: float) -> void:
 func start_dash(direction: Vector2, distance: float, duration: float) -> void:
 	if is_dead or is_falling or is_dashing:
 		return
+	_reset_combo()
 	if is_attacking:
 		_kill_attack_tweens()
 		is_attacking = false
@@ -745,6 +834,16 @@ func _show_item_pickup(item_id: String) -> void:
 # ============================================
 # ЭФФЕКТЫ ПРЕДМЕТОВ
 # ============================================
+## Лёгкая встряска камеры на каждом попадании.
+func _shake_camera() -> void:
+	var tree := get_tree()
+	if tree == null:
+		return
+	var camera := tree.get_first_node_in_group("game_camera")
+	if camera != null and camera.has_method("shake"):
+		camera.shake(ATTACK_SHAKE_STRENGTH, ATTACK_SHAKE_TIME)
+
+
 ## Атака задела врага: шанс цепной молнии («Электрогитара»), поджога
 ## («Огонь!») и повторного удара («Нунчаки»).
 func _on_attack_hit(area: Area2D) -> void:
@@ -757,6 +856,12 @@ func _on_attack_hit(area: Area2D) -> void:
 		return
 	if enemy.get("is_respawning") == true:
 		return
+	# Один враг может попасть в зону несколько раз за взмах: эффекты
+	# (гитара, огонь, нунчаки) должны разыгрываться только один раз.
+	if _attack_hit_targets.has(enemy):
+		return
+	_attack_hit_targets[enemy] = true
+	_shake_camera()
 	var damage: float = stats.damage
 	var guitar := item_count("electric_guitar")
 	if guitar > 0 and randf() < minf(1.0, 0.05 * guitar):
@@ -832,6 +937,7 @@ func fall_into_pit(pit_position: Vector2, damage: int) -> void:
 	hitbox_area.set_deferred("monitoring", false)
 	hitbox_shape.set_deferred("disabled", true)
 	sword_sprite.visible = false
+	_reset_combo()
 	_kill_attack_tweens()
 	sword_trail.reset()
 	is_attacking = false
@@ -868,6 +974,7 @@ func _on_damage_taken(damage: int, hitbox: HitboxComponent, was_fatal: bool) -> 
 
 func _on_player_died() -> void:
 	is_dead = true
+	_reset_combo()
 	_kill_attack_tweens()
 	sword_trail.reset()
 	set_physics_process(false)
