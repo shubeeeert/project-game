@@ -25,6 +25,7 @@ script = ExtResource("1_boss3")
 move_speed = 0.0
 contact_damage = 25
 gold_reward = 90
+stun_immune = true
 
 [node name="Sprite2D" type="Sprite2D" parent="."]
 unique_name_in_owner = true

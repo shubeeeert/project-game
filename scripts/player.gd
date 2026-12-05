@@ -47,35 +47,34 @@ var _dash_trail_timer: float = 0.0
 # ============================================
 # Р’Р—РњРђРҐ РњР•Р§РћРњ
 # ============================================
-## Комбо из трёх базовых атак: 0.3 с между ударами и 0.75 с после третьего.
-## Каждые +0.1 скорости атаки сверх базовой ускоряют обе паузы на 10%.
+## Комбо: одно нажатие — один взмах. Следующий клик в течение 0.75 с после
+## предыдущего продолжает серию (второй, затем третий удар). После третьего
+## удара новая серия доступна только через 0.75 с.
 const COMBO_LENGTH: int = 3
-const COMBO_GAP: float = 0.30
+const COMBO_WINDOW: float = 0.75
 const COMBO_RECOVERY: float = 0.75
 const COMBO_SPEED_STEP: float = 0.1
 const COMBO_SPEED_REDUCTION: float = 0.10
-## Нижний предел паузы: между взмахами должно пройти несколько физических
-## кадров, иначе на высокой скорости атаки Area2D не успевает пересчитать
-## пересечения и повторный удар не засчитывается.
+## Нижний предел окон серии: на предельной скорости атаки они не должны
+## схлопываться в ноль, иначе клик невозможно попасть в комбо.
 const COMBO_MIN_INTERVAL: float = 0.10
-## Видимый взмах — короткий и резкий, чтобы три удара читались отдельно.
-const SWING_TIME: float = 0.03        # активная фаза взмаха
-const SWING_RECOVER: float = 0.015    # быстрый возврат меча
-const SWING_WINDUP: float = 0.01      # минимальный замах перед ударом
+## Видимый взмах стал плавнее: замах, дуга и мягкое торможение. Хитбокс
+## включается сразу при нажатии, поэтому скорость нанесения урона не падает.
+const SWING_TIME: float = 0.06        # активная фаза взмаха
+const SWING_WINDUP: float = 0.03      # замах перед первым ударом серии
 ## Длительности фаз взмаха делятся на эту величину и скорость атаки.
 const ATTACK_SPEED_SCALE: float = 0.5
 ## Минимальное время активного хитбокса: даже на предельной скорости атаки
 ## удар должен гарантированно попасть в физический кадр (с запасом).
-const ATTACK_MIN_HITBOX_TIME: float = 0.05
+const ATTACK_MIN_HITBOX_TIME: float = 0.06
 ## Каждый удар двигает игрока вперёд и даёт краткие i-frames, чтобы
-## контактный хитбокс задетого врага не ударил в ответ. Импульс рывка
-## больше отбрасывания врага, поэтому серия не разрывает дистанцию.
+## контактный хитбокс задетого врага не ударил в ответ.
 const ATTACK_LUNGE_IMPULSE: float = 220.0
 const ATTACK_IFRAME_TIME: float = 0.10
-const ATTACK_SHAKE_STRENGTH: float = 2.2
-const ATTACK_SHAKE_TIME: float = 0.09
-const SWING_ARC: float = 2.36         # ~135 РіСЂР°РґСѓСЃРѕРІ РІ РѕР±Рµ СЃС‚РѕСЂРѕРЅС‹ РѕС‚ РєСѓСЂСЃРѕСЂР°
-## РЎС‚РѕСЂРѕРЅР° РІР·РјР°С…Р° С‡РµСЂРµРґСѓРµС‚СЃСЏ вЂ” РєР°Рє РІ Isaac.
+## Плавный возврат меча в спокойную позу, когда серия прервалась.
+const ATTACK_IDLE_RETURN: float = 0.10
+const SWING_ARC: float = 2.36         # ~135° дуги
+## Нунчаки чередуют сторону второго взмаха от удара к удару.
 var _slash_side: float = 1.0
 
 ## «Нунчаки»: второй взмах заметно короче обычного, чтобы читался как
@@ -123,11 +122,16 @@ var _aim_angle: float = 0.0
 var _slash_tween: Tween
 var _strike_tween: Tween
 var _recover_tween: Tween
-## Комбо: сколько ударов уже выполнено, пауза до следующего и признак
-## активной серии. Нажатия во время серии игнорируются — темп задаёт таймер.
+## Комбо: номер удара в текущей серии (0 — серия не начата), окно на
+## следующий клик и восстановление после третьего удара. Клик во время
+## взмаха запоминается и запускает следующий удар сразу после него.
 var _combo_hits_done: int = 0
-var _combo_delay_left: float = 0.0
-var _combo_running: bool = false
+var _combo_window_left: float = 0.0
+var _combo_recovery_left: float = 0.0
+var _attack_buffered: bool = false
+## Угол, на котором остановился меч. Следующий удар серии начинает движение
+## ровно отсюда, поэтому между ударами меч не возвращается в исходную позу.
+var _blade_angle: float = 0.0
 ## Враги, уже задетые текущим взмахом: эффекты не должны срабатывать дважды.
 var _attack_hit_targets: Dictionary = {}
 var _nunchaku_swing_pending: bool = false
@@ -155,6 +159,7 @@ func _ready() -> void:
 	sword_sprite.visible = true
 	_aim_angle = aim_direction.angle()
 	sword_pivot.rotation = _aim_angle
+	_blade_angle = _aim_angle
 	
 	if hitbox_area:
 		hitbox_area.monitoring = false
@@ -281,8 +286,12 @@ func _process(delta: float) -> void:
 	# Угол сглаживается постоянно, в том числе во время взмаха: после удара
 	# пивот вернётся к актуальному направлению без рывка.
 	_update_aim_angle(delta)
-	if not is_attacking:
+	# Между ударами серии меч остаётся там, где закончил взмах. В покое или
+	# после восстановления он снова следует за прицелом.
+	if not is_attacking and not _is_returning() and (
+			_combo_hits_done == 0 or _combo_recovery_left > 0.0):
 		sword_pivot.rotation = _aim_angle
+		_blade_angle = _aim_angle
 		sword_scabbard_pose()
 
 	if _window_focused and Input.is_action_just_pressed("attack") \
@@ -322,44 +331,46 @@ func _update_aim_angle(delta: float) -> void:
 	_aim_angle = wrapf(_aim_angle + step, -PI, PI)
 
 
-## Нажатие атаки запускает комбо из трёх взмахов. Повторные нажатия во
-## время серии игнорируются: интервалы задаёт таймер комбо.
+## Одно нажатие — один взмах. Если клик пришёл во время взмаха, он
+## запоминается и запускает следующий удар серии сразу после него.
 func start_attack() -> void:
 	if is_dead or is_falling or is_dashing:
 		return
-	if _combo_running or _combo_delay_left > 0.0:
+	# После третьего удара серия закрыта до конца восстановления.
+	if _combo_recovery_left > 0.0:
 		return
-	_combo_hits_done = 0
-	_start_combo_swing()
+	if is_attacking:
+		if _combo_hits_done >= 1 and _combo_hits_done < COMBO_LENGTH:
+			_attack_buffered = true
+		return
+	if _combo_hits_done > 0 and _combo_hits_done < COMBO_LENGTH \
+			and _combo_window_left > 0.0:
+		_start_combo_swing(_combo_hits_done + 1)
+		return
+	_start_combo_swing(1)
 
 
-## Пауза комбо: 0.3 с между ударами и 0.75 с после третьего. Каждые
-## +0.1 скорости атаки сверх базовой умножают паузу на 0.9.
+## Окно серии: 0.75 с после удара на следующий клик. Каждые +0.1 скорости
+## атаки сверх базовой ускоряют окно и восстановление на 10%.
 func _combo_speed_factor() -> float:
 	var steps: float = (stats.attack_speed - PlayerStats.BASE_ATTACK_SPEED) / COMBO_SPEED_STEP
 	return pow(1.0 - COMBO_SPEED_REDUCTION, steps)
 
 
-func _combo_gap() -> float:
-	return maxf(COMBO_GAP * _combo_speed_factor(), COMBO_MIN_INTERVAL)
+func _combo_window() -> float:
+	return maxf(COMBO_WINDOW * _combo_speed_factor(), COMBO_MIN_INTERVAL)
 
 
 func _combo_recovery() -> float:
 	return maxf(COMBO_RECOVERY * _combo_speed_factor(), COMBO_MIN_INTERVAL)
 
 
-## Полная длительность текущего взмаха с учётом минимального окна хитбокса.
-func _swing_total_time() -> float:
-	var speed: float = _attack_speed()
-	var strike: float = maxf(SWING_TIME / speed, ATTACK_MIN_HITBOX_TIME)
-	return SWING_WINDUP / speed + strike + SWING_RECOVER / speed
-
-
-## Следующий удар серии. Взмах короткий, хитбокс включается сразу по
-## направлению курсора, а игрок делает небольшой шаг вперёд.
-func _start_combo_swing() -> void:
-	_combo_hits_done += 1
-	_combo_running = true
+## Следующий удар серии. Хитбокс включается сразу по направлению курсора,
+## а игрок делает небольшой шаг вперёд. Направление взмаха чередуется:
+## первый удар — против часовой, второй — по часовой, третий — снова против.
+func _start_combo_swing(next_hit: int) -> void:
+	_combo_hits_done = clampi(next_hit, 1, COMBO_LENGTH)
+	_attack_buffered = false
 	_kill_attack_tweens()
 	_attack_hit_targets.clear()
 
@@ -381,14 +392,26 @@ func _start_combo_swing() -> void:
 	health.grant_invincibility(ATTACK_IFRAME_TIME)
 	knockback_velocity += dir * ATTACK_LUNGE_IMPULSE
 
-	var side: float = _slash_side
-	var from_angle: float = base_angle - side * SWING_ARC * 0.5
-	var to_angle: float = base_angle + side * SWING_ARC * 0.5
-	_slash_side = -side
+	var side: float = 1.0 if _combo_hits_done % 2 == 1 else -1.0
+	var from_angle: float
+	var to_angle: float
+	if _combo_hits_done == 1:
+		# Замах к началу дуги, затем движение против часовой стрелки.
+		from_angle = base_angle + side * SWING_ARC * 0.5
+		to_angle = base_angle - side * SWING_ARC * 0.5
+	else:
+		# Меч уже стоит там, где закончился прошлый удар, и идёт обратно.
+		from_angle = sword_pivot.rotation
+		to_angle = base_angle - side * SWING_ARC * 0.5
 
 	var speed: float = _attack_speed()
 	var windup: float = SWING_WINDUP / speed
 	var strike: float = maxf(SWING_TIME / speed, ATTACK_MIN_HITBOX_TIME)
+
+	# Во время взмаха окно не тикает: клик в это время буферизуется, а окно
+	# на следующий удар отсчитывается от конца взмаха.
+	_combo_window_left = 0.0
+	_combo_recovery_left = 0.0
 
 	var pivot_start: float = sword_pivot.rotation
 	sword_trail.reset()
@@ -397,42 +420,47 @@ func _start_combo_swing() -> void:
 	hitbox_area.monitoring = true
 	hitbox_area.monitorable = true
 
-	# Фаза 1: минимальный замах — лезвие чуть оттягивается назад.
-	_slash_tween = create_tween()
-	_slash_tween.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	_slash_tween.tween_method(_apply_windup_angle.bind(pivot_start, from_angle), 0.0, 1.0, windup)
-	_slash_tween.parallel().tween_property(sword, "position", Vector2(-6.0, 0.0), windup)
-	_slash_tween.parallel().tween_property(sword, "rotation", -side * 0.28, windup)
-	_slash_tween.parallel().tween_property(sword, "scale", Vector2(1.18, 1.18), windup)
-	_slash_tween.parallel().tween_property(sword_glow, "modulate", Color(1.0, 0.9, 0.55, 0.75), windup)
-	_slash_tween.tween_callback(_perform_strike.bind(from_angle, to_angle, strike, side))
+	if _combo_hits_done == 1:
+		# Фаза 1: плавный замах — лезвие оттягивается к началу дуги.
+		_slash_tween = create_tween()
+		_slash_tween.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		_slash_tween.tween_method(_apply_windup_angle.bind(pivot_start, from_angle), 0.0, 1.0, windup)
+		_slash_tween.parallel().tween_property(sword, "position", Vector2(-4.0, 0.0), windup)
+		_slash_tween.parallel().tween_property(sword, "rotation", -side * 0.18, windup)
+		_slash_tween.parallel().tween_property(sword, "scale", Vector2(1.14, 1.14), windup)
+		_slash_tween.parallel().tween_property(sword_glow, "modulate", Color(1.0, 0.9, 0.55, 0.75), windup)
+		_slash_tween.tween_callback(_perform_strike.bind(from_angle, to_angle, strike, side))
+	else:
+		# Второй и третий удары начинаются без паузы и без сброса позы.
+		_perform_strike(from_angle, to_angle, strike, side)
 
-	var pause: float = _combo_recovery() if _combo_hits_done >= COMBO_LENGTH else _combo_gap()
-	# На очень низкой скорости атаки взмах длиннее паузы: не запускаем
-	# следующий удар, пока лезвие ещё в активной фазе.
-	_combo_delay_left = maxf(pause, _swing_total_time() + 0.01)
 
-
-## Тик комбо-таймера. После первого и второго удара запускает следующий,
-## после третьего — выжидает 0.75 с и разрешает новую серию.
+## Тик серии: клик в окне запускает следующий удар, иначе серия сбрасывается.
+## После третьего удара выжидаем восстановление и только потом разрешаем новую.
 func _update_combo(delta: float) -> void:
-	if _combo_delay_left <= 0.0:
+	if _combo_recovery_left > 0.0:
+		_combo_recovery_left = maxf(0.0, _combo_recovery_left - delta)
+		if _combo_recovery_left <= 0.0:
+			_combo_hits_done = 0
+			_combo_window_left = 0.0
+			_attack_buffered = false
 		return
-	_combo_delay_left = maxf(0.0, _combo_delay_left - delta)
-	if _combo_delay_left > 0.0 or not _combo_running:
-		return
-	if _combo_hits_done < COMBO_LENGTH:
-		_start_combo_swing()
-		return
-	_combo_running = false
-	_combo_hits_done = 0
+	if _combo_window_left > 0.0:
+		_combo_window_left = maxf(0.0, _combo_window_left - delta)
+		if _combo_window_left <= 0.0:
+			_attack_buffered = false
+			_combo_hits_done = 0
+			if not is_attacking:
+				_start_idle_return()
 
 
 ## Сброс серии (рывок, падение, смерть): не оставляем «хвост» из ударов.
 func _reset_combo() -> void:
-	_combo_running = false
 	_combo_hits_done = 0
-	_combo_delay_left = 0.0
+	_combo_window_left = 0.0
+	_combo_recovery_left = 0.0
+	_attack_buffered = false
+	_blade_angle = sword_pivot.rotation
 
 
 ## Фаза 2: почти мгновенный удар с дугой-следом. Хитбокс уже включён
@@ -446,39 +474,70 @@ func _perform_strike(from_angle: float, to_angle: float, duration: float, side: 
 	sword_trail.begin(from_angle, to_angle, reach_px)
 
 	_strike_tween = create_tween()
-	_strike_tween.set_trans(Tween.TRANS_QUART).set_ease(Tween.EASE_OUT)
+	_strike_tween.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
 	_strike_tween.tween_method(_set_swing_angle, from_angle, to_angle, duration)
 	_strike_tween.parallel().tween_property(sword, "position", Vector2(6.0, 0.0), duration * 0.6)
-	_strike_tween.parallel().tween_property(sword, "rotation", side * 0.12, duration)
-	_strike_tween.parallel().tween_property(sword, "scale", Vector2(1.05, 1.05), duration)
-	_strike_tween.parallel().tween_property(sword_glow, "modulate", Color(1.0, 1.0, 0.85, 1.0), duration * 0.5)
+	_strike_tween.parallel().tween_property(sword, "rotation", side * 0.10, duration)
+	_strike_tween.parallel().tween_property(sword, "scale", Vector2(1.04, 1.04), duration)
+	_strike_tween.parallel().tween_property(sword_glow, "modulate", Color(1.0, 1.0, 0.85, 1.0), duration * 0.6)
 	_strike_tween.tween_callback(_end_swing)
 
 
 func _set_swing_angle(angle: float) -> void:
 	sword_pivot.rotation = angle
+	_blade_angle = angle
 	sword_trail.update_angle(angle)
 
 
-## Фаза 3: след плавно гаснет, меч возвращается за спину.
+## Завершение взмаха: хитбокс и след выключаются, меч остаётся в конечной
+## точке. Дальше либо второй взмах «Нунчаков», либо следующий удар серии.
 func _end_swing() -> void:
 	hitbox_area.monitoring = false
 	hitbox_shape.disabled = true
 	sword_trail.finish()
+	_blade_angle = sword_pivot.rotation
 	if _nunchaku_swing_pending:
 		_nunchaku_swing_pending = false
 		_start_nunchaku_swing()
 		return
-	_start_recovery(SWING_RECOVER / _attack_speed())
+	_finish_combo_swing()
 
 
-func _start_recovery(duration: float) -> void:
+## Решение после взмаха: буферизованный клик продолжает серию, третий удар
+## запускает восстановление, иначе меч замирает в ожидании следующего клика.
+func _finish_combo_swing() -> void:
+	is_attacking = false
+	_blade_angle = sword_pivot.rotation
+	if _combo_hits_done >= COMBO_LENGTH:
+		_combo_window_left = 0.0
+		_combo_recovery_left = _combo_recovery()
+		_start_idle_return()
+		return
+	if _combo_hits_done <= 0:
+		_start_idle_return()
+		return
+	# Окно на следующий клик отсчитывается от конца взмаха.
+	_combo_window_left = _combo_window()
+	if _attack_buffered:
+		_start_combo_swing(_combo_hits_done + 1)
+
+
+## Плавный возврат меча в спокойную позу, когда серия прервалась или
+## закончилась. Во время возврата новый клик может начать новую серию.
+func _start_idle_return() -> void:
+	if is_attacking or _is_returning():
+		return
+	var duration: float = maxf(ATTACK_IDLE_RETURN / _attack_speed(), 0.06)
 	_recover_tween = create_tween()
 	_recover_tween.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
 	_recover_tween.tween_method(_apply_recovery.bind(
 		sword_pivot.rotation, sword.position, sword.rotation, sword.scale, sword_glow.modulate
 	), 0.0, 1.0, duration)
 	_recover_tween.tween_callback(_finish_attack)
+
+
+func _is_returning() -> bool:
+	return _recover_tween != null and _recover_tween.is_valid()
 
 
 func _attack_speed() -> float:
@@ -555,7 +614,8 @@ func _perform_nunchaku_strike(base_angle: float, from_angle: float, to_angle: fl
 
 func _end_nunchaku_swing() -> void:
 	sword_trail.finish()
-	_start_recovery(NUNCHAKU_RECOVER / _attack_speed())
+	_blade_angle = sword_pivot.rotation
+	_finish_combo_swing()
 
 
 ## Урон второго взмаха по всем врагам в его дуге. Дальность — двойная
@@ -567,7 +627,6 @@ func _apply_nunchaku_arc_damage(base_angle: float, reach_px: float) -> void:
 	if tree == null:
 		return
 	var half_arc: float = NUNCHAKU_SWING_ARC * 0.5
-	var hit_any: bool = false
 	for enemy in tree.get_nodes_in_group("enemy"):
 		if not is_instance_valid(enemy) or not (enemy is Node2D):
 			continue
@@ -582,19 +641,18 @@ func _apply_nunchaku_arc_damage(base_angle: float, reach_px: float) -> void:
 		if absf(angle_difference(offset.angle(), base_angle)) > half_arc:
 			continue
 		CombatEffects.nunchaku_strike(enemy as Node2D, _nunchaku_damage)
-		hit_any = true
-	if hit_any:
-		_shake_camera()
 
 
 func _finish_attack() -> void:
 	is_attacking = false
 	sword_pivot.rotation = _aim_angle
+	_blade_angle = _aim_angle
 	sword_scabbard_pose()
 
 
 func _apply_windup_angle(t: float, from_angle: float, to_angle: float) -> void:
 	sword_pivot.rotation = lerp_angle(from_angle, to_angle, t)
+	_blade_angle = sword_pivot.rotation
 
 
 func _apply_recovery(t: float, from_angle: float, from_pos: Vector2,
@@ -834,16 +892,6 @@ func _show_item_pickup(item_id: String) -> void:
 # ============================================
 # ЭФФЕКТЫ ПРЕДМЕТОВ
 # ============================================
-## Лёгкая встряска камеры на каждом попадании.
-func _shake_camera() -> void:
-	var tree := get_tree()
-	if tree == null:
-		return
-	var camera := tree.get_first_node_in_group("game_camera")
-	if camera != null and camera.has_method("shake"):
-		camera.shake(ATTACK_SHAKE_STRENGTH, ATTACK_SHAKE_TIME)
-
-
 ## Атака задела врага: шанс цепной молнии («Электрогитара»), поджога
 ## («Огонь!») и повторного удара («Нунчаки»).
 func _on_attack_hit(area: Area2D) -> void:
@@ -861,7 +909,6 @@ func _on_attack_hit(area: Area2D) -> void:
 	if _attack_hit_targets.has(enemy):
 		return
 	_attack_hit_targets[enemy] = true
-	_shake_camera()
 	var damage: float = stats.damage
 	var guitar := item_count("electric_guitar")
 	if guitar > 0 and randf() < minf(1.0, 0.05 * guitar):

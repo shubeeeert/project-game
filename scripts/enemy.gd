@@ -24,6 +24,9 @@ const RoomGrid = preload("res://scripts/room_grid.gd")
 @export var contact_damage: int = 10
 @export var can_move: bool = true  # ⭐ Может ли враг двигаться
 @export var gold_reward: int = 3  # ⭐ Монеты за убийство
+## Боссы не оглушаются обычными атаками — получают только отбрасывание.
+## Флаг включается в сценах Boss1/Boss2/Boss3.
+@export var stun_immune: bool = false
 
 @onready var health = %HealthComponent
 @onready var hurtbox = %HurtboxComponent
@@ -219,9 +222,10 @@ func set_action_delay(delay: float) -> void:
 	is_action_delayed = true
 	print("⏳ Enemy action delay set: ", delay, "s")
 
-# ⭐ ПРОВЕРКА: может ли враг действовать
+# ⭐ ПРОВЕРКА: может ли враг действовать. Оглушение от обычной атаки
+# останавливает только движение; стрелять и использовать способности можно.
 func can_act() -> bool:
-	return not is_action_delayed and not is_frozen() and not is_stunned()
+	return not is_action_delayed and not is_frozen()
 
 ## Множитель скорости действий: обморожение замедляет на 25%.
 func action_speed() -> float:
@@ -378,7 +382,7 @@ func is_stunned() -> bool:
 	return _stun_time_left > 0.0
 
 func apply_stun(duration: float = HIT_STUN_TIME) -> void:
-	if duration <= 0.0 or is_respawning or health == null or health.is_dead():
+	if stun_immune or duration <= 0.0 or is_respawning or health == null or health.is_dead():
 		return
 	_stun_time_left = maxf(_stun_time_left, duration)
 	if contact_hitbox != null:

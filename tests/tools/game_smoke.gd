@@ -34,13 +34,6 @@ class NunchakuDummy extends Node2D:
 	func take_effect_damage(amount: int) -> void:
 		effect_damage += amount
 
-## Камера-заглушка: проверяет, что удар действительно просит встряску.
-class ShakeCamera extends Node2D:
-	var shaken: bool = false
-
-	func shake(_strength: float, _duration: float) -> void:
-		shaken = true
-
 var errors: Array[String] = []
 var checks: int = 0
 var _map = null
@@ -152,48 +145,98 @@ func _check_player() -> void:
 	_check(glow != null and blade != null and glow.texture == blade.texture,
 		"sword glow must use the blade texture")
 
-	# Базовая атака: одно нажатие запускает серию из трёх взмахов.
+	# Базовая атака: одно нажатие — один взмах. Серию продолжает только
+	# следующий клик в окне 0.75 с, а не таймер.
 	player.aim_direction = Vector2.RIGHT
 	player.knockback_velocity = Vector2.ZERO
 	player.start_attack()
 	_check(player.is_attacking, "attack must start immediately")
-	_check(player._combo_hits_done == 1 and player._combo_running,
-		"first press must start a 3-hit combo")
+	_check(player._combo_hits_done == 1,
+		"first press must start only the first hit")
 	_check(player.hitbox_area.monitoring, "attack hitbox must activate immediately")
 	_check(absf(player.attack_pivot.rotation) < 0.001,
 		"attack hitbox must face the cursor")
 	_check(player.knockback_velocity.dot(Vector2.RIGHT) > 0.0,
 		"each attack must lunge slightly forward")
-	_check(absf(player._combo_gap() - 0.30) < 0.0001,
-		"base combo gap between hits must be 0.30s")
+	_check(not player.has_method("_shake_camera"),
+		"attack hits must not shake the camera")
+	_check(absf(player._combo_window() - 0.75) < 0.0001,
+		"base window between hits must be 0.75s")
 	_check(absf(player._combo_recovery() - 0.75) < 0.0001,
 		"base recovery after the third hit must be 0.75s")
-	var first_gap: float = player._combo_delay_left
-	_check(absf(first_gap - player._combo_gap()) < 0.0001,
-		"first combo gap must use the base interval")
-	# Повторное нажатие во время серии не запускает лишний удар.
-	var gap_before: float = player._combo_delay_left
+
+	# Клик во время взмаха запоминается и запускает следующий удар сразу
+	# после текущего, без потери ввода.
 	player.start_attack()
-	_check(player._combo_hits_done == 1 and player._combo_delay_left == gap_before,
-		"attack presses during a combo must not restart it")
-	# 0.3 с между стартами ударов; после третьего — 0.75 с.
-	player._update_combo(player._combo_gap() * 0.5)
-	_check(player._combo_hits_done == 1, "combo must wait for the full gap")
-	player._update_combo(player._combo_gap() * 0.51)
-	_check(player._combo_hits_done == 2, "combo must chain the second hit")
-	player._update_combo(player._combo_gap() + 0.001)
-	_check(player._combo_hits_done == 3, "combo must chain the third hit")
-	_check(absf(player._combo_delay_left - player._combo_recovery()) < 0.0001,
+	_check(player._attack_buffered and player._combo_hits_done == 1,
+		"a click during a swing must be buffered for the next hit")
+	player.sword_pivot.rotation = -1.18
+	player._kill_attack_tweens()
+	player._end_swing()
+	_check(player._combo_hits_done == 2 and player.is_attacking,
+		"buffered click must start the second hit right after the first")
+	_check(absf(player.sword_pivot.rotation + 1.18) < 0.001,
+		"second hit must start where the first blade stopped")
+	_check(absf(player._combo_window_left) < 0.0001,
+		"combo window must start only after the swing ends")
+
+	# Без клика серия ждёт: меч держит конечный угол, окно тикает.
+	player._kill_attack_tweens()
+	var held_angle: float = player.sword_pivot.rotation
+	player._end_swing()
+	_check(not player.is_attacking and player._combo_hits_done == 2,
+		"combo must wait for the next press after a swing")
+	_check(absf(player._combo_window_left - player._combo_window()) < 0.0001,
+		"each of the first two hits must open the next-hit window")
+	_check(absf(player.sword_pivot.rotation - held_angle) < 0.001,
+		"blade must hold its angle between hits")
+	player._update_combo(player._combo_window() * 0.5)
+	_check(player._combo_hits_done == 2,
+		"combo must not advance without a click")
+	player._update_combo(player._combo_window() * 0.5 + 0.001)
+	_check(player._combo_hits_done == 0,
+		"combo must reset when the 0.75s window expires")
+
+	# Третий удар завершает серию и включает восстановление.
+	player._kill_attack_tweens()
+	player.start_attack()
+	_check(player._combo_hits_done == 1 and player.is_attacking,
+		"expired combo must restart from the first hit")
+	player.start_attack()
+	player._kill_attack_tweens()
+	player._end_swing()
+	_check(player._combo_hits_done == 2,
+		"first buffered click must start the second hit")
+	player.start_attack()
+	_check(player._attack_buffered,
+		"click during the second swing must buffer the third hit")
+	player._kill_attack_tweens()
+	player._end_swing()
+	_check(player._combo_hits_done == 3,
+		"second buffered click must start the third hit")
+	player._kill_attack_tweens()
+	player._end_swing()
+	_check(not player.is_attacking and player._combo_hits_done == 3,
+		"third hit must finish the series")
+	_check(absf(player._combo_recovery_left - player._combo_recovery()) < 0.002,
 		"third hit must start the 0.75s recovery")
-	player._update_combo(player._combo_recovery() + 0.001)
-	_check(not player._combo_running and player._combo_hits_done == 0,
-		"new combo must be allowed only after recovery")
-	# Каждые +0.1 скорости атаки ускоряют паузы на 10%.
-	var base_gap: float = player._combo_gap()
+	# Клик во время восстановления после третьего удара игнорируется.
+	player.start_attack()
+	_check(player._combo_hits_done == 3 and not player.is_attacking,
+		"clicks during third-hit recovery must be ignored")
+	var recovery_left: float = player._combo_recovery_left
+	player._update_combo(recovery_left * 0.5)
+	_check(player._combo_hits_done == 3,
+		"new series must not start before recovery ends")
+	player._update_combo(player._combo_recovery_left + 0.001)
+	_check(player._combo_hits_done == 0,
+		"new series must be allowed after recovery")
+	# Каждые +0.1 скорости атаки ускоряют окно и восстановление на 10%.
+	var base_window: float = player._combo_window()
 	var base_recovery: float = player._combo_recovery()
 	player.stats.attack_speed = 1.2
-	_check(absf(player._combo_gap() - base_gap * 0.81) < 0.0001,
-		"each +0.1 attack speed must shorten the combo gap by 10%")
+	_check(absf(player._combo_window() - base_window * 0.81) < 0.0001,
+		"each +0.1 attack speed must shorten the combo window by 10%")
 	_check(absf(player._combo_recovery() - base_recovery * 0.81) < 0.0001,
 		"each +0.1 attack speed must shorten the combo recovery by 10%")
 	player.stats.attack_speed = PlayerStats.BASE_ATTACK_SPEED
@@ -202,14 +245,6 @@ func _check_player() -> void:
 	player.is_attacking = false
 	player.hitbox_area.monitoring = false
 	player.hitbox_shape.disabled = true
-
-	# Каждое попадание просит у камеры лёгкую встряску.
-	var camera := ShakeCamera.new()
-	camera.add_to_group("game_camera")
-	root.add_child(camera)
-	player._shake_camera()
-	_check(camera.shaken, "attack hit must shake the game camera")
-	camera.free()
 
 	player._perform_strike(0.0, 1.0, 0.2, 1.0)
 	_check(trail != null and trail.visible, "sword trail must appear during the strike")
@@ -345,8 +380,10 @@ func _check_collision_layers() -> void:
 	var sword_hitbox: Area2D = player.get_node("AttackPivot/HitboxArea")
 	enemy.global_position = sword_hitbox.global_position - Vector2(10, 0)
 	enemy._on_damage_taken(1, sword_hitbox, false)
-	_check(enemy.is_stunned() and not enemy.can_act(),
-		"sword hit must briefly stun the enemy")
+	_check(enemy.is_stunned() and enemy.can_act(),
+		"sword hit must briefly stun the enemy without disabling actions")
+	_check(enemy.current_move_speed() == 0.0,
+		"stunned enemy must have zero movement speed")
 	_check(enemy.knockback_velocity.x > 0.0,
 		"knockback must push a close enemy away from the player")
 	_check(enemy.contact_hitbox.damage == 0,
@@ -356,6 +393,9 @@ func _check_collision_layers() -> void:
 	enemy._process_stun(enemy.HIT_STUN_TIME + 0.01)
 	_check(not enemy.is_stunned() and enemy.contact_hitbox.damage == enemy.contact_damage,
 		"contact damage must return after the stun ends")
+	# Урон от эффектов не оглушает: стан даёт только обычная атака.
+	enemy.take_effect_damage(1)
+	_check(not enemy.is_stunned(), "effect damage must not stun the enemy")
 
 	player.free()
 	enemy.free()
@@ -1058,6 +1098,24 @@ func _check_new_enemies() -> void:
 	_check(shooter_dist >= 160.0 and shooter_dist <= 290.0,
 		"shooter must keep 3-4 cell distance (got %.0f px)" % shooter_dist)
 
+	# Оглушение останавливает перебежки стрелка, но не стрельбу.
+	shooter.knockback_velocity = Vector2.ZERO
+	var stunned_pos: Vector2 = shooter.global_position
+	shooter.apply_stun(0.6)
+	shooter._winding_up = false
+	shooter._windup_left = 0.0
+	shooter._fire_timer = 0.0
+	var bullets_before_stun: int = tree.get_nodes_in_group("enemy_bullet").size()
+	for i in range(4):
+		shooter._physics_process(0.1)
+	_check(shooter.global_position.distance_to(stunned_pos) < 1.0,
+		"stunned shooter must stop moving")
+	for i in range(5):
+		shooter._physics_process(0.1)
+	var bullets_after_stun: int = tree.get_nodes_in_group("enemy_bullet").size()
+	_check(bullets_after_stun > bullets_before_stun,
+		"stunned shooter must keep shooting")
+
 	# Прыгун: прыжком сокращает дистанцию до игрока.
 	var jumper = load("res://scenes/enemies/JumpingEnemy.tscn").instantiate()
 	room.add_child(jumper)
@@ -1077,6 +1135,19 @@ func _check_new_enemies() -> void:
 		"jumping enemy must close distance with a jump (%.0f -> %.0f)" % [jump_start_dist, jump_end_dist])
 	_check(jumper.collision_mask == jumper_mask_before,
 		"jumping enemy must restore obstacle collision after landing")
+
+	# Оглушение в прыжке замораживает движение, но не отменяет сам прыжок.
+	jumper.global_position = player.global_position + Vector2(320, 0)
+	jumper.knockback_velocity = Vector2.ZERO
+	jumper._start_jump(player)
+	jumper.apply_stun(0.3)
+	var air_pos: Vector2 = jumper.global_position
+	jumper._physics_process(0.1)
+	_check(jumper.global_position.distance_to(air_pos) < 1.0,
+		"stunned jumper must freeze mid-jump")
+	jumper._physics_process(0.2)
+	_check(jumper.global_position.distance_to(air_pos) > 1.0,
+		"jumper must resume the jump after the stun")
 
 	# Хаотичный: случайные перебежки, а при игроке рядом — рывок к нему.
 	var chaos = load("res://scenes/enemies/ChaoticEnemy.tscn").instantiate()
@@ -1129,6 +1200,11 @@ func _check_boss_variants() -> void:
 		if sprite != null and sprite.texture != null:
 			_check(String(sprite.texture.resource_path).ends_with("boss%d.png" % floor_index),
 				"boss %d must use its own sprite" % floor_index)
+		_check(boss.stun_immune,
+			"boss %d must be immune to attack stun" % floor_index)
+		boss.apply_stun(1.0)
+		_check(not boss.is_stunned(),
+			"boss %d must not be stunned by regular attacks" % floor_index)
 		boss.free()
 
 	var room_scene: PackedScene = load("res://scenes/rooms/room_boss.tscn")

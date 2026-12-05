@@ -32,7 +32,9 @@ func _physics_process(delta: float) -> void:
 
 	var player = get_tree().get_first_node_in_group("player")
 	velocity = Vector2.ZERO
-	if can_act() and can_move:
+	# Оглушение запрещает перебежки, но не отменяет уже начатую анимацию:
+	# таймер рывка замирает и продолжается после стана.
+	if can_act() and can_move and not is_stunned():
 		if _dash_time_left > 0.0:
 			_dash_time_left -= delta
 			velocity = _dash_velocity

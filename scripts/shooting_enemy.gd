@@ -40,16 +40,18 @@ func _physics_process(delta: float) -> void:
 
 	var player = get_tree().get_first_node_in_group("player")
 	velocity = Vector2.ZERO
-	if can_act() and can_move and player is Node2D:
-		if not _winding_up:
-			var dist := global_position.distance_to(player.global_position)
-			if dist > KEEP_MAX:
-				# Далеко — подходим с обходом препятствий (базовая навигация).
-				velocity = _chase_velocity(player, delta)
-			elif dist < KEEP_MIN:
-				# Слишком близко — отступаем, сохраняя дистанцию.
-				var away: Vector2 = (global_position - player.global_position).normalized()
-				velocity = away * current_move_speed() * 0.8
+	# Оглушение останавливает только перебежки: стрельба и замах продолжаются.
+	if can_act() and player is Node2D:
+		if can_move and not is_stunned():
+			if not _winding_up:
+				var dist := global_position.distance_to(player.global_position)
+				if dist > KEEP_MAX:
+					# Далеко — подходим с обходом препятствий (базовая навигация).
+					velocity = _chase_velocity(player, delta)
+				elif dist < KEEP_MIN:
+					# Слишком близко — отступаем, сохраняя дистанцию.
+					var away: Vector2 = (global_position - player.global_position).normalized()
+					velocity = away * current_move_speed() * 0.8
 		_process_shooting(delta, player)
 
 	velocity += knockback_velocity

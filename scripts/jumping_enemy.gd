@@ -44,12 +44,10 @@ func _physics_process(delta: float) -> void:
 
 	var player = get_tree().get_first_node_in_group("player")
 	velocity = Vector2.ZERO
-	# Начатый прыжок всегда доводим до конца, даже если враг оглушён,
-	# иначе маска препятствий останется выключенной.
+	# Начатый прыжок доводим до конца, но оглушение ставит его на паузу:
+	# враг не должен двигаться, пока действует стан от атаки.
 	if _jump_time_left > 0.0:
-		# Заморозка ставит прыжок на паузу: маска препятствий остаётся
-		# выключенной, но враг не движется и не приближается к игроку.
-		if is_frozen():
+		if is_frozen() or is_stunned():
 			velocity = Vector2.ZERO
 		else:
 			_jump_time_left -= delta
@@ -59,7 +57,7 @@ func _physics_process(delta: float) -> void:
 		sprite.scale = _base_scale * Vector2(0.92, 1.12)
 		if _jump_time_left <= 0.0:
 			_land()
-	elif can_act() and can_move and player is Node2D:
+	elif can_act() and can_move and player is Node2D and not is_stunned():
 		_jump_timer -= action_delta(delta)
 		if _jump_timer <= 0.0:
 			_start_jump(player)
