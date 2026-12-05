@@ -54,8 +54,8 @@ const COMBO_LENGTH: int = 3
 const COMBO_WINDOW: float = 0.75
 const COMBO_RECOVERY: float = 0.75
 ## Минимальный интервал между ударами одной серии: даже если игрок кликает
-## чаще, следующий удар начнётся не раньше чем через 0.2 с.
-const COMBO_HIT_INTERVAL: float = 0.2
+## чаще, следующий удар начнётся не раньше чем через 0.3 с.
+const COMBO_HIT_INTERVAL: float = 0.3
 const COMBO_SPEED_STEP: float = 0.1
 const COMBO_SPEED_REDUCTION: float = 0.10
 ## Нижний предел окон серии: на предельной скорости атаки они не должны

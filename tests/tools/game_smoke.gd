@@ -146,7 +146,7 @@ func _check_player() -> void:
 		"sword glow must use the blade texture")
 
 	# Базовая атака: одно нажатие — один взмах. Серию продолжает только
-	# следующий клик в окне 0.75 с, а между ударами выдерживается 0.2 с.
+	# следующий клик в окне 0.75 с, а между ударами выдерживается 0.3 с.
 	player.aim_direction = Vector2.RIGHT
 	player.knockback_velocity = Vector2.ZERO
 	player.start_attack()
@@ -164,11 +164,11 @@ func _check_player() -> void:
 		"base window between hits must be 0.75s")
 	_check(absf(player._combo_recovery() - 0.75) < 0.0001,
 		"base recovery after the third hit must be 0.75s")
-	_check(absf(player._combo_hit_interval() - 0.2) < 0.0001,
-		"base interval between hits in one series must be 0.2s")
+	_check(absf(player._combo_hit_interval() - 0.3) < 0.0001,
+		"base interval between hits in one series must be 0.3s")
 
 	# Клик во время взмаха запоминается, но следующий удар начинается
-	# не раньше минимального интервала 0.2 с.
+	# не раньше минимального интервала 0.3 с.
 	player.start_attack()
 	_check(player._attack_buffered and player._combo_hits_done == 1,
 		"a click during a swing must be buffered for the next hit")
@@ -177,10 +177,13 @@ func _check_player() -> void:
 	player._end_swing()
 	_check(player._combo_hits_done == 1 and player._attack_buffered \
 			and not player.is_attacking,
-		"buffered hit must wait for the 0.2s interval")
+		"buffered hit must wait for the 0.3s interval")
 	_check(player._combo_hit_cooldown_left > 0.0,
 		"hit interval must be counted from the swing start")
 	player._update_combo(0.2)
+	_check(player._combo_hits_done == 1 and not player.is_attacking,
+		"second hit must not start before 0.3s")
+	player._update_combo(0.1)
 	_check(player._combo_hits_done == 2 and player.is_attacking,
 		"buffered click must start the second hit after the interval")
 	_check(absf(player.sword_pivot.rotation + 1.18) < 0.001,
@@ -215,7 +218,7 @@ func _check_player() -> void:
 	player._end_swing()
 	_check(player._combo_hits_done == 1 and player._attack_buffered,
 		"first buffered click must wait for the hit interval")
-	player._update_combo(0.2)
+	player._update_combo(0.3)
 	_check(player._combo_hits_done == 2,
 		"first buffered click must start the second hit")
 	player.start_attack()
@@ -225,7 +228,7 @@ func _check_player() -> void:
 	player._end_swing()
 	_check(player._combo_hits_done == 2 and player._attack_buffered,
 		"second buffered click must wait for the hit interval")
-	player._update_combo(0.2)
+	player._update_combo(0.3)
 	_check(player._combo_hits_done == 3,
 		"second buffered click must start the third hit")
 	player._kill_attack_tweens()
@@ -253,7 +256,7 @@ func _check_player() -> void:
 		"each +0.1 attack speed must shorten the combo window by 10%")
 	_check(absf(player._combo_recovery() - base_recovery * 0.81) < 0.0001,
 		"each +0.1 attack speed must shorten the combo recovery by 10%")
-	_check(absf(player._combo_hit_interval() - 0.2) < 0.0001,
+	_check(absf(player._combo_hit_interval() - 0.3) < 0.0001,
 		"attack speed must not shorten the minimum hit interval")
 	player.stats.attack_speed = PlayerStats.BASE_ATTACK_SPEED
 	player._reset_combo()
