@@ -75,8 +75,8 @@ func _test_scenes() -> void:
 		assert_true(sprite != null and sprite.texture != null,
 			"%s must have a blob sprite texture" % kind)
 		var health := enemy.get_node_or_null("HealthComponent")
-		assert_true(health != null and health.max_health == 50,
-			"%s health must match the standard enemy (50)" % kind)
+		assert_true(health != null and health.max_health == 100,
+			"%s health must match the standard enemy (100)" % kind)
 		assert_true(enemy.get_node_or_null("HurtboxComponent") != null,
 			"%s must have a hurtbox" % kind)
 		assert_true(enemy.get_node_or_null("ContactHitbox") != null,

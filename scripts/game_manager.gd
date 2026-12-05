@@ -14,7 +14,10 @@ signal run_time_changed(elapsed: float)
 signal difficulty_changed(value: float)
 
 const START_GOLD: int = 0
-const DIFFICULTY_PER_MINUTE: float = 0.2
+## Сложность растёт на 1 за каждую минуту забега и на 5 за каждый
+## следующий (пройденный) этаж.
+const DIFFICULTY_PER_MINUTE: float = 1.0
+const DIFFICULTY_PER_FLOOR: float = 5.0
 const COIN_BONUS_PER_DIFFICULTY: float = 0.25
 const PRICE_GROWTH_PER_DIFFICULTY: float = 0.20
 
@@ -58,15 +61,25 @@ func stop_run_timer() -> void:
 
 func set_floor(value: int) -> void:
 	current_floor = maxi(1, int(value))
+	_refresh_difficulty()
 	floor_changed.emit(current_floor)
 
 func set_run_time(seconds: float) -> void:
 	run_time = maxf(0.0, float(seconds))
-	var next_difficulty := run_time / 60.0 * DIFFICULTY_PER_MINUTE
+	_refresh_difficulty()
+	run_time_changed.emit(run_time)
+
+## Сложность складывается из двух источников: +1 за минуту забега и
+## +5 за каждый следующий этаж. Пересчёт общий, чтобы оба роста не терялись.
+func _refresh_difficulty() -> void:
+	var next_difficulty: float = run_time / 60.0 * DIFFICULTY_PER_MINUTE + floor_difficulty()
 	if not is_equal_approx(next_difficulty, difficulty):
 		difficulty = next_difficulty
 		difficulty_changed.emit(difficulty)
-	run_time_changed.emit(run_time)
+
+## Вклад пройденных этажей в сложность: первый этаж — 0, каждый следующий +5.
+func floor_difficulty() -> float:
+	return float(maxi(0, current_floor - 1)) * DIFFICULTY_PER_FLOOR
 
 static func format_time(seconds: float) -> String:
 	var total_ms := int(round(maxf(0.0, seconds) * 1000.0))

@@ -746,9 +746,9 @@ func _reset_skills() -> void:
 func _build_game_section() -> void:
 	_add_page_title("Игра", "Сложность, таймер забега и генерация этажа.")
 	var diff_box := _add_section_panel("Сложность",
-		"Сложность растёт на 0.2 за минуту. Ползунок перематывает таймер и перенастраивает живых врагов.")
+		"Сложность растёт на 1 за минуту и на 5 за каждый следующий этаж. Ползунок перематывает таймер и перенастраивает живых врагов.")
 	var diff_grid := _add_grid(diff_box)
-	_add_spin_row(diff_grid, "Сложность", 0.0, 20.0, 0.1, GameManager.get_difficulty(),
+	_add_spin_row(diff_grid, "Сложность", 0.0, 999.0, 0.1, GameManager.get_difficulty(),
 		_on_difficulty_changed, "ед.")
 	_add_note(diff_box, "Время забега: %s" % GameManager.format_time(GameManager.run_time))
 	_add_check_row(diff_box, "Остановить таймер", not GameManager.run_active, _on_timer_stopped_toggled)
@@ -766,12 +766,16 @@ func _noop(_value: float) -> void:
 	pass
 
 func _on_difficulty_changed(value: float) -> void:
-	var run_time := value / GameManager.DIFFICULTY_PER_MINUTE * 60.0
+	# Ползунок задаёт итоговую сложность: этажный вклад уже зафиксирован,
+	# поэтому перематываем только ту часть, которая зависит от времени.
+	var time_part: float = maxf(0.0, value - GameManager.floor_difficulty())
+	var run_time := time_part / GameManager.DIFFICULTY_PER_MINUTE * 60.0
 	GameManager.set_run_time(run_time)
+	var applied: float = GameManager.get_difficulty()
 	for enemy in get_tree().get_nodes_in_group("enemy"):
 		if enemy.has_method("configure_difficulty"):
-			enemy.configure_difficulty(value)
-	_set_status("Сложность: %.1f" % value)
+			enemy.configure_difficulty(applied)
+	_set_status("Сложность: %.1f" % applied)
 
 func _on_timer_stopped_toggled(stopped: bool) -> void:
 	GameManager.run_active = not stopped

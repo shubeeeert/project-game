@@ -43,7 +43,7 @@ var persistent_death: bool = false
 var action_delay_timer: float = 0.0
 var is_action_delayed: bool = false
 
-# Масштабирование от времени забега: +20% урона и +30% HP за единицу сложности.
+# Масштабирование от сложности забега: +20% урона и +10% HP за единицу сложности.
 # Базовые значения запоминаются один раз, чтобы множители не накапливались.
 var difficulty_value: float = 0.0
 var damage_multiplier: float = 1.0
@@ -108,7 +108,7 @@ func _ready() -> void:
 func configure_difficulty(value: float) -> void:
 	difficulty_value = maxf(0.0, float(value))
 	damage_multiplier = 1.0 + 0.2 * difficulty_value
-	health_multiplier = 1.0 + 0.3 * difficulty_value
+	health_multiplier = 1.0 + 0.1 * difficulty_value
 	if _base_contact_damage >= 0:
 		contact_damage = scaled_damage(_base_contact_damage)
 	if contact_hitbox != null:

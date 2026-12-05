@@ -32,7 +32,7 @@ texture = ExtResource("2_5uy6h")
 [node name="HealthComponent" type="Node" parent="." unique_id=181773940]
 unique_name_in_owner = true
 script = ExtResource("3_c4w8v")
-max_health = 50
+max_health = 100
 invincibility_duration = 0.0
 metadata/_custom_type_script = "uid://ddjw7nvxtwnlj"
 

@@ -38,8 +38,8 @@ func _test_scenes() -> void:
 		var boss = scene.instantiate()
 		assert_eq(int(boss.contact_damage), 25, "boss %d contact damage must be 25" % floor_index)
 		var health = boss.get_node_or_null("HealthComponent")
-		assert_true(health != null and int(health.max_health) == 300,
-			"boss %d must have 300 HP" % floor_index)
+		assert_true(health != null and int(health.max_health) == 700,
+			"boss %d must have 700 HP" % floor_index)
 		var sprite := boss.get_node_or_null("Sprite2D") as Sprite2D
 		assert_true(sprite != null and sprite.texture != null,
 			"boss %d must have a sprite" % floor_index)

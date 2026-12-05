@@ -34,7 +34,7 @@ texture = ExtResource("2_mvl2t")
 [node name="HealthComponent" type="Node" parent="."]
 unique_name_in_owner = true
 script = ExtResource("3_7fs2j")
-max_health = 300
+max_health = 700
 invincibility_duration = 0.0
 
 [node name="HurtboxComponent" type="Area2D" parent="." node_paths=PackedStringArray("health_component")]

@@ -162,7 +162,7 @@ func _run_stats_text() -> String:
 		var xp := player.get_node_or_null("XPComponent")
 		if xp != null:
 			level = int(xp.get("current_level"))
-	var difficulty_percent := int(round(GameManager.difficulty * 20.0))
+	var difficulty_percent := int(round(GameManager.difficulty * 10.0))
 	return "Уровень: %d\nВремя: %s\nМонеты: %d\nКлючи: %d\nСложность: +%d%%" % [
 		level,
 		GameManager.format_time(GameManager.run_time),

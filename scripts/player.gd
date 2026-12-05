@@ -53,6 +53,9 @@ var _dash_trail_timer: float = 0.0
 const COMBO_LENGTH: int = 3
 const COMBO_WINDOW: float = 0.75
 const COMBO_RECOVERY: float = 0.75
+## Минимальный интервал между ударами одной серии: даже если игрок кликает
+## чаще, следующий удар начнётся не раньше чем через 0.2 с.
+const COMBO_HIT_INTERVAL: float = 0.2
 const COMBO_SPEED_STEP: float = 0.1
 const COMBO_SPEED_REDUCTION: float = 0.10
 ## Нижний предел окон серии: на предельной скорости атаки они не должны
@@ -128,6 +131,7 @@ var _recover_tween: Tween
 var _combo_hits_done: int = 0
 var _combo_window_left: float = 0.0
 var _combo_recovery_left: float = 0.0
+var _combo_hit_cooldown_left: float = 0.0
 var _attack_buffered: bool = false
 ## Угол, на котором остановился меч. Следующий удар серии начинает движение
 ## ровно отсюда, поэтому между ударами меч не возвращается в исходную позу.
@@ -345,7 +349,10 @@ func start_attack() -> void:
 		return
 	if _combo_hits_done > 0 and _combo_hits_done < COMBO_LENGTH \
 			and _combo_window_left > 0.0:
-		_start_combo_swing(_combo_hits_done + 1)
+		if _combo_hit_cooldown_left > 0.0:
+			_attack_buffered = true
+		else:
+			_start_combo_swing(_combo_hits_done + 1)
 		return
 	_start_combo_swing(1)
 
@@ -363,6 +370,12 @@ func _combo_window() -> float:
 
 func _combo_recovery() -> float:
 	return maxf(COMBO_RECOVERY * _combo_speed_factor(), COMBO_MIN_INTERVAL)
+
+
+## Минимальная пауза между ударами серии. Скорость атаки сокращает окно и
+## восстановление, но не делает серию быстрее этого предела.
+func _combo_hit_interval() -> float:
+	return COMBO_HIT_INTERVAL
 
 
 ## Следующий удар серии. Хитбокс включается сразу по направлению курсора,
@@ -409,9 +422,11 @@ func _start_combo_swing(next_hit: int) -> void:
 	var strike: float = maxf(SWING_TIME / speed, ATTACK_MIN_HITBOX_TIME)
 
 	# Во время взмаха окно не тикает: клик в это время буферизуется, а окно
-	# на следующий удар отсчитывается от конца взмаха.
+	# на следующий удар отсчитывается от конца взмаха. Интервал серии
+	# отсчитывается от начала текущего удара.
 	_combo_window_left = 0.0
 	_combo_recovery_left = 0.0
+	_combo_hit_cooldown_left = _combo_hit_interval()
 
 	var pivot_start: float = sword_pivot.rotation
 	sword_trail.reset()
@@ -438,6 +453,8 @@ func _start_combo_swing(next_hit: int) -> void:
 ## Тик серии: клик в окне запускает следующий удар, иначе серия сбрасывается.
 ## После третьего удара выжидаем восстановление и только потом разрешаем новую.
 func _update_combo(delta: float) -> void:
+	if _combo_hit_cooldown_left > 0.0:
+		_combo_hit_cooldown_left = maxf(0.0, _combo_hit_cooldown_left - delta)
 	if _combo_recovery_left > 0.0:
 		_combo_recovery_left = maxf(0.0, _combo_recovery_left - delta)
 		if _combo_recovery_left <= 0.0:
@@ -452,6 +469,11 @@ func _update_combo(delta: float) -> void:
 			_combo_hits_done = 0
 			if not is_attacking:
 				_start_idle_return()
+	# Буферизованный клик ждёт конца взмаха и минимального интервала серии.
+	if not is_attacking and _combo_hit_cooldown_left <= 0.0 \
+			and _attack_buffered and _combo_hits_done > 0 \
+			and _combo_hits_done < COMBO_LENGTH and _combo_window_left > 0.0:
+		_start_combo_swing(_combo_hits_done + 1)
 
 
 ## Сброс серии (рывок, падение, смерть): не оставляем «хвост» из ударов.
@@ -459,6 +481,7 @@ func _reset_combo() -> void:
 	_combo_hits_done = 0
 	_combo_window_left = 0.0
 	_combo_recovery_left = 0.0
+	_combo_hit_cooldown_left = 0.0
 	_attack_buffered = false
 	_blade_angle = sword_pivot.rotation
 
@@ -516,9 +539,11 @@ func _finish_combo_swing() -> void:
 	if _combo_hits_done <= 0:
 		_start_idle_return()
 		return
-	# Окно на следующий клик отсчитывается от конца взмаха.
+	# Окно на следующий клик отсчитывается от конца взмаха. Буферизованный
+	# клик стартует сразу, только если минимальный интервал уже выдержан;
+	# иначе его запустит _update_combo.
 	_combo_window_left = _combo_window()
-	if _attack_buffered:
+	if _attack_buffered and _combo_hit_cooldown_left <= 0.0:
 		_start_combo_swing(_combo_hits_done + 1)
 
 

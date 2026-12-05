@@ -146,7 +146,7 @@ func _check_player() -> void:
 		"sword glow must use the blade texture")
 
 	# Базовая атака: одно нажатие — один взмах. Серию продолжает только
-	# следующий клик в окне 0.75 с, а не таймер.
+	# следующий клик в окне 0.75 с, а между ударами выдерживается 0.2 с.
 	player.aim_direction = Vector2.RIGHT
 	player.knockback_velocity = Vector2.ZERO
 	player.start_attack()
@@ -164,17 +164,25 @@ func _check_player() -> void:
 		"base window between hits must be 0.75s")
 	_check(absf(player._combo_recovery() - 0.75) < 0.0001,
 		"base recovery after the third hit must be 0.75s")
+	_check(absf(player._combo_hit_interval() - 0.2) < 0.0001,
+		"base interval between hits in one series must be 0.2s")
 
-	# Клик во время взмаха запоминается и запускает следующий удар сразу
-	# после текущего, без потери ввода.
+	# Клик во время взмаха запоминается, но следующий удар начинается
+	# не раньше минимального интервала 0.2 с.
 	player.start_attack()
 	_check(player._attack_buffered and player._combo_hits_done == 1,
 		"a click during a swing must be buffered for the next hit")
 	player.sword_pivot.rotation = -1.18
 	player._kill_attack_tweens()
 	player._end_swing()
+	_check(player._combo_hits_done == 1 and player._attack_buffered \
+			and not player.is_attacking,
+		"buffered hit must wait for the 0.2s interval")
+	_check(player._combo_hit_cooldown_left > 0.0,
+		"hit interval must be counted from the swing start")
+	player._update_combo(0.2)
 	_check(player._combo_hits_done == 2 and player.is_attacking,
-		"buffered click must start the second hit right after the first")
+		"buffered click must start the second hit after the interval")
 	_check(absf(player.sword_pivot.rotation + 1.18) < 0.001,
 		"second hit must start where the first blade stopped")
 	_check(absf(player._combo_window_left) < 0.0001,
@@ -205,6 +213,9 @@ func _check_player() -> void:
 	player.start_attack()
 	player._kill_attack_tweens()
 	player._end_swing()
+	_check(player._combo_hits_done == 1 and player._attack_buffered,
+		"first buffered click must wait for the hit interval")
+	player._update_combo(0.2)
 	_check(player._combo_hits_done == 2,
 		"first buffered click must start the second hit")
 	player.start_attack()
@@ -212,6 +223,9 @@ func _check_player() -> void:
 		"click during the second swing must buffer the third hit")
 	player._kill_attack_tweens()
 	player._end_swing()
+	_check(player._combo_hits_done == 2 and player._attack_buffered,
+		"second buffered click must wait for the hit interval")
+	player._update_combo(0.2)
 	_check(player._combo_hits_done == 3,
 		"second buffered click must start the third hit")
 	player._kill_attack_tweens()
@@ -239,6 +253,8 @@ func _check_player() -> void:
 		"each +0.1 attack speed must shorten the combo window by 10%")
 	_check(absf(player._combo_recovery() - base_recovery * 0.81) < 0.0001,
 		"each +0.1 attack speed must shorten the combo recovery by 10%")
+	_check(absf(player._combo_hit_interval() - 0.2) < 0.0001,
+		"attack speed must not shorten the minimum hit interval")
 	player.stats.attack_speed = PlayerStats.BASE_ATTACK_SPEED
 	player._reset_combo()
 	player._kill_attack_tweens()
@@ -1192,8 +1208,8 @@ func _check_boss_variants() -> void:
 		_check(int(boss.contact_damage) == 25,
 			"boss %d contact damage must match the other bosses (25)" % floor_index)
 		var health = boss.get_node_or_null("HealthComponent")
-		_check(health != null and int(health.max_health) == 300,
-			"boss %d must have 300 HP" % floor_index)
+		_check(health != null and int(health.max_health) == 700,
+			"boss %d must have 700 HP" % floor_index)
 		var sprite := boss.get_node_or_null("Sprite2D") as Sprite2D
 		_check(sprite != null and sprite.texture != null,
 			"boss %d must have a sprite" % floor_index)
@@ -1388,8 +1404,8 @@ func _check_floor_three_choice() -> void:
 	_check(_map.rooms.size() == 60, "endless floor 4 must contain exactly 60 rooms")
 	_check(game_manager.gold == 123, "continue must preserve gold")
 	_check(game_manager.keys == 4, "continue must preserve keys")
-	_check(absf(game_manager.difficulty - difficulty_before) < 0.0001,
-		"continue must preserve difficulty")
+	_check(absf(game_manager.difficulty - (difficulty_before + 5.0)) < 0.0001,
+		"continue to floor 4 must add 5 difficulty")
 	_check(absf(game_manager.run_time - time_before) < 0.0001,
 		"continue must preserve run time")
 	_check(player.items == items_before, "continue must preserve collected items")
@@ -1412,17 +1428,25 @@ func _check_run_economy() -> void:
 	_check(game_manager.format_time(65.432) == "1:05:432",
 		"timer must render minutes:seconds:milliseconds")
 	game_manager.set_run_time(60.0)
-	_check(is_equal_approx(game_manager.get_difficulty(), 0.2),
-		"difficulty must grow by 0.2 per minute")
-	_check(is_equal_approx(game_manager.coin_multiplier(), 1.05),
+	_check(is_equal_approx(game_manager.get_difficulty(), 1.0),
+		"difficulty must grow by 1 per minute")
+	_check(is_equal_approx(game_manager.coin_multiplier(), 1.25),
 		"coin gains must grow by 25% per difficulty unit")
-	_check(is_equal_approx(game_manager.price_multiplier(), 1.04),
+	_check(is_equal_approx(game_manager.price_multiplier(), 1.20),
 		"prices must grow by 20% per difficulty unit")
 	var gold_before: int = game_manager.gold
 	var granted: int = game_manager.grant_coins(40)
-	_check(granted == 42, "base 40 coins must become 42 at difficulty 0.2")
-	_check(game_manager.gold == gold_before + 42, "granted coins must reach the wallet")
-	_check(game_manager.scaled_price(50) == 52, "base price 50 must become 52 at difficulty 0.2")
+	_check(granted == 50, "base 40 coins must become 50 at difficulty 1.0")
+	_check(game_manager.gold == gold_before + 50, "granted coins must reach the wallet")
+	_check(game_manager.scaled_price(50) == 60, "base price 50 must become 60 at difficulty 1.0")
+
+	# Каждый следующий этаж добавляет 5 к сложности; время добавляет 1 за минуту.
+	game_manager.set_floor(3)
+	_check(is_equal_approx(game_manager.get_difficulty(), 11.0),
+		"each floor after the first must add 5 difficulty")
+	game_manager.set_floor(1)
+	_check(is_equal_approx(game_manager.get_difficulty(), 1.0),
+		"returning to the first floor must keep only the time difficulty")
 
 	_check(game_manager.roll_enemy_kill_reward(0.005, 0.1) == "key",
 		"enemy kill reward must be a key for a winning low kind roll")
@@ -1449,10 +1473,10 @@ func _check_run_economy() -> void:
 	enemy.configure_difficulty(1.0)
 	_check(is_equal_approx(enemy.damage_multiplier, 1.2),
 		"one difficulty unit must add 20% enemy damage")
-	_check(is_equal_approx(enemy.health_multiplier, 1.3),
-		"one difficulty unit must add 30% enemy health")
+	_check(is_equal_approx(enemy.health_multiplier, 1.1),
+		"one difficulty unit must add 10% enemy health")
 	_check(enemy.contact_damage == 12, "base contact damage 10 must scale to 12")
-	_check(enemy.health.max_health == 65, "base enemy health 50 must scale to 65")
+	_check(enemy.health.max_health == 110, "base enemy health 100 must scale to 110")
 	_check(enemy.scaled_damage(8) == 10, "bullet damage must scale with the same multiplier")
 	enemy.free()
 
