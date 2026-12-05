@@ -5,6 +5,7 @@ extends RefCounted
 ## Враги не попадают в безопасную зону входа и на непроходимые тайлы.
 
 const Types = preload("res://scripts/generation/core/generation_types.gd")
+const RoomShape = preload("res://scripts/generation/core/room_shape.gd")
 const Factory = preload("res://scripts/generation/entities/entity_factory.gd")
 const CellPicker = preload("res://scripts/generation/entities/cell_picker.gd")
 const EntityBudget = preload("res://scripts/generation/entities/entity_budget.gd")
@@ -24,7 +25,7 @@ static func populate(room: Dictionary, floor_index: int, config: Dictionary, tun
 	var occupied: Dictionary = {}
 	for collection in [room["entities"], room["items"], room["traps"]]:
 		for entry in collection:
-			Factory.reserve(occupied, entry.get("cell", Types.cell(0, 0)))
+			Factory.reserve(room, occupied, entry.get("cell", Types.cell(0, 0)))
 	var reachable := Factory.reachable_keys(room)
 
 	SpecialRooms.populate(room, floor_index, pools, budget, rng, safe, occupied, reachable)
@@ -70,10 +71,12 @@ static func _fill_enemies(room: Dictionary, floor_index: int, tuning: Dictionary
 		eligible.append(entry)
 	if eligible.is_empty():
 		return
-	var max_count := 6 if room_type == "NORMAL" else 4
+	var ratio := RoomShape.area_ratio(room)
+	var base_count := 6 if room_type == "NORMAL" else 4
+	var max_count := clampi(int(round(float(base_count) * ratio)), base_count, MAX_ENEMIES * 4)
 	var placed := 0
 	var guard := 0
-	while placed < max_count and guard < MAX_ENEMIES * 4:
+	while placed < max_count and guard < MAX_ENEMIES * 8:
 		guard += 1
 		var pool: Array = eligible
 		if not elite_entries.is_empty() and rng.chance(elite_chance):
@@ -93,7 +96,7 @@ static func _fill_enemies(room: Dictionary, floor_index: int, tuning: Dictionary
 		if not budget.try_spend(cost):
 			break
 		room["entities"].append(entity)
-		Factory.reserve(occupied, cell_value)
+		Factory.reserve(room, occupied, cell_value)
 		placed += 1
 
 static func _fill_traps(room: Dictionary, floor_index: int, tuning: Dictionary, rng: RefCounted, pools: RefCounted, budget: RefCounted, safe: Dictionary, occupied: Dictionary, reachable: Variant, picker: RefCounted = null) -> void:
@@ -101,10 +104,11 @@ static func _fill_traps(room: Dictionary, floor_index: int, tuning: Dictionary, 
 	if eligible.is_empty():
 		return
 	var density := clampf(float(tuning.get("trap_density", 0.1)), 0.0, 0.5)
-	var max_count := clampi(1 + int(round(density * 10.0)), 1, MAX_TRAPS)
+	var ratio := RoomShape.area_ratio(room)
+	var max_count := clampi(1 + int(round(density * 10.0 * ratio)), 1, MAX_TRAPS * 4)
 	var placed := 0
 	var guard := 0
-	while placed < max_count and guard < MAX_TRAPS * 4:
+	while placed < max_count and guard < MAX_TRAPS * 8:
 		guard += 1
 		var chosen: Variant = rng.weighted_choice(pools.weights_for(eligible))
 		if chosen == null:
@@ -120,7 +124,7 @@ static func _fill_traps(room: Dictionary, floor_index: int, tuning: Dictionary, 
 		if not budget.try_spend(cost):
 			break
 		room["traps"].append(trap)
-		Factory.reserve(occupied, cell_value)
+		Factory.reserve(room, occupied, cell_value)
 		placed += 1
 
 static func _pick_cell(room: Dictionary, safe: Dictionary, occupied: Dictionary, rng: RefCounted, reachable: Variant, picker: RefCounted) -> Dictionary:

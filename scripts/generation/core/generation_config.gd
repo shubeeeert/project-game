@@ -23,6 +23,7 @@ static func defaults() -> Dictionary:
 		"allow_locked_doors": true,
 		"algorithms": {
 			"macro": "ai_structure",
+			"shape": "ai_shape",
 			"interior": "ai_tile_model",
 			"entities": "ai_placement"
 		},

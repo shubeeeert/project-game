@@ -21,7 +21,7 @@ func _validate_room(issues: Array, room_id: String, room: Dictionary, seen_ids: 
 	var tiles: Array = room.get("interior", {}).get("tiles", [])
 	var entrance_indices: Dictionary = {}
 	for cell_value in room.get("zones", {}).get("entrance", []):
-		entrance_indices[Types.cell_index(cell_value)] = true
+		entrance_indices[Types.cell_index_in(room, cell_value)] = true
 	# BFS нужен только для проверки достижимости предметов: если предметов нет,
 	# не тратим время на обход сетки.
 	var distances: Variant = {}
@@ -32,7 +32,7 @@ func _validate_room(issues: Array, room_id: String, room: Dictionary, seen_ids: 
 			starts.append(cell_value)
 		if starts.is_empty():
 			for door in room.get("doors", []):
-				var inner: Array = Types.door_inner_cells(String(door.get("side", "")))
+				var inner: Array = Types.door_inner_cells_for(room, String(door.get("side", "")))
 				if not inner.is_empty():
 					starts.append(inner[0])
 		if not starts.is_empty():
@@ -88,7 +88,9 @@ func _validate_entry(issues: Array, room_id: String, room: Dictionary, tiles: Ar
 	fw = maxi(fw, 1)
 	fh = maxi(fh, 1)
 
-	if x < 0 or y < 0 or x + fw > Types.WIDTH or y + fh > Types.HEIGHT:
+	var width := Types.room_width(room)
+	var height := Types.room_height(room)
+	if x < 0 or y < 0 or x + fw > width or y + fh > height:
 		_add(issues, "ENTITY_OUT_OF_BOUNDS", "critical", "%s %s is outside the room at %d:%d (%dx%d)" % [kind_name, entity_id, x, y, fw, fh], room_id, entity_id)
 		return
 	if tiles.is_empty():
@@ -98,7 +100,7 @@ func _validate_entry(issues: Array, room_id: String, room: Dictionary, tiles: Ar
 		for dx in range(fw):
 			var cx := x + dx
 			var cy := y + dy
-			var index: int = cy * Types.WIDTH + cx
+			var index: int = cy * width + cx
 			var tile := int(tiles[cy][cx])
 			if tile in [Types.TILE_WALL, Types.TILE_OBSTACLE]:
 				_add(issues, "ENTITY_ON_BLOCKED_TILE", "error", "%s %s is on blocked tile %d at %d:%d" % [kind_name, entity_id, tile, cx, cy], room_id, entity_id)
@@ -106,13 +108,13 @@ func _validate_entry(issues: Array, room_id: String, room: Dictionary, tiles: Ar
 				if entrance_indices.has(index):
 					_add(issues, "ENEMY_IN_ENTRANCE", "error", "enemy %s is inside the entrance safe zone" % entity_id, room_id, entity_id)
 			if kind_name == "item" and distances is PackedByteArray and not (distances as PackedByteArray).is_empty():
-				if int(distances[index]) == 0:
+				if index >= (distances as PackedByteArray).size() or int(distances[index]) == 0:
 					_add(issues, "ITEM_UNREACHABLE", "error", "item %s is unreachable" % entity_id, room_id, entity_id)
 
 	if kind_name == "shop_good" and int(entry.get("price", 0)) <= 0:
-		_add(issues, "SHOP_ITEM_NO_PRICE", "warning", "shop item %s has no price" % entity_id, room_id, entity_id)
+		_add(issues, "SHOP_ITEM_NO_PRICE", "warning", "shop item %s has no price" % entity_id, room_id)
 	if String(room.get("type", "")) == "SHOP" and kind_name == "item" and int(entry.get("price", 0)) <= 0:
-		_add(issues, "SHOP_ITEM_NO_PRICE", "warning", "shop item %s has no price" % entity_id, room_id, entity_id)
+		_add(issues, "SHOP_ITEM_NO_PRICE", "warning", "shop item %s has no price" % entity_id, room_id)
 
 func _sorted_keys(value: Dictionary) -> Array:
 	var keys: Array = value.keys()

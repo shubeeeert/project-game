@@ -18,10 +18,14 @@ const ROOM_TYPES: Array = Types.ROOM_TYPES
 
 var _cells: Array = []
 var _cursor: int = 0
+var _width: int = Types.WIDTH
+var _height: int = Types.HEIGHT
 
 static func build(room: Dictionary, safe: Dictionary, reachable: Variant, allowed_tiles: Array, rng: RefCounted, difficulty: float) -> RefCounted:
 	var picker = CellPicker.build(room, safe, reachable, allowed_tiles, null)
 	var ai = load("res://scripts/generation/ai/ai_cell_picker.gd").new()
+	ai._width = picker._width
+	ai._height = picker._height
 	if not Runtime.is_available() or Runtime.output_size("enemy") != 1 or Runtime.input_size("enemy") != 8:
 		ai._cells = (picker._cells as Array).duplicate()
 		if rng != null:
@@ -36,18 +40,19 @@ static func build(room: Dictionary, safe: Dictionary, reachable: Variant, allowe
 	var doors: Array = room.get("doors", [])
 	var entrance_xy: Array = []
 	for door in doors:
-		var inner: Array = Types.door_inner_cells(String(door.get("side", "")))
-		if not inner.is_empty():
-			var c: Dictionary = Types.cell_from(inner[0])
+		# Тренировочные признаки используют все клетки проёма, а не только
+		# первую, поэтому runtime должен видеть тот же набор.
+		for inner in Types.door_inner_cells_for(room, String(door.get("side", ""))):
+			var c: Dictionary = Types.cell_from(inner)
 			entrance_xy.append(Vector2i(int(c.x), int(c.y)))
 	var scratch := PackedFloat32Array()
 	scratch.resize(8)
-	var context: Array = [grid, type_index, doors.size(), entrance_xy, scratch]
+	var context: Array = [grid, type_index, doors.size(), entrance_xy, scratch, ai._width, ai._height]
 	var scored: Array = []
 	for index in picker._cells:
 		var cell_index: int = int(index)
-		var x: int = cell_index % Types.WIDTH
-		var y: int = int(cell_index / Types.WIDTH)
+		var x: int = cell_index % ai._width
+		var y: int = int(cell_index / float(ai._width))
 		var score: float = _score(context, x, y, difficulty)
 		if rng != null:
 			score += rng.next_float() * 0.12
@@ -68,12 +73,12 @@ func pick(rng: RefCounted, occupied: Dictionary, min_distance: int = 2) -> Dicti
 			continue
 		if _distance_ok(index, occupied, min_distance):
 			_drop()
-			return Types.cell_from_index(index)
+			return _cell_from_index(index)
 		if fallback < 0:
 			fallback = index
 		_drop()
 	if fallback >= 0:
-		return Types.cell_from_index(fallback)
+		return _cell_from_index(fallback)
 	return {}
 
 func remaining() -> int:
@@ -85,17 +90,20 @@ func _drop() -> void:
 		_cells[_cursor] = _cells[last]
 	_cells.pop_back()
 
+func _cell_from_index(index: int) -> Dictionary:
+	return Types.cell(index % _width, int(index / float(_width)))
+
 func _distance_ok(index: int, occupied: Dictionary, min_distance: int) -> bool:
 	if occupied.is_empty() or min_distance <= 0:
 		return true
-	var x: int = index % Types.WIDTH
-	var y: int = int(index / float(Types.WIDTH))
+	var x: int = index % _width
+	var y: int = int(index / float(_width))
 	for key in occupied:
 		var other: int = Types.key_index(key)
 		if other < 0:
 			continue
-		var other_x: int = other % Types.WIDTH
-		var other_y: int = int(other / float(Types.WIDTH))
+		var other_x: int = other % _width
+		var other_y: int = int(other / float(_width))
 		if maxi(absi(x - other_x), absi(y - other_y)) < min_distance:
 			return false
 	return true
@@ -108,13 +116,15 @@ static func _score(context: Array, x: int, y: int, difficulty: float) -> float:
 	var grid: Array = context[0]
 	if grid.is_empty():
 		return 0.0
+	var width: int = int(context[5])
+	var height: int = int(context[6])
 	# Переиспользуем один буфер: на этаже до тысячи вызовов score.
 	var features: PackedFloat32Array = context[4]
 	var fi: int = 0
 	features[fi] = float(context[1]) / 10.0; fi += 1
 	features[fi] = clampf(difficulty / 3.0, 0.0, 1.0); fi += 1
-	features[fi] = float(x) / float(Types.WIDTH - 1); fi += 1
-	features[fi] = float(y) / float(Types.HEIGHT - 1); fi += 1
+	features[fi] = float(x) / float(maxi(width - 1, 1)); fi += 1
+	features[fi] = float(y) / float(maxi(height - 1, 1)); fi += 1
 	features[fi] = float(context[2]) / 4.0; fi += 1
 	var best: float = 1.0
 	for entrance in context[3]:
@@ -123,15 +133,16 @@ static func _score(context: Array, x: int, y: int, difficulty: float) -> float:
 	features[fi] = best; fi += 1
 	features[fi] = float(_tile_class(int(grid[y][x]))) / 4.0; fi += 1
 	var near: int = 0
-	for ny in range(maxi(0, y - 1), mini(Types.HEIGHT, y + 2)):
-		for nx in range(maxi(0, x - 1), mini(Types.WIDTH, x + 2)):
-			if _tile_class(int(grid[ny][nx])) in [2, 3]:
+	for ny in range(maxi(0, y - 1), mini(height, y + 2)):
+		var row: Array = grid[ny]
+		for nx in range(maxi(0, x - 1), mini(row.size(), x + 2)):
+			var tile := int(row[nx])
+			# Классы 2 (камень) и 3 (шипы/яма) без вызова _tile_class:
+			# соседний цикл выполняется девять раз на каждую клетку.
+			if tile == Types.TILE_OBSTACLE or tile == Types.TILE_SPIKE or tile == Types.TILE_PIT:
 				near += 1
 	features[fi] = float(near) / 9.0
-	var output: PackedFloat32Array = Runtime.forward_packed("enemy", features)
-	if output.is_empty():
-		return 0.0
-	return clampf(output[0], 0.0, 1.0)
+	return Runtime.forward_enemy_score(features)
 
 static func _tile_class(tile: int) -> int:
 	match tile:

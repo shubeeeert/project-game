@@ -5,6 +5,7 @@ extends "res://tests/framework/test_case.gd"
 
 const Fixtures = preload("res://tests/framework/fixtures.gd")
 const Types = preload("res://scripts/generation/core/generation_types.gd")
+const RoomShape = preload("res://scripts/generation/core/room_shape.gd")
 
 const SEEDS: Array = [0, 1, 2, 3, 7, 42, 99]
 const FLOORS: Array = [1, 2, 3]
@@ -25,9 +26,11 @@ func _validate_room(room: Dictionary, label: String, seen_ids: Dictionary) -> vo
 	var tiles: Array = room.get("interior", {}).get("tiles", [])
 	var room_type := String(room.get("type", "NORMAL"))
 	assert_true(Types.ROOM_TYPES.has(room_type), "%s/%s: unsupported room type %s" % [label, room_id, room_type])
+	var width := RoomShape.width(room)
 	var entrance_indices: Dictionary = {}
 	for cell_value in room.get("zones", {}).get("entrance", []):
-		entrance_indices[Types.cell_index(cell_value)] = true
+		var c := Types.cell_from(cell_value)
+		entrance_indices[int(c.y) * width + int(c.x)] = true
 
 	var collections := [
 		{"name": "entity", "items": room.get("entities", [])},
@@ -81,8 +84,10 @@ func _validate_entry(entry: Dictionary, kind_name: String, room: Dictionary, til
 	var fh := int(entry.get("footprint_h", 2 if kind == "boss" else 1))
 	fw = maxi(fw, 1)
 	fh = maxi(fh, 1)
-	assert_true(x >= 0 and y >= 0 and x + fw <= Types.WIDTH and y + fh <= Types.HEIGHT, "%s/%s: %s %s is outside the room at %d:%d (%dx%d)" % [label, room_id, kind_name, entry_id, x, y, fw, fh])
-	if x < 0 or y < 0 or x + fw > Types.WIDTH or y + fh > Types.HEIGHT or tiles.is_empty():
+	var width := RoomShape.width(room)
+	var height := RoomShape.height(room)
+	assert_true(x >= 0 and y >= 0 and x + fw <= width and y + fh <= height, "%s/%s: %s %s is outside the room at %d:%d (%dx%d)" % [label, room_id, kind_name, entry_id, x, y, fw, fh])
+	if x < 0 or y < 0 or x + fw > width or y + fh > height or tiles.is_empty():
 		return
 	for dy in range(fh):
 		for dx in range(fw):
@@ -91,4 +96,4 @@ func _validate_entry(entry: Dictionary, kind_name: String, room: Dictionary, til
 			var tile := int(tiles[cy][cx])
 			assert_false(tile in [Types.TILE_WALL, Types.TILE_OBSTACLE], "%s/%s: %s %s stands on blocked tile %d at %d:%d" % [label, room_id, kind_name, entry_id, tile, cx, cy])
 			if kind_name == "entity" and kind in ["enemy", "elite", "miniboss", "boss", "normal", "fast", "shooting", "jumping", "chaotic"]:
-				assert_false(entrance_indices.has(cy * Types.WIDTH + cx), "%s/%s: enemy %s must not stand in the entrance zone" % [label, room_id, entry_id])
+				assert_false(entrance_indices.has(cy * width + cx), "%s/%s: enemy %s must not stand in the entrance zone" % [label, room_id, entry_id])

@@ -12,6 +12,7 @@ const Loader = preload("res://scripts/generation/engine/generation_data_loader.g
 const FloorGenerator = preload("res://scripts/generation/floor_generator.gd")
 const GenerationConfig = preload("res://scripts/generation/core/generation_config.gd")
 const Types = preload("res://scripts/generation/core/generation_types.gd")
+const RoomShape = preload("res://scripts/generation/core/room_shape.gd")
 
 const OUT_PATH := "res://data/generation/training_floors.json"
 const SEEDS_PER_FLOOR: int = 60
@@ -21,7 +22,15 @@ const ALLOWED_TYPES: Array = Types.ROOM_TYPES
 func _initialize() -> void:
 	var config: Dictionary = Loader.load_config()
 	var balance: Dictionary = Loader.load_balance()
-	var generator_ref = FloorGenerator.new(config, balance)
+	# Метки формы и раскладки снимаем с детерминированного учителя, а не с
+	# текущих ИИ-моделей: иначе обучение замкнётся само на себя.
+	var train_config: Dictionary = config.duplicate(true)
+	var algorithms: Dictionary = (train_config.get("algorithms", {}) as Dictionary).duplicate(true)
+	algorithms["shape"] = "teacher_shape"
+	algorithms["interior"] = "teacher_interior"
+	algorithms["entities"] = "budget_placed"
+	train_config["algorithms"] = algorithms
+	var generator_ref = FloorGenerator.new(train_config, balance)
 	var records: Array = []
 	var rng_state: int = 991
 	for floor_index in FLOORS:
@@ -31,6 +40,8 @@ func _initialize() -> void:
 		var difficulty: float = float(tuning.get("difficulty", 1.0))
 		var spine_limit: int = maxi(2, mini(int(tuning.get("spine_length", 8)), max_rooms - 1))
 		for i in range(SEEDS_PER_FLOOR):
+			if i % 10 == 0:
+				print("export floor=%d seed=%d/%d records=%d" % [floor_index, i, SEEDS_PER_FLOOR, records.size()])
 			# Латентный вектор z: модель структуры учится отображать z + условия
 			# этажа в параметры графа (как декодер VAE/GAN).
 			var z: Array = []
@@ -76,9 +87,11 @@ func _initialize() -> void:
 				return
 			records.append(record)
 	var payload: Dictionary = {
-		"version": 2,
+		"version": 3,
 		"width": Types.WIDTH,
 		"height": Types.HEIGHT,
+		"block_width": RoomShape.BLOCK_WIDTH,
+		"block_height": RoomShape.BLOCK_HEIGHT,
 		"count": records.size(),
 		"room_types": Types.ROOM_TYPES,
 		"room_type_counts": _room_type_counts(records),
@@ -122,10 +135,32 @@ func _record(
 			if String(entity.get("kind", "")) in ["enemy", "elite", "fast", "miniboss", "boss"]:
 				var c: Dictionary = Types.cell_from(entity.get("cell", {}))
 				enemy_cells.append([int(c.x), int(c.y)])
+		var shape_desc := RoomShape.descriptor(room)
+		var entrance_cells: Array = []
+		for side in sides:
+			for inner in RoomShape.door_inner_cells(room, side):
+				var ic := Types.cell_from(inner)
+				entrance_cells.append([int(ic.x), int(ic.y)])
+		var block_obstacles: Array = []
+		var tiles: Array = room.get("interior", {}).get("tiles", [])
+		for block in shape_desc["blocks"]:
+			block_obstacles.append(_block_obstacle_count(tiles, int(block.x), int(block.y)))
 		rooms.append({
 			"type": room_type,
 			"sides": sides,
-			"tiles": room.get("interior", {}).get("tiles", []),
+			"width": int(shape_desc["width"]),
+			"height": int(shape_desc["height"]),
+			"shape": String(shape_desc["shape"]),
+			"orientation": int(shape_desc["orientation"]),
+			"shape_class": int(room.get("shape_class", 0)),
+			"shape_features": room.get("shape_features", []),
+			"shape_blocks": _block_list(shape_desc["blocks"]),
+			"layout_latent": room.get("layout_latent", []),
+			"layout_density_class": int(room.get("layout_density_class", 2)),
+			"layout_blocks": _layout_labels(room.get("layout_blocks", [])),
+			"block_obstacles": block_obstacles,
+			"entrance_cells": entrance_cells,
+			"tiles": tiles,
 			"enemies": enemy_cells
 		})
 	return {
@@ -142,6 +177,42 @@ func _record(
 		"has_loop": has_loop,
 		"rooms": rooms
 	}
+
+func _block_obstacle_count(tiles: Array, bx: int, by: int) -> int:
+	var x0 := bx * RoomShape.BLOCK_WIDTH + 1
+	var x1 := bx * RoomShape.BLOCK_WIDTH + RoomShape.BLOCK_WIDTH - 2
+	var y0 := by * RoomShape.BLOCK_HEIGHT + 1
+	var y1 := by * RoomShape.BLOCK_HEIGHT + RoomShape.BLOCK_HEIGHT - 2
+	var count := 0
+	for y in range(y0, y1 + 1):
+		if y < 0 or y >= tiles.size():
+			continue
+		var row: Array = tiles[y]
+		for x in range(x0, x1 + 1):
+			if x < 0 or x >= row.size():
+				continue
+			if int(row[x]) in [Types.TILE_OBSTACLE, Types.TILE_PIT, Types.TILE_SPIKE]:
+				count += 1
+	return count
+
+func _block_list(blocks: Array) -> Array:
+	var result: Array = []
+	for block in blocks:
+		result.append([int(block.x), int(block.y)])
+	return result
+
+func _layout_labels(blocks: Array) -> Array:
+	var result: Array = []
+	for block in blocks:
+		if not (block is Dictionary):
+			continue
+		result.append({
+			"bx": int(block.get("bx", 0)),
+			"by": int(block.get("by", 0)),
+			"class": int(block.get("class", 0)),
+			"target": int(block.get("target", 0))
+		})
+	return result
 
 func _room_type_counts(records: Array) -> Dictionary:
 	var counts: Dictionary = {}

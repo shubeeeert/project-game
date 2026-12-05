@@ -1,22 +1,23 @@
 """Обучение компактных генеративных моделей для Godot-проекта.
 
 Вход: data/generation/training_floors.json (собирается tools/export_training_data.gd).
-Выход: data/generation/ai_models.json — веса трёх моделей, которые движок
+Выход: data/generation/ai_models.json — веса моделей, которые движок
 использует для детерминированного inference на GDScript.
 
 Модели (малые MLP, обучение numpy, без внешних ML-фреймворков):
   structure — conditional latent decoder: z + параметры этажа -> число комнат,
               длина позвоночника, циклы (6 -> 16 -> 16 -> 3, sigmoid);
-  tile      — low-resolution layout decoder: тип комнаты + двери + латентный
-              вектор -> карта плотности препятствий 5x3 (7 -> 16 -> 16 -> 15,
-              sigmoid). GDScript разворачивает карту в сетку комнаты 13x7 и
-              жёстко восстанавливает проходимость.
+  shape     — форма комнаты: 10 признаков -> 8 классов normal/big/long-h/
+              long-v/4 L-ориентации (10 -> 16 -> 16 -> 8, softmax);
+  tile      — плотность препятствий одного блока 13x7: 10 признаков блока ->
+              доля заполнения [0,1] (10 -> 16 -> 16 -> 1, sigmoid). GDScript
+              вызывает модель отдельно для каждого занятого блока big/long/L;
   enemy     — политика размещения: признаки клетки -> вероятность врага
               (8 -> 8 -> 4 -> 1, sigmoid).
 
-Признаки компактные, inference дешёвый: tile вызывается один раз на комнату,
-а не на каждую клетку. Это ключевое отличие от наивного per-cell подхода —
-он не укладывался в бюджет p95 < 50 мс на GDScript.
+Метки снимаются с детерминированного учителя (shape_assigner + teacher
+interior), а не с самих ИИ-моделей. inference дешёвый: shape вызывается один
+раз на комнату, tile — максимум 4 раза (по числу блоков).
 
 Запуск: python tools/train_ai_models.py
 """
@@ -31,12 +32,11 @@ ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / "data" / "generation" / "training_floors.json"
 DST = ROOT / "data" / "generation" / "ai_models.json"
 
-WIDTH, HEIGHT = 13, 7
-# Внутренняя область комнаты (без стен): x 1..11, y 1..5 => 11 x 5.
-INNER_X0, INNER_X1 = 1, WIDTH - 2   # 1..11
-INNER_Y0, INNER_Y1 = 1, HEIGHT - 2  # 1..5
-BLOCK_COLS, BLOCK_ROWS = 5, 3
-NUM_BLOCKS = BLOCK_COLS * BLOCK_ROWS  # 15
+# Блок — базовая комната 13x7. Внутренняя область без стен: 11 x 5.
+BLOCK_WIDTH, BLOCK_HEIGHT = 13, 7
+INNER_X0, INNER_X1 = 1, BLOCK_WIDTH - 2
+INNER_Y0, INNER_Y1 = 1, BLOCK_HEIGHT - 2
+MAX_BLOCK_OBSTACLES = 10
 
 # Порядок фиксирован индексами уже обученной модели.
 ROOM_TYPES = [
@@ -44,6 +44,7 @@ ROOM_TYPES = [
 ]
 ROOM_TYPE_INDEX = {room_type: index for index, room_type in enumerate(ROOM_TYPES)}
 SIDE_BITS = {"north": 1, "south": 2, "west": 4, "east": 8}
+SHAPE_CLASSES = 8
 
 
 def is_obstacle(tile):
@@ -63,54 +64,6 @@ def door_mask(sides):
     return mask
 
 
-def inner_cells(side):
-    cx, cy = WIDTH // 2, HEIGHT // 2
-    if side == "north":
-        return [(x, y) for y in (1, 2) for x in range(cx - 1, cx + 2)]
-    if side == "south":
-        return [(x, y) for y in (HEIGHT - 2, HEIGHT - 3) for x in range(cx - 1, cx + 2)]
-    if side == "west":
-        return [(x, y) for x in (1, 2) for y in range(cy - 1, cy + 2)]
-    return [(x, y) for x in (WIDTH - 2, WIDTH - 3) for y in range(cy - 1, cy + 2)]
-
-
-def block_of(x, y):
-    bx = min(BLOCK_COLS - 1, (x - INNER_X0) * BLOCK_COLS // (INNER_X1 - INNER_X0 + 1))
-    by = min(BLOCK_ROWS - 1, (y - INNER_Y0) * BLOCK_ROWS // (INNER_Y1 - INNER_Y0 + 1))
-    return by * BLOCK_COLS + bx
-
-
-def layout_targets(room):
-    """Плотность препятствий по блокам 5x3 (исключая двери и пьедесталы)."""
-    grid = room["tiles"]
-    reserved = set()
-    for side in room.get("sides", []):
-        reserved.update(inner_cells(side))
-    counts = [0] * NUM_BLOCKS
-    totals = [0] * NUM_BLOCKS
-    for y in range(INNER_Y0, INNER_Y1 + 1):
-        for x in range(INNER_X0, INNER_X1 + 1):
-            tile = int(grid[y][x])
-            if tile in (5, 6, 7):  # door / locked / pedestal
-                continue
-            if (x, y) in reserved:
-                continue
-            b = block_of(x, y)
-            totals[b] += 1
-            if is_obstacle(tile):
-                counts[b] += 1
-    return [counts[b] / totals[b] if totals[b] else 0.0 for b in range(NUM_BLOCKS)]
-
-
-def tile_features(room, difficulty, z):
-    return [
-        room_type_index(room["type"]) / 10.0,
-        door_mask(room.get("sides", [])) / 15.0,
-        min(1.0, difficulty / 3.0),
-        float(z[0]), float(z[1]), float(z[2]), float(z[3]),
-    ]
-
-
 def tile_class(tile):
     t = int(tile)
     if t == 1:
@@ -124,24 +77,84 @@ def tile_class(tile):
     return 0
 
 
-def enemy_features(room, x, y, difficulty):
+def room_size(room):
+    grid = room.get("tiles", [])
+    height = int(room.get("height", len(grid)))
+    width = int(room.get("width", len(grid[0]) if grid else BLOCK_WIDTH))
+    return max(1, width), max(1, height)
+
+
+def block_obstacle_target(room, index):
+    counts = room.get("block_obstacles", [])
+    if index < len(counts):
+        return min(1.0, max(0.0, float(counts[index]) / float(MAX_BLOCK_OBSTACLES)))
+    # Запасной путь: считаем по тайлам, если экспорт не прислал метку.
+    grid = room.get("tiles", [])
+    blocks = room.get("shape_blocks", [])
+    if index >= len(blocks):
+        return 0.0
+    bx, by = blocks[index]
+    count = 0
+    for y in range(by * BLOCK_HEIGHT + INNER_Y0, by * BLOCK_HEIGHT + INNER_Y1 + 1):
+        for x in range(bx * BLOCK_WIDTH + INNER_X0, bx * BLOCK_WIDTH + INNER_X1 + 1):
+            if 0 <= y < len(grid) and 0 <= x < len(grid[y]) and is_obstacle(grid[y][x]):
+                count += 1
+    return min(1.0, float(count) / float(MAX_BLOCK_OBSTACLES))
+
+
+def shape_features(room, rec):
+    provided = room.get("shape_features", [])
+    if len(provided) == 10:
+        return [float(v) for v in provided]
+    # Датасеты до появления десятого признака содержали 9 значений
+    # (floor, difficulty, type, degree, depth, z[0..3]).
+    if len(provided) == 9:
+        return [float(v) for v in provided] + [1.0]
+    latent = [float(v) for v in room.get("layout_latent", rec.get("z", []))]
+    latent += [0.0] * (4 - len(latent))
+    return [
+        min(1.0, float(rec.get("floor_index", 1)) / 4.0),
+        min(1.0, float(rec.get("difficulty", 1.0)) / 3.0),
+        room_type_index(room["type"]) / 10.0,
+        0.0,
+        0.0,
+        latent[0], latent[1], latent[2], latent[3],
+        1.0,
+    ]
+
+
+def tile_features(room, rec, index, count):
+    latent = [float(v) for v in room.get("layout_latent", rec.get("z", []))]
+    latent += [0.0] * (4 - len(latent))
+    density_class = int(room.get("layout_density_class", 2))
+    return [
+        room_type_index(room["type"]) / 10.0,
+        door_mask(room.get("sides", [])) / 15.0,
+        min(1.0, float(rec.get("difficulty", 1.0)) / 3.0),
+        float(room.get("shape_class", 0)) / float(SHAPE_CLASSES),
+        float(index) / float(max(1, count - 1)),
+        float(count) / 4.0,
+        float(max(0, min(4, density_class))) / 4.0,
+        latent[1],
+        min(1.0, float(rec.get("floor_index", 1)) / 4.0),
+        1.0 if count > 1 else 0.0,
+    ]
+
+
+def enemy_features(room, rec, x, y, entrances):
     grid = room["tiles"]
-    starts = []
-    for side in room.get("sides", []):
-        cells = inner_cells(side)
-        if cells:
-            starts.append(cells[0])
-    dist = min((abs(x - sx) + abs(y - sy) for sx, sy in starts), default=12)
+    width, height = room_size(room)
+    dist = min((abs(x - sx) + abs(y - sy) for sx, sy in entrances), default=12)
     near = 0
-    for ny in range(max(0, y - 1), min(HEIGHT, y + 2)):
-        for nx in range(max(0, x - 1), min(WIDTH, x + 2)):
+    for ny in range(max(0, y - 1), min(height, y + 2)):
+        for nx in range(max(0, x - 1), min(width, x + 2)):
             if tile_class(grid[ny][nx]) in (2, 3):
                 near += 1
     return [
         room_type_index(room["type"]) / 10.0,
-        min(1.0, difficulty / 3.0),
-        x / (WIDTH - 1),
-        y / (HEIGHT - 1),
+        min(1.0, float(rec.get("difficulty", 1.0)) / 3.0),
+        x / float(max(1, width - 1)),
+        y / float(max(1, height - 1)),
         len(room.get("sides", [])) / 4.0,
         min(1.0, dist / 12.0),
         tile_class(grid[y][x]) / 4.0,
@@ -280,69 +293,100 @@ def main():
     train(structure, np.asarray(sx), np.asarray(sy), "mse", epochs=100, lr=0.01)
     print("structure trained (6->16->16->3)")
 
-    # --- tile: low-res layout decoder, 7 -> 16 -> 16 -> 15 ---
-    # Один латентный вектор на комнату (детерминированно из RNG в GDScript).
+    # --- shape: 10 -> 16 -> 16 -> 8 ---
+    shx, shy = [], []
+    shape_counts = [0] * SHAPE_CLASSES
+    for rec in floors:
+        for room in rec["rooms"]:
+            label = max(0, min(SHAPE_CLASSES - 1, int(room.get("shape_class", 0))))
+            one_hot = [0.0] * SHAPE_CLASSES
+            one_hot[label] = 1.0
+            shx.append(shape_features(room, rec))
+            shy.append(one_hot)
+            shape_counts[label] += 1
+    shape_net = MLP([10, 16, 16, SHAPE_CLASSES], ["relu", "relu", "softmax"], seed=4)
+    train(shape_net, np.asarray(shx), np.asarray(shy), "softmax",
+          epochs=120, batch=1024, lr=0.01)
+    print(f"shape trained ({len(shx)} rooms, distribution={shape_counts})")
+
+    # --- tile: 10 -> 16 -> 16 -> 1 (плотность одного блока) ---
     tx, ty = [], []
     tile_rooms = 0
+    tile_blocks = 0
     for rec in floors:
-        difficulty = float(rec["difficulty"])
         for room in rec["rooms"]:
-            z = [float(v) for v in rec["z"]]
-            tx.append(tile_features(room, difficulty, z))
-            ty.append(layout_targets(room))
+            if room.get("type") != "NORMAL":
+                continue
+            blocks = room.get("shape_blocks", [[0, 0]])
+            count = max(1, len(blocks))
+            for index in range(count):
+                tx.append(tile_features(room, rec, index, count))
+                ty.append([block_obstacle_target(room, index)])
+                tile_blocks += 1
             tile_rooms += 1
-    tile_net = MLP([7, 16, 16, NUM_BLOCKS], ["relu", "relu", "sigmoid"], seed=2)
-    train(tile_net, np.asarray(tx), np.asarray(ty), "bce", epochs=60, batch=512, lr=0.01)
-    print(f"tile trained ({tile_rooms} rooms, 7->16->16->{NUM_BLOCKS} layout map)")
+    tile_net = MLP([10, 16, 16, 1], ["relu", "relu", "sigmoid"], seed=2)
+    train(tile_net, np.asarray(tx), np.asarray(ty), "bce",
+          epochs=80, batch=512, lr=0.01)
+    print(f"tile trained ({tile_rooms} rooms / {tile_blocks} blocks, 10->16->16->1)")
 
     # --- enemy: 8 -> 8 -> 4 -> 1 ---
     ex, ey = [], []
     enemy_samples = 0
     for rec in floors:
-        difficulty = float(rec["difficulty"])
-        enemy_cells = set()
         for room in rec["rooms"]:
-            for cx, cy in room["enemies"]:
-                enemy_cells.add((cx, cy))
-        for room in rec["rooms"]:
-            reserved = set()
-            for side in room.get("sides", []):
-                reserved.update(inner_cells(side))
-            for y in range(INNER_Y0, INNER_Y1 + 1):
-                for x in range(INNER_X0, INNER_X1 + 1):
-                    tile = int(room["tiles"][y][x])
-                    if tile in (5, 6, 7) or (x, y) in reserved:
+            grid = room.get("tiles", [])
+            if not grid:
+                continue
+            width, height = room_size(room)
+            entrances = [tuple(int(v) for v in cell) for cell in room.get("entrance_cells", [])]
+            reserved = set(entrances)
+            enemy_cells = set(tuple(int(v) for v in cell) for cell in room.get("enemies", []))
+            for y in range(height):
+                if y >= len(grid):
+                    continue
+                for x in range(width):
+                    if x >= len(grid[y]):
                         continue
-                    ex.append(enemy_features(room, x, y, difficulty))
+                    tile = int(grid[y][x])
+                    if tile in (1, 5, 6, 7) or (x, y) in reserved:
+                        continue
+                    ex.append(enemy_features(room, rec, x, y, entrances))
                     ey.append(1.0 if (x, y) in enemy_cells else 0.0)
                     enemy_samples += 1
-    enemy_net = MLP([8, 6, 1], ["relu", "sigmoid"], seed=3)
+    enemy_net = MLP([8, 8, 4, 1], ["relu", "relu", "sigmoid"], seed=3)
     train(enemy_net, np.asarray(ex), np.asarray(ey).reshape(-1, 1), "bce",
           epochs=24, batch=4096, lr=0.01)
-    print(f"enemy trained ({enemy_samples} samples, 8->6->1)")
+    print(f"enemy trained ({enemy_samples} samples, 8->8->4->1)")
 
     payload = {
-        "version": 3,
+        "version": 4,
         "models": {
             "structure": structure.to_dict(),
+            "shape": shape_net.to_dict(),
             "tile": tile_net.to_dict(),
             "enemy": enemy_net.to_dict(),
         },
         "meta": {
             "source": "tools/export_training_data.gd",
             "floors": len(floors),
+            "shape_rooms": len(shx),
+            "shape_counts": shape_counts,
             "tile_rooms": tile_rooms,
+            "tile_blocks": tile_blocks,
             "enemy_samples": enemy_samples,
             "framework": "numpy (offline), GDScript inference",
             "room_types": ROOM_TYPES,
             "room_type_index": ROOM_TYPE_INDEX,
             "feature_spec": {
                 "structure": 6,
-                "tile": 7,
+                "shape": 10,
+                "tile": 10,
                 "enemy": 8,
-                "tile_outputs": NUM_BLOCKS,
-                "block_cols": BLOCK_COLS,
-                "block_rows": BLOCK_ROWS,
+                "shape_classes": SHAPE_CLASSES,
+                "tile_outputs": 1,
+                "max_block_obstacles": MAX_BLOCK_OBSTACLES,
+                "block_width": BLOCK_WIDTH,
+                "block_height": BLOCK_HEIGHT,
             },
         },
     }

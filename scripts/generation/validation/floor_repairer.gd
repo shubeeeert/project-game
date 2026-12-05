@@ -9,6 +9,7 @@ extends RefCounted
 ##   can_continue - false, если этаж нужно перегенерировать
 
 const Types = preload("res://scripts/generation/core/generation_types.gd")
+const RoomShape = preload("res://scripts/generation/core/room_shape.gd")
 const Ids = preload("res://scripts/generation/core/stable_ids.gd")
 const Metrics = preload("res://scripts/generation/floor/graph_metrics.gd")
 const Doors = preload("res://scripts/generation/floor/door_builder.gd")
@@ -222,7 +223,7 @@ static func _ensure_required_rooms(floor_data: Dictionary, _config: Dictionary, 
 	rooms[chosen]["domain_type"] = "TREASURE"
 	rooms[chosen]["tags"] = ["treasure"]
 	_add_repair(repairs, "TREASURE_ASSIGNED", "deepest normal room converted to TREASURE", chosen)
-	_set_pedestal(rooms[chosen], Types.cell(Types.WIDTH / 2, Types.HEIGHT / 2))
+	_set_pedestal(rooms[chosen], _room_center(rooms[chosen]))
 	_ensure_treasure_item(rooms[chosen], int(floor_data.get("floor_index", 1)), rng, repairs)
 
 static func _remove_room(floor_data: Dictionary, room_id: String) -> void:
@@ -296,6 +297,8 @@ static func _sanitize_entities(floor_data: Dictionary, repairs: Array) -> void:
 		for cell_value in room.get("zones", {}).get("entrance", []):
 			entrance_keys[Types.cell_key(cell_value)] = true
 		var tiles: Array = room.get("interior", {}).get("tiles", [])
+		var room_w := Types.room_width(room)
+		var room_h := Types.room_height(room)
 		for collection_name in ["entities", "items", "traps"]:
 			var kept: Array = []
 			for entry in room.get(collection_name, []):
@@ -307,7 +310,7 @@ static func _sanitize_entities(floor_data: Dictionary, repairs: Array) -> void:
 				var cell_value := Types.cell_from(entry.get("cell", Types.cell(-1, -1)))
 				var x := int(cell_value.get("x", -1))
 				var y := int(cell_value.get("y", -1))
-				if x < 0 or x >= Types.WIDTH or y < 0 or y >= Types.HEIGHT:
+				if x < 0 or x >= room_w or y < 0 or y >= room_h:
 					_add_repair(repairs, "ENTITY_REMOVED", "entity outside room bounds", entity_id)
 					continue
 				if not tiles.is_empty():
@@ -391,7 +394,7 @@ static func _ensure_special_content(floor_data: Dictionary, repairs: Array) -> v
 				})
 				_add_repair(repairs, "BOSS_ENTITY_ADDED", "missing boss entity restored", room_id)
 		if room_type == "TREASURE" and room.get("items", []).is_empty():
-			_set_pedestal(room, Types.cell(Types.WIDTH / 2, Types.HEIGHT / 2))
+			_set_pedestal(room, _room_center(room))
 			_ensure_treasure_item(room, floor_index, null, repairs)
 		if room_type == "SHOP":
 			_ensure_shop_goods(room, floor_index, repairs)
@@ -406,8 +409,8 @@ static func _ensure_treasure_item(room: Dictionary, floor_index: int, _rng: RefC
 		cells.append(first)
 	var tiles: Array = room.get("interior", {}).get("tiles", [])
 	if not tiles.is_empty():
-		for y in range(1, Types.HEIGHT - 1):
-			for x in range(1, Types.WIDTH - 1):
+		for y in range(1, tiles.size() - 1):
+			for x in range(1, tiles[y].size() - 1):
 				if int(tiles[y][x]) in [Types.TILE_WALL, Types.TILE_OBSTACLE]:
 					continue
 				if not first.is_empty() and int(first.get("x", -1)) == x and int(first.get("y", -1)) == y:
@@ -481,56 +484,75 @@ static func _has_entity_kind(room: Dictionary, kind: String) -> bool:
 			return true
 	return false
 
+static func _room_center(room: Dictionary) -> Dictionary:
+	var width := Types.room_width(room)
+	var height := Types.room_height(room)
+	return Types.cell(width / 2, height / 2)
+
 static func _free_center(room: Dictionary) -> Dictionary:
-	var cell_value := Types.cell(Types.WIDTH / 2, Types.HEIGHT / 2)
+	var cell_value := _room_center(room)
 	var tiles: Array = room.get("interior", {}).get("tiles", [])
 	if tiles.is_empty():
 		return cell_value
-	var tile := int(tiles[int(cell_value.get("y", 0))][int(cell_value.get("x", 0))])
-	if tile in [Types.TILE_WALL, Types.TILE_OBSTACLE]:
-		for y in range(1, Types.HEIGHT - 1):
-			for x in range(1, Types.WIDTH - 1):
-				if int(tiles[y][x]) not in [Types.TILE_WALL, Types.TILE_OBSTACLE]:
-					return Types.cell(x, y)
-		return {}
-	return cell_value
+	var cx := int(cell_value.get("x", 0))
+	var cy := int(cell_value.get("y", 0))
+	if not RoomShape.is_wall(room, cell_value):
+		var tile := int(tiles[cy][cx])
+		if tile not in [Types.TILE_WALL, Types.TILE_OBSTACLE]:
+			return cell_value
+	for y in range(1, tiles.size() - 1):
+		for x in range(1, tiles[y].size() - 1):
+			var candidate := Types.cell(x, y)
+			if RoomShape.is_wall(room, candidate):
+				continue
+			if int(tiles[y][x]) not in [Types.TILE_WALL, Types.TILE_OBSTACLE]:
+				return candidate
+	return {}
 
 static func _free_boss_anchor(room: Dictionary) -> Dictionary:
 	var tiles: Array = room.get("interior", {}).get("tiles", [])
+	var width := Types.room_width(room)
+	var height := Types.room_height(room)
 	if tiles.is_empty():
-		return Types.cell(Types.WIDTH / 2 - 1, Types.HEIGHT / 2 - 1)
+		return Types.cell(maxi(0, width / 2 - 1), maxi(0, height / 2 - 1))
 	var entrance: Dictionary = {}
 	for cell_value in room.get("zones", {}).get("entrance", []):
-		entrance[Types.cell_index(cell_value)] = true
+		entrance[Types.cell_index_in(room, cell_value)] = true
 	var preferred := [
-		Types.cell(Types.WIDTH / 2 - 1, Types.HEIGHT / 2 - 1),
-		Types.cell(Types.WIDTH / 2, Types.HEIGHT / 2 - 1),
-		Types.cell(Types.WIDTH / 2 - 1, Types.HEIGHT / 2),
-		Types.cell(Types.WIDTH / 2, Types.HEIGHT / 2),
+		Types.cell(width / 2 - 1, height / 2 - 1),
+		Types.cell(width / 2, height / 2 - 1),
+		Types.cell(width / 2 - 1, height / 2),
+		Types.cell(width / 2, height / 2),
 	]
 	for anchor in preferred:
-		if _boss_anchor_ok(tiles, entrance, anchor):
+		if _boss_anchor_ok(room, tiles, entrance, anchor):
 			return anchor
-	for y in range(1, Types.HEIGHT - 2):
-		for x in range(1, Types.WIDTH - 2):
+	for y in range(1, height - 2):
+		for x in range(1, width - 2):
 			var anchor := Types.cell(x, y)
-			if _boss_anchor_ok(tiles, entrance, anchor):
+			if _boss_anchor_ok(room, tiles, entrance, anchor):
 				return anchor
 	return {}
 
-static func _boss_anchor_ok(tiles: Array, entrance: Dictionary, anchor: Dictionary) -> bool:
+static func _boss_anchor_ok(room: Dictionary, tiles: Array, entrance: Dictionary, anchor: Dictionary) -> bool:
 	var ax := int(anchor.get("x", -1))
 	var ay := int(anchor.get("y", -1))
-	if ax < 0 or ay < 0 or ax + 2 > Types.WIDTH or ay + 2 > Types.HEIGHT:
+	var width := Types.room_width(room)
+	var height := Types.room_height(room)
+	if ax < 0 or ay < 0 or ax + 2 > width or ay + 2 > height:
+		return false
+	if ay >= tiles.size():
 		return false
 	for dy in range(2):
 		for dx in range(2):
 			var x := ax + dx
 			var y := ay + dy
+			if y >= tiles.size() or x >= tiles[y].size():
+				return false
 			var tile := int(tiles[y][x])
 			if tile in [Types.TILE_WALL, Types.TILE_OBSTACLE, Types.TILE_PIT]:
 				return false
-			if entrance.has(Types.cell_index(Types.cell(x, y))):
+			if entrance.has(Types.cell_index_in(room, Types.cell(x, y))):
 				return false
 	return true
 
@@ -588,33 +610,43 @@ static func _sync_interiors(floor_data: Dictionary, repairs: Array) -> void:
 		var active_sides: Dictionary = {}
 		for door in room.get("doors", []):
 			active_sides[String(door.get("side", ""))] = door
-		# Периметр: стены и дверные тайлы.
+		# Граница формы: внешние рёбра занятых блоков.
 		for y in range(tiles.size()):
 			for x in range(tiles[y].size()):
-				if not Types.is_border(Types.cell(x, y)):
-					continue
-				tiles[y][x] = Types.TILE_WALL
+				if RoomShape.is_wall(room, Types.cell(x, y)):
+					tiles[y][x] = Types.TILE_WALL
 		for side in active_sides:
-			var door_cell := Types.door_cell(side)
 			var door: Dictionary = active_sides[side]
+			var door_cell := RoomShape.door_cell_from_data(door, room)
 			var locked := String(door.get("state", "OPEN")) == "LOCKED"
-			tiles[int(door_cell.get("y", 0))][int(door_cell.get("x", 0))] = Types.TILE_LOCKED_DOOR if locked else Types.TILE_DOOR
-			for inner in Types.door_inner_cells(side):
-				var inner_tile := int(tiles[int(inner.get("y", 0))][int(inner.get("x", 0))])
+			var dc := Types.cell_from(door_cell)
+			if not _inside_tiles(tiles, int(dc.x), int(dc.y)):
+				continue
+			tiles[int(dc.y)][int(dc.x)] = Types.TILE_LOCKED_DOOR if locked else Types.TILE_DOOR
+			for inner in RoomShape.door_inner_cells(room, side):
+				var ic := Types.cell_from(inner)
+				if not _inside_tiles(tiles, int(ic.x), int(ic.y)):
+					continue
+				var inner_tile := int(tiles[int(ic.y)][int(ic.x)])
 				if inner_tile in [Types.TILE_WALL, Types.TILE_OBSTACLE, Types.TILE_PIT, Types.TILE_SPIKE]:
-					tiles[int(inner.get("y", 0))][int(inner.get("x", 0))] = Types.TILE_FLOOR
-		_hook_pedestals(tiles, active_sides)
+					tiles[int(ic.y)][int(ic.x)] = Types.TILE_FLOOR
+		_hook_pedestals(room, tiles, active_sides)
 		room["interior"]["tiles"] = tiles
+		room["interior"]["width"] = tiles[0].size()
+		room["interior"]["height"] = tiles.size()
 		_rebuild_zones(room, tiles)
 		if not active_sides.is_empty():
 			_add_repair(repairs, "INTERIOR_SYNCED", "doors and interior tiles synchronized", room_id)
 
-static func _hook_pedestals(tiles: Array, active_sides: Dictionary) -> void:
+static func _hook_pedestals(room: Dictionary, tiles: Array, active_sides: Dictionary) -> void:
 	var starts: Array = []
 	for side in active_sides:
-		var inner: Array = Types.door_inner_cells(side)
-		if not inner.is_empty():
-			starts.append(inner[0])
+		var inner: Array = RoomShape.door_inner_cells(room, side)
+		for cell in inner:
+			var c := Types.cell_from(cell)
+			if _inside_tiles(tiles, int(c.x), int(c.y)):
+				starts.append(cell)
+				break
 	if starts.is_empty():
 		return
 	var distances := Solver.distance_map(tiles, starts)
@@ -624,22 +656,27 @@ static func _hook_pedestals(tiles: Array, active_sides: Dictionary) -> void:
 				continue
 			if distances.has("%d:%d" % [x, y]):
 				continue
-			var path := _carve_path(tiles, starts[0], Types.cell(x, y))
+			var path := _carve_path(room, tiles, starts[0], Types.cell(x, y))
 			for cell_value in path:
-				if not Types.is_border(cell_value):
-					var cx := int(cell_value.get("x", 0))
-					var cy := int(cell_value.get("y", 0))
-					if int(tiles[cy][cx]) not in [Types.TILE_ITEM_PEDESTAL, Types.TILE_DOOR, Types.TILE_LOCKED_DOOR]:
-						tiles[cy][cx] = Types.TILE_FLOOR
+				if RoomShape.is_wall(room, cell_value):
+					continue
+				var cx := int(cell_value.get("x", 0))
+				var cy := int(cell_value.get("y", 0))
+				if not _inside_tiles(tiles, cx, cy):
+					continue
+				if int(tiles[cy][cx]) not in [Types.TILE_ITEM_PEDESTAL, Types.TILE_DOOR, Types.TILE_LOCKED_DOOR]:
+					tiles[cy][cx] = Types.TILE_FLOOR
 			distances = Solver.distance_map(tiles, starts)
 
-static func _carve_path(tiles: Array, from: Dictionary, to: Dictionary) -> Array:
+static func _carve_path(room: Dictionary, tiles: Array, from: Dictionary, to: Dictionary) -> Array:
 	var start := Types.cell_from(from)
 	var goal := Types.cell_from(to)
 	var queue: Array = [start]
 	var visited: Dictionary = {Types.cell_key(start): true}
 	var parents: Dictionary = {}
 	var head := 0
+	var width := Types.room_width(room)
+	var height := Types.room_height(room)
 	while head < queue.size():
 		var current: Dictionary = queue[head]
 		head += 1
@@ -649,7 +686,11 @@ static func _carve_path(tiles: Array, from: Dictionary, to: Dictionary) -> Array
 			var direction: Vector2i = Types.side_to_dir(side)
 			var next := {"x": int(current.x) + direction.x, "y": int(current.y) + direction.y}
 			var key := Types.cell_key(next)
-			if visited.has(key) or not Types.is_inside(next) or Types.is_border(next):
+			var nx := int(next.x)
+			var ny := int(next.y)
+			if visited.has(key) or nx < 0 or ny < 0 or nx >= width or ny >= height:
+				continue
+			if RoomShape.is_wall(room, next):
 				continue
 			visited[key] = true
 			parents[key] = current
@@ -669,9 +710,12 @@ static func _rebuild_path(goal: Dictionary, parents: Dictionary) -> Array:
 static func _rebuild_zones(room: Dictionary, tiles: Array) -> void:
 	var entrance: Array = []
 	for door in room.get("doors", []):
-		for inner in Types.door_inner_cells(String(door.get("side", ""))):
-			if int(tiles[int(inner.get("y", 0))][int(inner.get("x", 0))]) != Types.TILE_WALL:
-				entrance.append(Types.cell_from(inner))
+		for inner in RoomShape.door_inner_cells(room, String(door.get("side", ""))):
+			var ic := Types.cell_from(inner)
+			if not _inside_tiles(tiles, int(ic.x), int(ic.y)):
+				continue
+			if int(tiles[int(ic.y)][int(ic.x)]) != Types.TILE_WALL:
+				entrance.append(ic)
 	var entrance_keys: Dictionary = {}
 	for cell_value in entrance:
 		entrance_keys[Types.cell_key(cell_value)] = true
@@ -705,6 +749,13 @@ static func _recalculate_metadata(floor_data: Dictionary) -> void:
 # ============================================================
 # УТИЛИТЫ
 # ============================================================
+static func _inside_tiles(tiles: Array, x: int, y: int) -> bool:
+	if y < 0 or y >= tiles.size():
+		return false
+	if not (tiles[y] is Array):
+		return false
+	return x >= 0 and x < (tiles[y] as Array).size()
+
 static func _positions(rooms: Dictionary) -> Dictionary:
 	var result: Dictionary = {}
 	for room_id in rooms:

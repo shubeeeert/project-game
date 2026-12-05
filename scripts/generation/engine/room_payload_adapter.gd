@@ -1,13 +1,15 @@
 extends RefCounted
 
-## Адаптер доменного FloorPlan (13x7, стороны north/south/west/east)
-## к формату существующего MapGenerator/RoomGrid (15x9, up/down/left/right).
+## Адаптер доменного FloorPlan к формату существующего MapGenerator/RoomGrid.
 ##
 ## Домен не меняется: адаптер только строит представление для движка.
-## Доменная сетка 7x13 вписывается в игровую 9x15 со сдвигом x + 1 и y + 1,
-## то есть по одной свободной клетке остаётся слева, справа, сверху и снизу.
+## Доменная сетка WxH вписывается в игровую (W+2)x(H+2) со сдвигом x + 1 и
+## y + 1, то есть по одной свободной клетке остаётся слева, справа, сверху и
+## снизу. Для обычной комнаты это прежние 13x7 -> 15x9; big/long/L-комнаты
+## получают свою ширину и высоту, а также клетки дверей и форму.
 
 const Types = preload("res://scripts/generation/core/generation_types.gd")
+const RoomShape = preload("res://scripts/generation/core/room_shape.gd")
 const RoomGrid = preload("res://scripts/room_grid.gd")
 
 static func to_map_payload(floor_data: Dictionary, _options: Dictionary = {}) -> Dictionary:
@@ -66,12 +68,17 @@ static func to_map_payload(floor_data: Dictionary, _options: Dictionary = {}) ->
 static func _room_payload(room: Dictionary) -> Dictionary:
 	var doors := {"up": false, "down": false, "left": false, "right": false}
 	var locked := {"up": false, "down": false, "left": false, "right": false}
+	var door_cells := {}
 	for door in room.get("doors", []):
 		var direction := side_to_direction(String(door.get("side", "")))
 		if direction == "":
 			continue
 		doors[direction] = true
 		locked[direction] = String(door.get("state", "OPEN")) == "LOCKED"
+		var game_cell := _to_grid_cell(room, RoomShape.door_cell_from_data(door, room))
+		if game_cell != Vector2i(-1, -1):
+			door_cells[direction] = {"grid_x": game_cell.x, "grid_y": game_cell.y}
+	var grid_size := game_grid_size(room)
 	return {
 		"type": scene_type_for(String(room.get("type", "NORMAL"))),
 		"domain_type": String(room.get("type", "NORMAL")),
@@ -81,6 +88,12 @@ static func _room_payload(room: Dictionary) -> Dictionary:
 		"doors": doors,
 		"locked_doors": locked,
 		"door_locks": _door_locks(room),
+		"door_cells": door_cells,
+		"shape": String(room.get("shape", RoomShape.SHAPE_NORMAL)),
+		"orientation": int(room.get("orientation", 0)),
+		"shape_blocks": RoomShape.blocks(room),
+		"grid_width": grid_size.x,
+		"grid_height": grid_size.y,
 		"enemies": _enemies(room),
 		"obstacles": _obstacles(room),
 		"items": _items(room),
@@ -89,6 +102,10 @@ static func _room_payload(room: Dictionary) -> Dictionary:
 		"tags": room.get("tags", []).duplicate(),
 		"domain_tiles": room.get("interior", {}).get("tiles", [])
 	}
+
+## Размер игровой сетки комнаты: доменная сетка плюс рамка в одну клетку.
+static func game_grid_size(room: Dictionary) -> Vector2i:
+	return Vector2i(RoomShape.width(room) + 2, RoomShape.height(room) + 2)
 
 ## Какая именно дверь заперта: direction -> lock_id. Пустая строка = дверь
 ## без замка. Нужно игре, чтобы ключ открывал только свою дверь.
@@ -114,7 +131,7 @@ static func _items(room: Dictionary) -> Array:
 		var raw_cell: Variant = entry.get("cell", null)
 		if raw_cell == null:
 			continue
-		var cell_value := _to_grid_cell(raw_cell)
+		var cell_value := _to_grid_cell(room, raw_cell)
 		if cell_value == Vector2i(-1, -1):
 			continue
 		result.append({
@@ -141,7 +158,7 @@ static func _npcs(room: Dictionary) -> Array:
 		var raw_cell: Variant = entry.get("cell", null)
 		if raw_cell == null:
 			continue
-		var cell_value := _to_grid_cell(raw_cell)
+		var cell_value := _to_grid_cell(room, raw_cell)
 		if cell_value == Vector2i(-1, -1):
 			continue
 		result.append({
@@ -159,7 +176,7 @@ static func _enemies(room: Dictionary) -> Array:
 		var kind := String(entry.get("kind", ""))
 		if not kind in ["enemy", "elite", "fast", "miniboss", "boss", "normal", "shooting", "jumping", "chaotic"]:
 			continue
-		var cell_value := _to_grid_cell(entry.get("cell", Types.cell(0, 0)))
+		var cell_value := _to_grid_cell(room, entry.get("cell", Types.cell(0, 0)))
 		if cell_value == Vector2i(-1, -1):
 			continue
 		result.append({
@@ -188,7 +205,7 @@ static func _obstacles(room: Dictionary) -> Array:
 					obstacle_type = "pit"
 			if obstacle_type == "":
 				continue
-			var cell_value := _to_grid_cell(Types.cell(x, y))
+			var cell_value := _to_grid_cell(room, Types.cell(x, y))
 			if cell_value == Vector2i(-1, -1):
 				continue
 			var key := "%d:%d" % [cell_value.x, cell_value.y]
@@ -199,7 +216,7 @@ static func _obstacles(room: Dictionary) -> Array:
 	for trap in room.get("traps", []):
 		if String(trap.get("type", "")) != "spikes_small":
 			continue
-		var cell_value := _to_grid_cell(trap.get("cell", Types.cell(0, 0)))
+		var cell_value := _to_grid_cell(room, trap.get("cell", Types.cell(0, 0)))
 		if cell_value == Vector2i(-1, -1):
 			continue
 		var key := "%d:%d" % [cell_value.x, cell_value.y]
@@ -224,12 +241,13 @@ static func _enemy_type(entry: Dictionary) -> String:
 		return "elite"
 	return "normal"
 
-static func _to_grid_cell(cell_value: Variant) -> Vector2i:
+static func _to_grid_cell(room: Dictionary, cell_value: Variant) -> Vector2i:
 	var c := Types.cell_from(cell_value)
-	# Домен 13 колонок центрируется в 15 колонках комнаты: x=0..12 -> x=1..13.
+	# Доменная сетка вписывается в игровую со сдвигом на одну клетку.
 	var x := int(c.x) + 1
 	var y := int(c.y) + 1
-	if x < 0 or x >= RoomGrid.WIDTH or y < 0 or y >= RoomGrid.HEIGHT:
+	var size := game_grid_size(room)
+	if x < 0 or x >= size.x or y < 0 or y >= size.y:
 		return Vector2i(-1, -1)
 	return Vector2i(x, y)
 

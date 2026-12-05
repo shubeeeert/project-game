@@ -10,6 +10,7 @@ const Runtime = preload("res://scripts/generation/ai/ai_model_runtime.gd")
 const Solver = preload("res://scripts/generation/interior/walkability_solver.gd")
 const Loader = preload("res://scripts/generation/engine/generation_data_loader.gd")
 const GraphHasher = preload("res://scripts/generation/serialization/graph_hasher.gd")
+const RoomShape = preload("res://scripts/generation/core/room_shape.gd")
 
 const SEEDS: Array = [0, 1, 42, 314]
 const FLOORS: Array = [1, 2, 3]
@@ -23,12 +24,15 @@ func _test_model_runtime() -> void:
 	assert_true(Runtime.is_available(), "trained AI models must load from res://data/generation/ai_models.json")
 	var names: Array = Runtime.model_names()
 	assert_true(names.has("structure"), "structure model must be present")
+	assert_true(names.has("shape"), "shape model must be present")
 	assert_true(names.has("tile"), "tile model must be present")
 	assert_true(names.has("enemy"), "enemy model must be present")
 	assert_eq(Runtime.input_size("structure"), 6, "structure input size")
 	assert_eq(Runtime.output_size("structure"), 3, "structure output size")
-	assert_eq(Runtime.input_size("tile"), 7, "tile input size")
-	assert_eq(Runtime.output_size("tile"), 15, "tile must output a 5x3 layout map")
+	assert_eq(Runtime.input_size("shape"), 10, "shape input size")
+	assert_eq(Runtime.output_size("shape"), 8, "shape must output 8 room classes")
+	assert_eq(Runtime.input_size("tile"), 10, "tile input size")
+	assert_eq(Runtime.output_size("tile"), 1, "tile must output one block density")
 	assert_eq(Runtime.input_size("enemy"), 8, "enemy input size")
 	assert_eq(Runtime.output_size("enemy"), 1, "enemy output size")
 	var meta: Dictionary = Runtime.metadata()
@@ -41,17 +45,32 @@ func _test_model_runtime() -> void:
 	assert_eq(int(meta.get("room_type_index", {}).get("SHOP", -1)), 4, "model room type index must preserve SHOP=4")
 
 func _test_deterministic_inference() -> void:
-	var input: Array = [0.3, 0.7, 1.0, 0.11, 0.22, 0.33, 0.44]
-	var a: PackedFloat32Array = Runtime.forward("tile", input)
-	var b: PackedFloat32Array = Runtime.forward("tile", input)
-	assert_eq(a.size(), 15, "inference must return 15 block probabilities")
+	var tile_input: Array = [0.3, 0.7, 1.0, 0.11, 0.22, 0.33, 0.44, 0.55, 0.66, 1.0]
+	var a: PackedFloat32Array = Runtime.forward("tile", tile_input)
+	var b: PackedFloat32Array = Runtime.forward("tile", tile_input)
+	assert_eq(a.size(), 1, "tile inference must return one block density")
 	assert_eq(a, b, "same input must produce identical model output (determinism)")
+	assert_true(a[0] >= 0.0 and a[0] <= 1.0, "block density must be in [0,1]")
+
+	# Быстрый развёрнутый enemy-проход обязан совпадать с общим runtime.
+	var enemy_input := PackedFloat32Array([0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8])
+	var enemy_generic: PackedFloat32Array = Runtime.forward_packed("enemy", enemy_input)
+	var enemy_fast: float = Runtime.forward_enemy_score(enemy_input)
+	assert_eq(enemy_generic.size(), 1, "enemy inference must return one score")
+	assert_true(absf(enemy_fast - float(enemy_generic[0])) < 0.0001,
+		"fast enemy inference must match the generic runtime")
+
+	var shape_input: Array = [0.25, 0.5, 0.1, 0.4, 0.2, 0.11, 0.22, 0.33, 0.44, 1.0]
+	var c: PackedFloat32Array = Runtime.forward_softmax("shape", shape_input)
+	var d: PackedFloat32Array = Runtime.forward_softmax("shape", shape_input)
+	assert_eq(c.size(), 8, "shape inference must return 8 class probabilities")
+	assert_eq(c, d, "same input must produce identical shape output (determinism)")
 	var total: float = 0.0
-	for i in range(a.size()):
-		total += a[i]
-	assert_gt(total, 0.0, "layout map must have non-zero probability mass")
-	for i in range(a.size()):
-		assert_true(a[i] >= 0.0 and a[i] <= 1.0, "block probability must be in [0,1]")
+	for i in range(c.size()):
+		total += c[i]
+	assert_true(is_equal_approx(total, 1.0), "shape probabilities must sum to 1")
+	for i in range(c.size()):
+		assert_true(c[i] >= 0.0 and c[i] <= 1.0, "shape probability must be in [0,1]")
 
 func _test_floor_properties() -> void:
 	var config: Dictionary = Loader.load_config()
@@ -105,11 +124,14 @@ func _validate_walkability(room: Dictionary, label: String) -> void:
 		sides.append(String(door.get("side", "")))
 	if sides.is_empty():
 		return
-	var reference: Dictionary = Types.cell_from(Types.door_inner_cells(sides[0])[0])
-	var mask: PackedByteArray = Solver.reachable_mask(tiles, [reference])
+	var width := RoomShape.width(room)
+	var reference: Array = RoomShape.door_inner_cells(room, sides[0])
+	if reference.is_empty():
+		return
+	var mask: PackedByteArray = Solver.reachable_mask(tiles, [reference[0]])
 	for side in sides:
-		for inner in Types.door_inner_cells(side):
+		for inner in RoomShape.door_inner_cells(room, side):
 			var c: Dictionary = Types.cell_from(inner)
-			var index: int = int(c.y) * Types.WIDTH + int(c.x)
+			var index: int = int(c.y) * width + int(c.x)
 			assert_false(int(tiles[c.y][c.x]) == Types.TILE_OBSTACLE, "%s/%s/%s: door inner cell must not be an obstacle" % [label, room_id, side])
 			assert_eq(int(mask[index]), 1, "%s/%s/%s: door inner cells must be connected" % [label, room_id, side])

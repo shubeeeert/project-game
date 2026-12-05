@@ -13,10 +13,12 @@ extends RefCounted
 ## очищается при переходе в другую комнату.
 
 const RoomGrid = preload("res://scripts/room_grid.gd")
+const RoomShape = preload("res://scripts/generation/core/room_shape.gd")
 
 const CELL_FREE: int = 0
 const CELL_SOLID: int = 1      # камень — нельзя пройти
 const CELL_HAZARD: int = 2     # шипы/яма — можно, но лучше обойти
+const CELL_VOID: int = 3       # вне формы комнаты/за внешней рамкой
 
 ## Дополнительная цена опасной клетки: враг предпочтёт длинный безопасный путь.
 const HAZARD_COST: float = 8.0
@@ -69,20 +71,47 @@ static func _prune() -> void:
 
 
 func _build(room: Node) -> void:
+	var raw: Variant = room.get("room_data")
+	var room_data: Dictionary = raw if raw is Dictionary else {}
+	var shape_name := String(room_data.get("shape", RoomShape.SHAPE_NORMAL))
+	# Нестандартная форма занимает только часть прямоугольной сетки; пустые
+	# блоки big/L и внешняя рамка должны быть непроходимы. У обычной комнаты
+	# вся игровая сетка 15x9 — пол, поэтому маску формы к ней не применяем.
+	var shaped := shape_name != RoomShape.SHAPE_NORMAL
+	var size := RoomShape.game_size(room_data)
+	if room_data.has("grid_width") and room_data.has("grid_height"):
+		size = Vector2i(int(room_data["grid_width"]), int(room_data["grid_height"]))
+	elif not room_data.has("shape"):
+		size = Vector2i(RoomGrid.WIDTH, RoomGrid.HEIGHT)
+	_width = maxi(1, size.x)
+	_height = maxi(1, size.y)
 	_cells = PackedByteArray()
 	_cells.resize(_width * _height)
-	var raw: Variant = room.get("room_data")
-	if not (raw is Dictionary):
-		return
-	var room_data: Dictionary = raw
+	_cells.fill(CELL_FREE)
+	if shaped:
+		for y in range(_height):
+			for x in range(_width):
+				if not RoomShape.game_cell_is_floor(room_data, {"x": x, "y": y}):
+					_cells[_index(Vector2i(x, y))] = CELL_VOID
 	for entry in room_data.get("obstacles", []):
 		if not (entry is Dictionary):
 			continue
 		var cell := Vector2i(int(entry.get("grid_x", -1)), int(entry.get("grid_y", -1)))
-		if not RoomGrid.is_inside(cell):
+		if not _inside(cell):
 			continue
 		var kind := String(entry.get("type", ""))
 		_cells[_index(cell)] = CELL_HAZARD if kind in ["spike", "pit"] else CELL_SOLID
+
+func _inside(cell: Vector2i) -> bool:
+	return cell.x >= 0 and cell.x < _width and cell.y >= 0 and cell.y < _height
+
+## Координаты сетки → локальные координаты комнаты (центр клетки).
+func cell_to_world(cell: Vector2i) -> Vector2:
+	return RoomGrid.cell_to_world_in(Vector2i(_width, _height), cell)
+
+## Локальные координаты комнаты → координаты сетки.
+func world_to_cell(position: Vector2) -> Vector2i:
+	return RoomGrid.world_to_cell_in(Vector2i(_width, _height), position)
 
 
 func _index(cell: Vector2i) -> int:
@@ -90,13 +119,14 @@ func _index(cell: Vector2i) -> int:
 
 
 func is_blocked(cell: Vector2i) -> bool:
-	if not RoomGrid.is_inside(cell):
+	if not _inside(cell):
 		return true
-	return _cells[_index(cell)] == CELL_SOLID
+	var value := _cells[_index(cell)]
+	return value == CELL_SOLID or value == CELL_VOID
 
 
 func is_hazard(cell: Vector2i) -> bool:
-	if not RoomGrid.is_inside(cell):
+	if not _inside(cell):
 		return false
 	return _cells[_index(cell)] == CELL_HAZARD
 
@@ -108,7 +138,7 @@ func has_line_of_sight(from_local: Vector2, to_local: Vector2) -> bool:
 	var steps: int = int(ceil(distance / LOS_SAMPLE_STEP))
 	for i in range(1, steps):
 		var point: Vector2 = from_local.lerp(to_local, float(i) / float(steps))
-		if is_blocked(RoomGrid.world_to_cell(point)):
+		if is_blocked(world_to_cell(point)):
 			return false
 	return true
 
@@ -117,7 +147,7 @@ func has_line_of_sight(from_local: Vector2, to_local: Vector2) -> bool:
 ## либо пустой массив, если прохода нет.
 func find_path(start: Vector2i, goal: Vector2i) -> Array[Vector2i]:
 	var path: Array[Vector2i] = []
-	if not RoomGrid.is_inside(start) or not RoomGrid.is_inside(goal):
+	if not _inside(start) or not _inside(goal):
 		return path
 	var total: int = _width * _height
 	var start_i: int = _index(start)
@@ -170,7 +200,7 @@ func find_path(start: Vector2i, goal: Vector2i) -> Array[Vector2i]:
 			if nx < 0 or nx >= _width or ny < 0 or ny >= _height:
 				continue
 			var neighbor: int = ny * _width + nx
-			if closed[neighbor] == 1 or _cells[neighbor] == CELL_SOLID:
+			if closed[neighbor] == 1 or _cells[neighbor] in [CELL_SOLID, CELL_VOID]:
 				continue
 			var step_cost: float = 1.0
 			if _cells[neighbor] == CELL_HAZARD:

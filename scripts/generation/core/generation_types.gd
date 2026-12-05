@@ -2,6 +2,8 @@ extends RefCounted
 
 ## Базовые доменные типы и константы. Никакой движковой логики.
 
+const RoomShape = preload("res://scripts/generation/core/room_shape.gd")
+
 const WIDTH: int = 13
 const HEIGHT: int = 7
 const CELL_SIZE: int = 32
@@ -46,6 +48,32 @@ const OPPOSITE: Dictionary = {
 
 static func room_size() -> Vector2i:
 	return Vector2i(WIDTH, HEIGHT)
+
+static func room_size_for(room: Dictionary) -> Vector2i:
+	return Vector2i(RoomShape.width(room), RoomShape.height(room))
+
+static func room_width(room: Dictionary) -> int:
+	return RoomShape.width(room)
+
+static func room_height(room: Dictionary) -> int:
+	return RoomShape.height(room)
+
+static func cell_index_in(room: Dictionary, cell_value: Variant) -> int:
+	return RoomShape.cell_index(room, cell_value)
+
+static func cell_from_index_in(room: Dictionary, index: int) -> Dictionary:
+	return RoomShape.cell_from_index(room, index)
+
+static func door_cell_for(room: Dictionary, side: String) -> Dictionary:
+	return RoomShape.door_cell(room, side)
+
+static func door_inner_cells_for(room: Dictionary, side: String) -> Array:
+	return RoomShape.door_inner_cells(room, side)
+
+static func apply_shape(room: Dictionary, shape: String, orientation: int) -> void:
+	room["shape"] = shape
+	room["orientation"] = int(orientation)
+	room["shape_blocks"] = RoomShape.blocks_for(shape, int(orientation))
 
 static func cell(x: int, y: int) -> Dictionary:
 	return {"x": x, "y": y}
@@ -166,6 +194,12 @@ static func make_room(id: String, room_type: String, grid_position: Vector2i) ->
 		"grid_position": cell(grid_position.x, grid_position.y),
 		"doors": [],
 		"template_id": "",
+		"shape": "normal",
+		"orientation": 0,
+		"shape_blocks": [cell(0, 0)],
+		"shape_latent": [],
+		"layout_density_class": 2,
+		"layout_latent": [],
 		"difficulty_budget": 0,
 		"difficulty_spent": 0,
 		"interior": {},
@@ -185,7 +219,8 @@ static func make_door(id: String, side: String, target_room_id: String) -> Dicti
 		"paired_door_id": "",
 		"state": "OPEN",
 		"lock_type": "NONE",
-		"lock_id": ""
+		"lock_id": "",
+		"cell": {}
 	}
 
 static func make_entity(id: String, entity_type: String, kind: String, cell_value: Variant) -> Dictionary:

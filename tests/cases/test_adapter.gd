@@ -129,6 +129,8 @@ func _payload_cells() -> void:
 			var domain_room: Dictionary = domain_rooms[room_id]
 			var room_payload: Dictionary = payload["rooms"][positions[String(room_id)]]
 			var tiles: Array = domain_room.get("interior", {}).get("tiles", [])
+			var grid_width := int(room_payload.get("grid_width", RoomGrid.WIDTH))
+			var grid_height := int(room_payload.get("grid_height", RoomGrid.HEIGHT))
 
 			var entities_by_domain_id: Dictionary = {}
 			for entry in domain_room.get("entities", []):
@@ -141,15 +143,15 @@ func _payload_cells() -> void:
 				var domain_cell := Types.cell_from(entities_by_domain_id[domain_id].get("cell", {}))
 				assert_eq(int(enemy.get("grid_x", -1)), int(domain_cell.get("x", -1)) + 1, "room %s: enemy grid_x must be shifted by one" % String(room_id))
 				assert_eq(int(enemy.get("grid_y", -1)), int(domain_cell.get("y", -1)) + 1, "room %s: enemy grid_y must be shifted by one" % String(room_id))
-				assert_true(int(enemy.get("grid_x", -1)) >= 1 and int(enemy.get("grid_x", -1)) < RoomGrid.WIDTH - 1, "room %s: enemy grid_x must stay inside the domain area" % String(room_id))
-				assert_true(int(enemy.get("grid_y", -1)) >= 1 and int(enemy.get("grid_y", -1)) < RoomGrid.HEIGHT - 1, "room %s: enemy grid_y must be inside the room" % String(room_id))
+				assert_true(int(enemy.get("grid_x", -1)) >= 1 and int(enemy.get("grid_x", -1)) < grid_width - 1, "room %s: enemy grid_x must stay inside the domain area" % String(room_id))
+				assert_true(int(enemy.get("grid_y", -1)) >= 1 and int(enemy.get("grid_y", -1)) < grid_height - 1, "room %s: enemy grid_y must be inside the room" % String(room_id))
 
 			for obstacle in room_payload.get("obstacles", []):
 				var grid_x := int(obstacle.get("grid_x", -1))
 				var grid_y := int(obstacle.get("grid_y", -1))
-				assert_true(grid_x >= 1 and grid_x < RoomGrid.WIDTH - 1, "room %s: obstacle grid_x must stay inside the domain area" % String(room_id))
-				assert_true(grid_y >= 1 and grid_y < RoomGrid.HEIGHT - 1, "room %s: obstacle grid_y must be inside the room" % String(room_id))
-				if tiles.is_empty() or grid_x < 1 or grid_x >= RoomGrid.WIDTH - 1 or grid_y < 1 or grid_y >= RoomGrid.HEIGHT - 1:
+				assert_true(grid_x >= 1 and grid_x < grid_width - 1, "room %s: obstacle grid_x must stay inside the domain area" % String(room_id))
+				assert_true(grid_y >= 1 and grid_y < grid_height - 1, "room %s: obstacle grid_y must be inside the room" % String(room_id))
+				if tiles.is_empty() or grid_x < 1 or grid_x >= grid_width - 1 or grid_y < 1 or grid_y >= grid_height - 1:
 					continue
 				var domain_x := grid_x - 1
 				var domain_y := grid_y - 1
@@ -189,6 +191,8 @@ func _payload_features() -> void:
 				var domain_room: Dictionary = domain_rooms[room_id]
 				var room_payload: Dictionary = payload["rooms"][positions[String(room_id)]]
 				var room_label := "%s room=%s" % [label, String(room_id)]
+				var grid_width := int(room_payload.get("grid_width", RoomGrid.WIDTH))
+				var grid_height := int(room_payload.get("grid_height", RoomGrid.HEIGHT))
 
 				# ---- Ключи ----
 				var expected_keys: Array = keys_by_room.get(String(room_id), [])
@@ -207,8 +211,8 @@ func _payload_features() -> void:
 					var domain_cell := Types.cell_from(domain_key.get("cell", {}))
 					assert_eq(int(payload_key.get("grid_x", -1)), int(domain_cell.get("x", -1)) + 1, "%s: key %s grid_x must be shifted by one" % [room_label, key_id])
 					assert_eq(int(payload_key.get("grid_y", -1)), int(domain_cell.get("y", -1)) + 1, "%s: key %s grid_y must be shifted by one" % [room_label, key_id])
-					assert_true(int(payload_key.get("grid_x", -1)) >= 1 and int(payload_key.get("grid_x", -1)) < RoomGrid.WIDTH - 1, "%s: key %s grid_x must stay inside the domain area" % [room_label, key_id])
-					assert_true(int(payload_key.get("grid_y", -1)) >= 1 and int(payload_key.get("grid_y", -1)) < RoomGrid.HEIGHT - 1, "%s: key %s grid_y must be inside the room" % [room_label, key_id])
+					assert_true(int(payload_key.get("grid_x", -1)) >= 1 and int(payload_key.get("grid_x", -1)) < grid_width - 1, "%s: key %s grid_x must stay inside the domain area" % [room_label, key_id])
+					assert_true(int(payload_key.get("grid_y", -1)) >= 1 and int(payload_key.get("grid_y", -1)) < grid_height - 1, "%s: key %s grid_y must be inside the room" % [room_label, key_id])
 
 				# ---- Предметы ----
 				var domain_items: Array = domain_room.get("items", [])

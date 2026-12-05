@@ -2,6 +2,8 @@ extends RefCounted
 
 ## Фабрика сущностей и общие утилиты выбора клеток.
 ## Все функции чистые и детерминированные при переданном RNG.
+## Индексы клеток зависят от ширины конкретной комнаты (RoomShape.width),
+## поэтому большие и L-образные комнаты работают без отдельного кода.
 
 const Types = preload("res://scripts/generation/core/generation_types.gd")
 const Ids = preload("res://scripts/generation/core/stable_ids.gd")
@@ -50,6 +52,18 @@ static func make_trap(floor_index: int, room: Dictionary, entry: Dictionary, cel
 static func room_grid(room: Dictionary) -> Array:
 	return room.get("interior", {}).get("tiles", [])
 
+static func room_width(room: Dictionary) -> int:
+	var grid := room_grid(room)
+	if not grid.is_empty() and grid[0] is Array:
+		return (grid[0] as Array).size()
+	return Types.room_width(room)
+
+static func room_height(room: Dictionary) -> int:
+	var grid := room_grid(room)
+	if not grid.is_empty():
+		return grid.size()
+	return Types.room_height(room)
+
 static func tile_at(room: Dictionary, cell_value: Variant) -> int:
 	var grid := room_grid(room)
 	var c := Types.cell_from(cell_value)
@@ -67,16 +81,16 @@ static func entrance_keys(room: Dictionary) -> Array:
 		result.append(Types.cell_key(cell_value))
 	if result.is_empty():
 		for door in room.get("doors", []):
-			var inner: Array = Types.door_inner_cells(String(door.get("side", "")))
+			var inner: Array = Types.door_inner_cells_for(room, String(door.get("side", "")))
 			if not inner.is_empty():
 				result.append(Types.cell_key(inner[0]))
 	if result.is_empty():
-		result.append(Types.cell_key(Types.cell(Types.WIDTH / 2, Types.HEIGHT / 2)))
+		result.append(Types.cell_key(Types.cell(room_width(room) / 2, room_height(room) / 2)))
 	return result
 
 static func reachable_keys(room: Dictionary) -> PackedByteArray:
 	## Клетки, достижимые хотя бы от одного входа.
-	## Возвращает PackedByteArray-маску (индекс = y*WIDTH+x), несмотря на
+	## Возвращает PackedByteArray-маску (индекс = y*width+x), несмотря на
 	## историческое имя: это быстрее словаря и не создаёт мусора на клетку.
 	var grid := room_grid(room)
 	var starts: Array = []
@@ -84,28 +98,29 @@ static func reachable_keys(room: Dictionary) -> PackedByteArray:
 		starts.append(cell_value)
 	if starts.is_empty():
 		for door in room.get("doors", []):
-			var inner: Array = Types.door_inner_cells(String(door.get("side", "")))
+			var inner: Array = Types.door_inner_cells_for(room, String(door.get("side", "")))
 			if not inner.is_empty():
 				starts.append(inner[0])
 	if starts.is_empty():
-		starts.append(Types.cell(Types.WIDTH / 2, Types.HEIGHT / 2))
+		starts.append(Types.cell(room_width(room) / 2, room_height(room) / 2))
 	return Solver.reachable_mask(grid, starts)
 
 static func _reachable_has(reachable: Variant, index: int) -> bool:
 	if reachable is PackedByteArray:
-		return int(reachable[index]) != 0
+		return index >= 0 and index < (reachable as PackedByteArray).size() and int(reachable[index]) != 0
 	if reachable is Dictionary:
 		return reachable.has(index)
 	return false
 
-static func is_reachable(reachable: Variant, cell_value: Variant) -> bool:
-	return _reachable_has(reachable, Types.cell_index(cell_value))
+static func is_reachable(reachable: Variant, room: Dictionary, cell_value: Variant) -> bool:
+	return _reachable_has(reachable, Types.cell_index_in(room, cell_value))
 
 static func candidate_cells(room: Dictionary, safe: Dictionary, occupied: Dictionary, allowed_tiles: Array, reachable: Variant = {}) -> Array:
 	var grid := room_grid(room)
 	var result: Array = []
 	if grid.is_empty():
 		return result
+	var width := room_width(room)
 	var allowed: Dictionary = {}
 	for tile in allowed_tiles:
 		allowed[int(tile)] = true
@@ -114,7 +129,7 @@ static func candidate_cells(room: Dictionary, safe: Dictionary, occupied: Dictio
 		for x in range(grid[y].size()):
 			if not allowed.has(int(grid[y][x])):
 				continue
-			var index: int = y * Types.WIDTH + x
+			var index: int = y * width + x
 			if safe.has(index) or occupied.has(index):
 				continue
 			if has_reachable and not _reachable_has(reachable, index):
@@ -126,6 +141,8 @@ static func pick_cell(room: Dictionary, safe: Dictionary, occupied: Dictionary, 
 	var grid := room_grid(room)
 	if grid.is_empty():
 		return {}
+	var width := room_width(room)
+	var height := grid.size()
 	var allowed: Dictionary = {}
 	for tile in allowed_tiles:
 		allowed[int(tile)] = true
@@ -138,7 +155,7 @@ static func pick_cell(room: Dictionary, safe: Dictionary, occupied: Dictionary, 
 		for x in range(row.size()):
 			if not allowed.has(int(row[x])):
 				continue
-			var index: int = y * Types.WIDTH + x
+			var index: int = y * width + x
 			if safe.has(index) or occupied.has(index):
 				continue
 			if has_reachable and not _reachable_has(reachable, index):
@@ -154,13 +171,13 @@ static func pick_cell(room: Dictionary, safe: Dictionary, occupied: Dictionary, 
 	rng.shuffle(free)
 	for index in free:
 		var idx := int(index)
-		var x := idx % Types.WIDTH
-		var y := int((idx - x) / float(Types.WIDTH))
+		var x := idx % width
+		var y := int((idx - x) / float(width))
 		var far_enough := true
 		for other in occupied_cells:
 			var other_index := int(other)
-			var other_x := other_index % Types.WIDTH
-			var other_y := int((other_index - other_x) / float(Types.WIDTH))
+			var other_x := other_index % width
+			var other_y := int((other_index - other_x) / float(width))
 			var distance: int = maxi(absi(x - other_x), absi(y - other_y))
 			if distance < min_distance:
 				far_enough = false
@@ -168,10 +185,10 @@ static func pick_cell(room: Dictionary, safe: Dictionary, occupied: Dictionary, 
 		if far_enough:
 			return Types.cell(x, y)
 	# Если тесно — ослабляем требование, но клетка всё ещё не в safe zone.
-	return Types.cell_from_index(int(free[0]))
+	return Types.cell_from_index_in(room, int(free[0]))
 
-static func reserve(occupied: Dictionary, cell_value: Variant) -> void:
-	occupied[Types.cell_index(cell_value)] = true
+static func reserve(room: Dictionary, occupied: Dictionary, cell_value: Variant) -> void:
+	occupied[Types.cell_index_in(room, cell_value)] = true
 
 static func footprint_cells(anchor: Variant, width: int = 1, height: int = 1) -> Array:
 	var c := Types.cell_from(anchor)
@@ -181,16 +198,17 @@ static func footprint_cells(anchor: Variant, width: int = 1, height: int = 1) ->
 			result.append(Types.cell(int(c.x) + dx, int(c.y) + dy))
 	return result
 
-static func footprint_in_bounds(anchor: Variant, width: int = 1, height: int = 1) -> bool:
+static func footprint_in_bounds(room: Dictionary, anchor: Variant, width: int = 1, height: int = 1) -> bool:
 	var c := Types.cell_from(anchor)
-	return int(c.x) >= 0 and int(c.y) >= 0 and int(c.x) + width <= Types.WIDTH and int(c.y) + height <= Types.HEIGHT
+	return int(c.x) >= 0 and int(c.y) >= 0 and int(c.x) + width <= room_width(room) and int(c.y) + height <= room_height(room)
 
 static func footprint_fits(room: Dictionary, anchor: Variant, width: int, height: int, safe: Dictionary, occupied: Dictionary, allowed_tiles: Array, reachable: Variant = {}) -> bool:
-	if not footprint_in_bounds(anchor, width, height):
+	if not footprint_in_bounds(room, anchor, width, height):
 		return false
 	var grid := room_grid(room)
 	if grid.is_empty():
 		return false
+	var room_w := room_width(room)
 	var allowed: Dictionary = {}
 	for tile in allowed_tiles:
 		allowed[int(tile)] = true
@@ -203,21 +221,22 @@ static func footprint_fits(room: Dictionary, anchor: Variant, width: int, height
 			return false
 		if not allowed.has(int(grid[y][x])):
 			return false
-		var index: int = y * Types.WIDTH + x
+		var index: int = y * room_w + x
 		if safe.has(index) or occupied.has(index):
 			return false
 		if has_reachable and not _reachable_has(reachable, index):
 			return false
 	return true
 
-static func reserve_footprint(occupied: Dictionary, anchor: Variant, width: int = 1, height: int = 1) -> void:
+static func reserve_footprint(room: Dictionary, occupied: Dictionary, anchor: Variant, width: int = 1, height: int = 1) -> void:
 	for cell_value in footprint_cells(anchor, width, height):
-		reserve(occupied, cell_value)
+		reserve(room, occupied, cell_value)
 
 static func pick_footprint(room: Dictionary, safe: Dictionary, occupied: Dictionary, rng: RefCounted, allowed_tiles: Array, width: int, height: int, reachable: Variant = {}, min_distance: int = 2) -> Dictionary:
 	var grid := room_grid(room)
 	if grid.is_empty():
 		return {}
+	var room_w := room_width(room)
 	var candidates: Array = []
 	for y in range(grid.size()):
 		for x in range(grid[y].size()):
@@ -240,8 +259,8 @@ static func pick_footprint(room: Dictionary, safe: Dictionary, occupied: Diction
 			var y := int(c.y)
 			for other in occupied_cells:
 				var other_index := int(other)
-				var other_x := other_index % Types.WIDTH
-				var other_y := int((other_index - other_x) / float(Types.WIDTH))
+				var other_x := other_index % room_w
+				var other_y := int((other_index - other_x) / float(room_w))
 				var distance: int = maxi(absi(x - other_x), absi(y - other_y))
 				if distance < min_distance:
 					far_enough = false

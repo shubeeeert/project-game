@@ -28,6 +28,7 @@ const RetryPolicy = preload("res://scripts/generation/validation/retry_policy.gd
 var config: Dictionary = {}
 var balance: Dictionary = {}
 var macro: RefCounted
+var shape: RefCounted
 var interior: RefCounted
 
 func _init(config_data: Dictionary = {}, balance_data: Dictionary = {}) -> void:
@@ -39,6 +40,9 @@ func _init(config_data: Dictionary = {}, balance_data: Dictionary = {}) -> void:
 		config = GenerationConfig.defaults()
 	macro = load("res://scripts/generation/generator_factory.gd").create_macro(
 		GenerationConfig.get_stage_algorithm(config, "macro")
+	)
+	shape = load("res://scripts/generation/generator_factory.gd").create_shape(
+		GenerationConfig.get_stage_algorithm(config, "shape")
 	)
 	interior = load("res://scripts/generation/generator_factory.gd").create_interior(
 		GenerationConfig.get_stage_algorithm(config, "interior")
@@ -110,6 +114,9 @@ func _generate_once(seed_value: int, floor_index: int, tuning: Dictionary, rng: 
 	floor_data["biome_id"] = String(request.get("biome_id", floor_data.get("biome_id", "basement")))
 
 	Roles.assign(floor_data, config, tuning, rng.fork("roles"))
+	# Форма назначается до дверей: дверная клетка зависит от занятых блоков
+	# (у L-комнаты сторона может занимать только часть ребра).
+	shape.assign(floor_data, config, tuning, rng.fork("shapes"))
 	Doors.build(floor_data["rooms"], floor_data["edges"])
 	Locks.plan(floor_data, config, tuning, rng.fork("locks"))
 
@@ -132,6 +139,8 @@ func _populate_floor(floor_data: Dictionary, tuning: Dictionary, rng: RefCounted
 		if not floor_data["rooms"].has(room_id):
 			continue
 		var room: Dictionary = floor_data["rooms"][room_id]
+		room["floor_index"] = int(floor_data.get("floor_index", 1))
+		room["difficulty"] = target_difficulty
 		var template = TemplateSelector.select(
 			repository,
 			room,

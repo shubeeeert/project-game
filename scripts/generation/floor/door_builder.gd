@@ -4,6 +4,7 @@ extends RefCounted
 ## двери на противоположных сторонах. Висячие двери удаляются.
 
 const Types = preload("res://scripts/generation/core/generation_types.gd")
+const RoomShape = preload("res://scripts/generation/core/room_shape.gd")
 const Ids = preload("res://scripts/generation/core/stable_ids.gd")
 
 static func build(rooms: Dictionary, edges: Array) -> Dictionary:
@@ -26,6 +27,8 @@ static func build(rooms: Dictionary, edges: Array) -> Dictionary:
 		var b_door := Types.make_door(Ids.door_id(b, opposite), opposite, a)
 		a_door["paired_door_id"] = b_door["id"]
 		b_door["paired_door_id"] = a_door["id"]
+		a_door["cell"] = RoomShape.door_cell(rooms[a], side)
+		b_door["cell"] = RoomShape.door_cell(rooms[b], opposite)
 		rooms[a]["doors"].append(a_door)
 		rooms[b]["doors"].append(b_door)
 	for room_id in rooms:

@@ -23,22 +23,39 @@ const MIN_ENTITY_SPACING: int = 2
 # КООРДИНАТЫ
 # ============================================
 static func cell_to_world(cell: Vector2i) -> Vector2:
+	return cell_to_world_in(Vector2i(WIDTH, HEIGHT), cell)
+
+## То же преобразование, но для комнаты произвольного размера в клетках.
+static func cell_to_world_in(size: Vector2i, cell: Vector2i) -> Vector2:
 	return Vector2(
-		-ROOM_WIDTH * 0.5 + cell.x * CELL_SIZE + CELL_SIZE * 0.5,
-		-ROOM_HEIGHT * 0.5 + cell.y * CELL_SIZE + CELL_SIZE * 0.5
+		-size.x * CELL_SIZE * 0.5 + cell.x * CELL_SIZE + CELL_SIZE * 0.5,
+		-size.y * CELL_SIZE * 0.5 + cell.y * CELL_SIZE + CELL_SIZE * 0.5
 	)
 
 static func world_to_cell(world_pos: Vector2) -> Vector2i:
-	var x := int(floor((world_pos.x + ROOM_WIDTH * 0.5) / CELL_SIZE))
-	var y := int(floor((world_pos.y + ROOM_HEIGHT * 0.5) / CELL_SIZE))
-	return Vector2i(clampi(x, 0, WIDTH - 1), clampi(y, 0, HEIGHT - 1))
+	return world_to_cell_in(Vector2i(WIDTH, HEIGHT), world_pos)
+
+static func world_to_cell_in(size: Vector2i, world_pos: Vector2) -> Vector2i:
+	var x := int(floor((world_pos.x + size.x * CELL_SIZE * 0.5) / CELL_SIZE))
+	var y := int(floor((world_pos.y + size.y * CELL_SIZE * 0.5) / CELL_SIZE))
+	return Vector2i(clampi(x, 0, size.x - 1), clampi(y, 0, size.y - 1))
 
 static func is_inside(cell: Vector2i) -> bool:
-	return cell.x >= 0 and cell.x < WIDTH and cell.y >= 0 and cell.y < HEIGHT
+	return is_inside_in(Vector2i(WIDTH, HEIGHT), cell)
+
+static func is_inside_in(size: Vector2i, cell: Vector2i) -> bool:
+	return cell.x >= 0 and cell.x < size.x and cell.y >= 0 and cell.y < size.y
 
 ## Клетки по периметру прилегают к стенам — там нельзя ставить препятствия.
 static func is_border(cell: Vector2i) -> bool:
-	return cell.x == 0 or cell.x == WIDTH - 1 or cell.y == 0 or cell.y == HEIGHT - 1
+	return is_border_in(Vector2i(WIDTH, HEIGHT), cell)
+
+static func is_border_in(size: Vector2i, cell: Vector2i) -> bool:
+	return cell.x == 0 or cell.x == size.x - 1 or cell.y == 0 or cell.y == size.y - 1
+
+## Центр комнаты в мировых координатах для произвольного размера сетки.
+static func room_center_in(size: Vector2i) -> Vector2:
+	return Vector2.ZERO
 
 # ============================================
 # ДВЕРИ И ПРОХОДЫ

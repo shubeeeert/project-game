@@ -50,12 +50,14 @@ func _snap_to_current_room() -> void:
 	if room == null:
 		return
 	global_position = RoomManager.room_container.global_position
+	zoom = _zoom_for_room(room)
 
 func _on_room_changed(_pos: Vector2i, _room_type: String) -> void:
 	var room := RoomManager.current_room
 	if room == null:
 		return
 	var target: Vector2 = RoomManager.room_container.global_position
+	var target_zoom := _zoom_for_room(room)
 
 	if _tween and _tween.is_valid():
 		_tween.kill()
@@ -63,9 +65,32 @@ func _on_room_changed(_pos: Vector2i, _room_type: String) -> void:
 	# Первая комната после загрузки игры — без анимации.
 	if not is_instance_valid(room) or global_position.distance_to(target) < 1.0:
 		global_position = target
+		zoom = target_zoom
 		return
 
 	_tween = create_tween()
 	_tween.set_trans(Tween.TRANS_CUBIC)
 	_tween.set_ease(Tween.EASE_OUT)
 	_tween.tween_property(self, "global_position", target, TRANSITION_TIME)
+	_tween.parallel().tween_property(self, "zoom", target_zoom, TRANSITION_TIME)
+
+## Большие комнаты (big/long/L) не помещаются в кадр целиком — отдаляем камеру.
+func _zoom_for_room(room: Node2D) -> Vector2:
+	var width := RoomGrid.ROOM_WIDTH
+	var height := RoomGrid.ROOM_HEIGHT
+	var custom_width: Variant = room.get("room_width")
+	var custom_height: Variant = room.get("room_height")
+	if custom_width is float and float(custom_width) > 0.0:
+		width = float(custom_width)
+	if custom_height is float and float(custom_height) > 0.0:
+		height = float(custom_height)
+	var viewport := get_viewport_rect().size
+	if viewport.x <= 0.0 or viewport.y <= 0.0:
+		return Vector2.ONE
+	var margin := 48.0
+	var factor := minf(
+		viewport.x / maxf(width + margin, 1.0),
+		viewport.y / maxf(height + margin, 1.0)
+	)
+	factor = clampf(factor, 0.45, 1.0)
+	return Vector2(factor, factor)

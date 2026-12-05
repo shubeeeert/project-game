@@ -14,12 +14,16 @@ const Types = preload("res://scripts/generation/core/generation_types.gd")
 
 var _cells: Array = []
 var _cursor: int = 0
+var _width: int = Types.WIDTH
+var _height: int = Types.HEIGHT
 
 static func build(room: Dictionary, safe: Dictionary, reachable: Variant, allowed_tiles: Array, rng: RefCounted) -> RefCounted:
 	var picker = load("res://scripts/generation/entities/cell_picker.gd").new()
 	var grid: Array = room.get("interior", {}).get("tiles", [])
 	if grid.is_empty():
 		return picker
+	picker._width = grid[0].size()
+	picker._height = grid.size()
 	var allowed: Dictionary = {}
 	for tile in allowed_tiles:
 		allowed[int(tile)] = true
@@ -30,10 +34,10 @@ static func build(room: Dictionary, safe: Dictionary, reachable: Variant, allowe
 		for x in range(row.size()):
 			if not allowed.has(int(row[x])):
 				continue
-			var index: int = y * Types.WIDTH + x
+			var index: int = y * picker._width + x
 			if safe.has(index):
 				continue
-			if has_reachable and int(reachable[index]) == 0:
+			if has_reachable and (index >= (reachable as PackedByteArray).size() or int(reachable[index]) == 0):
 				continue
 			cells.append(index)
 	picker._cells = cells
@@ -50,14 +54,14 @@ func pick(rng: RefCounted, occupied: Dictionary, min_distance: int = 2) -> Dicti
 			continue
 		if _distance_ok(index, occupied, min_distance):
 			_drop()
-			return Types.cell_from_index(index)
+			return _cell_from_index(index)
 		if fallback < 0:
 			fallback = index
 		_drop()
 	# Если места впритык — возвращаем ближайшую свободную клетку, как и
 	# прежний pick_cell, но никогда не клетку из safe zone.
 	if fallback >= 0:
-		return Types.cell_from_index(fallback)
+		return _cell_from_index(fallback)
 	return {}
 
 func remaining() -> int:
@@ -69,17 +73,20 @@ func _drop() -> void:
 		_cells[_cursor] = _cells[last]
 	_cells.pop_back()
 
+func _cell_from_index(index: int) -> Dictionary:
+	return Types.cell(index % _width, int(index / float(_width)))
+
 func _distance_ok(index: int, occupied: Dictionary, min_distance: int) -> bool:
 	if occupied.is_empty() or min_distance <= 0:
 		return true
-	var x: int = index % Types.WIDTH
-	var y: int = int((index - x) / float(Types.WIDTH))
+	var x: int = index % _width
+	var y: int = int((index - x) / float(_width))
 	for key in occupied:
 		var other: int = Types.key_index(key)
 		if other < 0:
 			continue
-		var other_x: int = other % Types.WIDTH
-		var other_y: int = int((other - other_x) / float(Types.WIDTH))
+		var other_x: int = other % _width
+		var other_y: int = int((other - other_x) / float(_width))
 		if maxi(absi(x - other_x), absi(y - other_y)) < min_distance:
 			return false
 	return true

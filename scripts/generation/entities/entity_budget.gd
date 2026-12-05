@@ -5,6 +5,7 @@ extends RefCounted
 
 const GenerationConfig = preload("res://scripts/generation/core/generation_config.gd")
 const Types = preload("res://scripts/generation/core/generation_types.gd")
+const RoomShape = preload("res://scripts/generation/core/room_shape.gd")
 
 var total: float = 0.0
 var spent: float = 0.0
@@ -25,11 +26,13 @@ static func for_room(room: Dictionary, config: Dictionary, tuning: Dictionary, d
 		)
 	else:
 		budget.total = GenerationConfig.room_budget(config, floor_index, room_type, depth)
+	# Большая комната вмещает пропорционально больше врагов и ловушек.
+	budget.total *= RoomShape.area_ratio(room)
 	budget.room_type = room_type
 	budget.difficulty = float(tuning.get("difficulty", 1.0))
 	budget.hard_mode = bool(config.get("budget", {}).get("hard_mode", false))
 	if room_type in ["SHOP", "TREASURE", "START"]:
-		budget.total = minf(budget.total, 18.0)
+		budget.total = minf(budget.total, 18.0 * RoomShape.area_ratio(room))
 	return budget
 
 func cap() -> float:

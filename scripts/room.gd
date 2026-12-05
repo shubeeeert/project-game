@@ -15,6 +15,7 @@ const DOOR_CLOSED_COLOR: Color = Color(0.95, 0.18, 0.28, 0.80)
 const DOOR_LOCKED_COLOR: Color = Color(1.00, 0.72, 0.12, 0.95)
 
 const RoomFeature = preload("res://scripts/room_feature.gd")
+const RoomShape = preload("res://scripts/generation/core/room_shape.gd")
 const FLOOR_TEXTURE: Texture2D = preload("res://sprites/cyber_floor.png")
 const WALL_TEXTURE: Texture2D = preload("res://sprites/cyber_wall.png")
 
@@ -49,6 +50,11 @@ var _clear_reward_granted: bool = false
 # ⭐ СИСТЕМА СЕТКИ
 var grid_size: Vector2i = Vector2i.ZERO
 var cell_size: float = DOOR_WIDTH
+var room_width: float = ROOM_WIDTH
+var room_height: float = ROOM_HEIGHT
+## Комната нестандартной формы (big/long/L) — рисуем и сталкиваем её по блокам.
+var shape_mode: bool = false
+var _shape_data: Dictionary = {}
 
 # ⭐ ОТЛАДКА
 @export var show_grid_debug: bool = true
@@ -94,9 +100,12 @@ func setup(data: Dictionary) -> void:
 	_stairs_spawned = false
 	var door_config = data["doors"]
 	
-	_setup_floor()
 	_setup_grid()
-	_setup_walls_and_doors(door_config)
+	_setup_floor()
+	if shape_mode:
+		_setup_shape_walls_and_doors(door_config)
+	else:
+		_setup_walls_and_doors(door_config)
 	_create_room_bounds()
 	_spawn_enemies()
 	_spawn_obstacles()
@@ -123,12 +132,12 @@ func _open_doors_delayed() -> void:
 # ============================================
 func _setup_floor() -> void:
 	if floor is ColorRect:
-		floor.size = Vector2(ROOM_WIDTH, ROOM_HEIGHT)
-		floor.position = Vector2(-ROOM_WIDTH / 2, -ROOM_HEIGHT / 2)
+		floor.size = Vector2(room_width, room_height)
+		floor.position = Vector2(-room_width / 2, -room_height / 2)
 		floor.color = FLOOR_COLOR
 	elif floor is Sprite2D and floor.texture:
 		var tex_size = floor.texture.get_size()
-		floor.scale = Vector2(ROOM_WIDTH / tex_size.x, ROOM_HEIGHT / tex_size.y)
+		floor.scale = Vector2(room_width / tex_size.x, room_height / tex_size.y)
 		floor.position = Vector2.ZERO
 
 	# Текстура поверх базового цвета. Создаётся здесь, чтобы все четыре room-сцены
@@ -142,7 +151,7 @@ func _setup_floor() -> void:
 	floor_texture.centered = true
 	floor_texture.position = Vector2.ZERO
 	var size: Vector2 = FLOOR_TEXTURE.get_size()
-	floor_texture.scale = Vector2(ROOM_WIDTH / size.x, ROOM_HEIGHT / size.y)
+	floor_texture.scale = Vector2(room_width / size.x, room_height / size.y)
 	# Пол и фон — самый нижний слой отрисовки.
 	floor_texture.z_index = -19
 
@@ -151,20 +160,41 @@ func _setup_floor() -> void:
 # ============================================
 func _setup_grid() -> void:
 	cell_size = RoomGrid.CELL_SIZE
-	grid_size = Vector2i(RoomGrid.WIDTH, RoomGrid.HEIGHT)
-	print("📐 Grid setup: ", grid_size, " cells, cell size: ", cell_size, "px")
+	var expected := Vector2i(RoomGrid.WIDTH, RoomGrid.HEIGHT)
+	var width := int(room_data.get("grid_width", expected.x))
+	var height := int(room_data.get("grid_height", expected.y))
+	if width <= 0 or height <= 0:
+		width = expected.x
+		height = expected.y
+	grid_size = Vector2i(width, height)
+	room_width = float(grid_size.x) * cell_size
+	room_height = float(grid_size.y) * cell_size
+	_shape_data = RoomShape.descriptor(room_data)
+	var shape_name := String(_shape_data.get("shape", RoomShape.SHAPE_NORMAL))
+	shape_mode = shape_name != RoomShape.SHAPE_NORMAL or grid_size != expected
+	print("📐 Grid setup: ", grid_size, " cells, cell size: ", cell_size, "px, shape: ", shape_name)
+
+## Занята ли клетка игровой сетки комнатой (для big/L часть сетки — пустота).
+func _cell_is_room_floor(cell: Vector2i) -> bool:
+	if not RoomGrid.is_inside_in(grid_size, cell):
+		return false
+	if not shape_mode:
+		return true
+	return RoomShape.game_cell_is_floor(room_data, {"x": cell.x, "y": cell.y})
 
 # Конвертация координат сетки → мировые координаты (центр клетки)
 func grid_to_world(grid_pos: Vector2i) -> Vector2:
-	return RoomGrid.cell_to_world(grid_pos)
+	return RoomGrid.cell_to_world_in(grid_size, grid_pos)
 
 # Конвертация мировых координат → координаты сетки
 func world_to_grid(world_pos: Vector2) -> Vector2i:
-	return RoomGrid.world_to_cell(world_pos)
+	return RoomGrid.world_to_cell_in(grid_size, world_pos)
 
 # Проверка валидности позиции сетки
 func is_valid_grid_pos(grid_pos: Vector2i) -> bool:
-	return RoomGrid.is_inside(grid_pos)
+	if not RoomGrid.is_inside_in(grid_size, grid_pos):
+		return false
+	return _cell_is_room_floor(grid_pos)
 
 # Получить все клетки сетки
 func get_all_grid_positions() -> Array[Vector2i]:
@@ -177,21 +207,110 @@ func get_all_grid_positions() -> Array[Vector2i]:
 # Клетки, где можно ставить врагов/препятствия:
 # без границы комнаты и без проходов к дверям.
 func get_spawnable_grid_positions(excluded: Array = []) -> Array[Vector2i]:
-	return RoomGrid.get_spawnable_cells(room_data.get("doors", {}), excluded)
+	if not shape_mode:
+		return RoomGrid.get_spawnable_cells(room_data.get("doors", {}), excluded)
+	var blocked := _reserved_door_cells()
+	for value in excluded:
+		if value is Vector2i:
+			blocked[value] = true
+	var cells: Array[Vector2i] = []
+	for y in range(grid_size.y):
+		for x in range(grid_size.x):
+			var cell := Vector2i(x, y)
+			if RoomGrid.is_border_in(grid_size, cell):
+				continue
+			if not _cell_is_room_floor(cell):
+				continue
+			if blocked.has(cell):
+				continue
+			cells.append(cell)
+	return cells
+
+## Проходы к дверям для нестандартных комнат: 3 клетки в ширину и 2 в глубину.
+func _reserved_door_cells() -> Dictionary:
+	var result: Dictionary = {}
+	var raw_cells: Variant = room_data.get("door_cells", {})
+	if not (raw_cells is Dictionary):
+		return result
+	for side in ["up", "down", "left", "right"]:
+		var raw: Variant = (raw_cells as Dictionary).get(side, null)
+		if not (raw is Dictionary):
+			continue
+		var gx := int((raw as Dictionary).get("grid_x", -1))
+		var gy := int((raw as Dictionary).get("grid_y", -1))
+		if gx < 0 or gy < 0:
+			continue
+		match side:
+			"up":
+				for x in range(gx - 1, gx + 2):
+					for y in [gy, gy + 1]:
+						result[Vector2i(x, y)] = true
+			"down":
+				for x in range(gx - 1, gx + 2):
+					for y in [gy - 1, gy]:
+						result[Vector2i(x, y)] = true
+			"left":
+				for y in range(gy - 1, gy + 2):
+					for x in [gx, gx + 1]:
+						result[Vector2i(x, y)] = true
+			"right":
+				for y in range(gy - 1, gy + 2):
+					for x in [gx - 1, gx]:
+						result[Vector2i(x, y)] = true
+	return result
+
+## Ближайшая к target клетка пола. Для L-формы геометрический центр
+## прямоугольника может оказаться в пустом блоке, поэтому центр комнаты
+## ищется по фактическим клеткам формы.
+func nearest_floor_cell(target: Vector2i) -> Vector2i:
+	if _cell_is_room_floor(target):
+		return target
+	var best := Vector2i(-1, -1)
+	var best_distance := 1 << 30
+	for y in range(grid_size.y):
+		for x in range(grid_size.x):
+			var cell := Vector2i(x, y)
+			if not _cell_is_room_floor(cell):
+				continue
+			var distance := absi(cell.x - target.x) + absi(cell.y - target.y)
+			if distance < best_distance:
+				best_distance = distance
+				best = cell
+	if best.x >= 0:
+		return best
+	return Vector2i(grid_size.x / 2, grid_size.y / 2)
+
+## Центр комнаты для спавна: у обычной комнаты ровно центр, у big/long/L —
+## ближайшая к центру клетка пола.
+func get_center_spawn_position() -> Vector2:
+	if not shape_mode:
+		return to_global(Vector2.ZERO)
+	return to_global(grid_to_world(nearest_floor_cell(Vector2i(grid_size.x / 2, grid_size.y / 2))))
 
 # Получить случайную пригодную клетку
 func get_random_grid_position() -> Vector2i:
 	var cells := get_spawnable_grid_positions()
 	if cells.is_empty():
-		return Vector2i(RoomGrid.WIDTH / 2, RoomGrid.HEIGHT / 2)
+		return nearest_floor_cell(Vector2i(grid_size.x / 2, grid_size.y / 2))
 	return cells[randi() % cells.size()]
 
 # Получить случайную клетку с отступом от занятых, исключая определённые позиции
 func get_random_grid_position_excluding(excluded: Array, min_distance: int = RoomGrid.MIN_ENTITY_SPACING) -> Vector2i:
 	var cell := RoomGrid.pick_cell(room_data.get("doors", {}), excluded, min_distance)
-	if cell == Vector2i(-1, -1):
-		return Vector2i(RoomGrid.WIDTH / 2, RoomGrid.HEIGHT / 2)
-	return cell
+	if not shape_mode:
+		if cell == Vector2i(-1, -1):
+			return nearest_floor_cell(Vector2i(grid_size.x / 2, grid_size.y / 2))
+		return cell
+	var candidates := get_spawnable_grid_positions()
+	var spaced: Array[Vector2i] = []
+	for candidate in candidates:
+		if RoomGrid.is_far_enough(candidate, excluded, min_distance):
+			spaced.append(candidate)
+	if spaced.is_empty():
+		spaced = candidates
+	if spaced.is_empty():
+		return nearest_floor_cell(Vector2i(grid_size.x / 2, grid_size.y / 2))
+	return spaced[randi() % spaced.size()]
 
 # Визуализация сетки для отладки
 #func _draw_grid_debug() -> void:
@@ -244,38 +363,115 @@ func get_random_grid_position_excluding(excluded: Array, min_distance: int = Roo
 # ============================================
 func _setup_walls_and_doors(door_config: Dictionary) -> void:
 	_setup_wall_with_door("up", door_config["up"], 
-		Vector2(0, -ROOM_HEIGHT / 2), Vector2(ROOM_WIDTH, WALL_THICKNESS), Vector2(DOOR_WIDTH, WALL_THICKNESS))
+		Vector2(0, -room_height / 2), Vector2(room_width, WALL_THICKNESS), Vector2(DOOR_WIDTH, WALL_THICKNESS))
 	_setup_wall_with_door("down", door_config["down"],
-		Vector2(0, ROOM_HEIGHT / 2), Vector2(ROOM_WIDTH, WALL_THICKNESS), Vector2(DOOR_WIDTH, WALL_THICKNESS))
+		Vector2(0, room_height / 2), Vector2(room_width, WALL_THICKNESS), Vector2(DOOR_WIDTH, WALL_THICKNESS))
 	_setup_wall_with_door("left", door_config["left"],
-		Vector2(-ROOM_WIDTH / 2, 0), Vector2(WALL_THICKNESS, ROOM_HEIGHT), Vector2(WALL_THICKNESS, DOOR_WIDTH))
+		Vector2(-room_width / 2, 0), Vector2(WALL_THICKNESS, room_height), Vector2(WALL_THICKNESS, DOOR_WIDTH))
 	_setup_wall_with_door("right", door_config["right"],
-		Vector2(ROOM_WIDTH / 2, 0), Vector2(WALL_THICKNESS, ROOM_HEIGHT), Vector2(WALL_THICKNESS, DOOR_WIDTH))
+		Vector2(room_width / 2, 0), Vector2(WALL_THICKNESS, room_height), Vector2(WALL_THICKNESS, DOOR_WIDTH))
 
-func _setup_wall_with_door(direction: String, has_door: bool, wall_center: Vector2, wall_size: Vector2, door_size: Vector2) -> void:
+## Стены и двери комнаты нестандартной формы. Стены строятся сплошными
+## рядами по клеткам пустоты (и по внешней рамке), а дверь вырезается на
+## своей стороне в клетке из payload.
+func _setup_shape_walls_and_doors(door_config: Dictionary) -> void:
+	for direction in ["up", "down", "left", "right"]:
+		doors[direction] = {"exists": false}
+	var openings: Dictionary = {}
+	for direction in ["up", "down", "left", "right"]:
+		if not bool(door_config.get(direction, false)):
+			continue
+		var geometry := _shape_door_geometry(direction)
+		openings[geometry["outer_cell"]] = true
+		_setup_wall_with_door(
+			direction, true, geometry["wall_center"],
+			Vector2.ZERO, geometry["door_size"], false
+		)
+	_build_shape_walls(openings)
+
+## Клетка внешней рамки, где вырезается проход, и мировая точка двери.
+func _shape_door_geometry(direction: String) -> Dictionary:
+	var cell := Vector2i(grid_size.x / 2, 1)
+	var raw_cells: Variant = room_data.get("door_cells", {})
+	if raw_cells is Dictionary and (raw_cells as Dictionary).has(direction):
+		var raw: Variant = (raw_cells as Dictionary)[direction]
+		if raw is Dictionary:
+			cell = Vector2i(int((raw as Dictionary).get("grid_x", cell.x)),
+				int((raw as Dictionary).get("grid_y", cell.y)))
+	var outer := cell
+	var wall_center := Vector2.ZERO
+	var door_size := Vector2(cell_size, WALL_THICKNESS)
+	match direction:
+		"up":
+			outer = Vector2i(cell.x, 0)
+			wall_center = Vector2(grid_to_world(outer).x, -room_height / 2.0)
+		"down":
+			outer = Vector2i(cell.x, grid_size.y - 1)
+			wall_center = Vector2(grid_to_world(outer).x, room_height / 2.0)
+		"left":
+			outer = Vector2i(0, cell.y)
+			wall_center = Vector2(-room_width / 2.0, grid_to_world(outer).y)
+			door_size = Vector2(WALL_THICKNESS, cell_size)
+		"right":
+			outer = Vector2i(grid_size.x - 1, cell.y)
+			wall_center = Vector2(room_width / 2.0, grid_to_world(outer).y)
+			door_size = Vector2(WALL_THICKNESS, cell_size)
+	return {"outer_cell": outer, "wall_center": wall_center, "door_size": door_size}
+
+## Сплошные стены по всем клеткам, не занятым формой комнаты. Клетки дверей
+## исключаются, чтобы проход оставался открытым. Горизонтальные ряды
+## объединяются в один сегмент — это заметно дешевле, чем нода на клетку.
+func _build_shape_walls(openings: Dictionary) -> void:
+	var container := Node2D.new()
+	# Имя в общем стиле WallAndDoor_*: так визуальные проверки (и отладка)
+	# находят стены нестандартной формы наравне с обычными.
+	container.name = "WallAndDoor_shape"
+	container.z_index = -10
+	add_child(container)
+	for y in range(grid_size.y):
+		var run_start := -1
+		for x in range(grid_size.x + 1):
+			var is_wall := false
+			if x < grid_size.x:
+				var cell := Vector2i(x, y)
+				is_wall = not _cell_is_room_floor(cell) and not openings.has(cell)
+			if is_wall:
+				if run_start < 0:
+					run_start = x
+				continue
+			if run_start >= 0:
+				var span := float(x - run_start)
+				var center_x := -room_width / 2.0 + (float(run_start) + span / 2.0) * cell_size
+				var center_y := -room_height / 2.0 + (float(y) + 0.5) * cell_size
+				_create_wall_segment(container, Vector2(center_x, center_y),
+					Vector2(span * cell_size, cell_size))
+				run_start = -1
+
+func _setup_wall_with_door(direction: String, has_door: bool, wall_center: Vector2, wall_size: Vector2, door_size: Vector2, build_walls: bool = true) -> void:
 	var container = Node2D.new()
 	container.name = "WallAndDoor_" + direction
 	# Стены выше пола, но ниже препятствий, врагов и игрока.
 	container.z_index = -10
 	add_child(container)
 	
-	var segment_size: Vector2
-	var segment_offset_1: Vector2
-	var segment_offset_2: Vector2
-	
-	if direction == "up" or direction == "down":
-		var segment_width = (wall_size.x - door_size.x) / 2
-		segment_size = Vector2(segment_width, wall_size.y)
-		segment_offset_1 = Vector2(-(segment_width + door_size.x) / 2, 0)
-		segment_offset_2 = Vector2((segment_width + door_size.x) / 2, 0)
-	else:
-		var segment_height = (wall_size.y - door_size.y) / 2
-		segment_size = Vector2(wall_size.x, segment_height)
-		segment_offset_1 = Vector2(0, -(segment_height + door_size.y) / 2)
-		segment_offset_2 = Vector2(0, (segment_height + door_size.y) / 2)
-	
-	_create_wall_segment(container, wall_center + segment_offset_1, segment_size)
-	_create_wall_segment(container, wall_center + segment_offset_2, segment_size)
+	if build_walls:
+		var segment_size: Vector2
+		var segment_offset_1: Vector2
+		var segment_offset_2: Vector2
+
+		if direction == "up" or direction == "down":
+			var segment_width = (wall_size.x - door_size.x) / 2
+			segment_size = Vector2(segment_width, wall_size.y)
+			segment_offset_1 = Vector2(-(segment_width + door_size.x) / 2, 0)
+			segment_offset_2 = Vector2((segment_width + door_size.x) / 2, 0)
+		else:
+			var segment_height = (wall_size.y - door_size.y) / 2
+			segment_size = Vector2(wall_size.x, segment_height)
+			segment_offset_1 = Vector2(0, -(segment_height + door_size.y) / 2)
+			segment_offset_2 = Vector2(0, (segment_height + door_size.y) / 2)
+
+		_create_wall_segment(container, wall_center + segment_offset_1, segment_size)
+		_create_wall_segment(container, wall_center + segment_offset_2, segment_size)
 	
 	var door_node = Node2D.new()
 	door_node.name = "Door_" + direction
@@ -385,10 +581,10 @@ func _create_room_bounds() -> void:
 	add_child(bounds)
 
 	# Внутренняя кромка блоков совпадает с внешней кромкой стен.
-	var half_inner_w: float = ROOM_WIDTH / 2.0 + WALL_THICKNESS / 2.0
-	var half_inner_h: float = ROOM_HEIGHT / 2.0 + WALL_THICKNESS / 2.0
-	var span_x: float = ROOM_WIDTH + 2.0 * (WALL_THICKNESS + BOUNDARY_DEPTH)
-	var span_y: float = ROOM_HEIGHT + 2.0 * (WALL_THICKNESS + BOUNDARY_DEPTH)
+	var half_inner_w: float = room_width / 2.0 + WALL_THICKNESS / 2.0
+	var half_inner_h: float = room_height / 2.0 + WALL_THICKNESS / 2.0
+	var span_x: float = room_width + 2.0 * (WALL_THICKNESS + BOUNDARY_DEPTH)
+	var span_y: float = room_height + 2.0 * (WALL_THICKNESS + BOUNDARY_DEPTH)
 	var specs := [
 		[Vector2(0.0, -half_inner_h - BOUNDARY_DEPTH / 2.0), Vector2(span_x, BOUNDARY_DEPTH)],
 		[Vector2(0.0, half_inner_h + BOUNDARY_DEPTH / 2.0), Vector2(span_x, BOUNDARY_DEPTH)],
@@ -536,7 +732,7 @@ func _spawn_enemies() -> void:
 				world_pos = grid_to_world(grid_pos)
 				if String(enemy_data.get("type", "")) == "boss":
 					# Босс всегда появляется строго по центру комнаты.
-					world_pos = grid_to_world(Vector2i(RoomGrid.WIDTH / 2, RoomGrid.HEIGHT / 2))
+					world_pos = grid_to_world(Vector2i(grid_size.x / 2, grid_size.y / 2))
 				print("🎯 Spawning enemy at grid ", grid_pos, " → world ", world_pos)
 			elif enemy_data.has("x") and enemy_data.has("y"):
 				world_pos = Vector2(enemy_data["x"], enemy_data["y"])
@@ -670,7 +866,7 @@ func _debug_spawn_cell() -> Vector2i:
 	if near.is_empty():
 		near = candidates
 	if near.is_empty():
-		return Vector2i(RoomGrid.WIDTH / 2, RoomGrid.HEIGHT / 2)
+		return nearest_floor_cell(Vector2i(grid_size.x / 2, grid_size.y / 2))
 	return near[randi() % near.size()]
 
 # ============================================
@@ -791,7 +987,7 @@ func _spawn_stairs() -> void:
 	if _stairs_spawned:
 		return
 	_stairs_spawned = true
-	var cell := Vector2i(RoomGrid.WIDTH / 2, RoomGrid.HEIGHT / 2)
+	var cell := nearest_floor_cell(Vector2i(grid_size.x / 2, grid_size.y / 2))
 	var feature := _spawn_feature("stairs", {"stairs": "next_floor"}, cell)
 	if feature != null:
 		print("🌀 Stairs spawned in boss room at ", cell)
@@ -818,8 +1014,28 @@ func on_enemy_died() -> void:
 ## "" — центр комнаты.
 func get_door_spawn_position(side: String) -> Vector2:
 	if side == "":
-		return Vector2.ZERO
-	return to_global(RoomGrid.door_spawn_position(side))
+		return get_center_spawn_position()
+	if not shape_mode:
+		return to_global(RoomGrid.door_spawn_position(side))
+	var raw_cells: Variant = room_data.get("door_cells", {})
+	if not (raw_cells is Dictionary) or not (raw_cells as Dictionary).has(side):
+		return get_center_spawn_position()
+	var raw: Dictionary = (raw_cells as Dictionary)[side]
+	var cell := Vector2i(int(raw.get("grid_x", grid_size.x / 2)), int(raw.get("grid_y", 1)))
+	var point := grid_to_world(cell)
+	# У нестандартной комнаты между полом и внешней границей есть целая
+	# клетка стены, поэтому отступаем от внутренней кромки этой стены.
+	var inner_edge := cell_size + RoomGrid.DOOR_SPAWN_OFFSET
+	match side:
+		"up":
+			point.y = -room_height / 2.0 + inner_edge
+		"down":
+			point.y = room_height / 2.0 - inner_edge
+		"left":
+			point.x = -room_width / 2.0 + inner_edge
+		"right":
+			point.x = room_width / 2.0 - inner_edge
+	return to_global(point)
 
 ## Совместимость со старым кодом: аргумент — сторона появления.
 func get_spawn_position(side: String) -> Vector2:

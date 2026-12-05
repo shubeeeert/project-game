@@ -183,8 +183,8 @@ func _chase_velocity(player: Node2D, delta: float) -> Vector2:
 		_nav_index = 0
 		return _direction_to(player.global_position) * current_move_speed()
 
-	var self_cell: Vector2i = RoomGrid.world_to_cell(local_self)
-	var target_cell: Vector2i = RoomGrid.world_to_cell(local_player)
+	var self_cell: Vector2i = _nav.world_to_cell(local_self)
+	var target_cell: Vector2i = _nav.world_to_cell(local_player)
 	_nav_repath_timer -= delta
 	var target_changed: bool = target_cell != _nav_target_cell
 	var path_exhausted: bool = _nav_index >= _nav_path.size()
@@ -198,10 +198,10 @@ func _chase_velocity(player: Node2D, delta: float) -> Vector2:
 		# Маршрута нет — пробуем идти напрямую (физика всё равно удержит у стены).
 		return _direction_to(player.global_position) * current_move_speed()
 
-	var waypoint_local: Vector2 = RoomGrid.cell_to_world(_nav_path[_nav_index])
+	var waypoint_local: Vector2 = _nav.cell_to_world(_nav_path[_nav_index])
 	if local_self.distance_to(waypoint_local) < 10.0 and _nav_index + 1 < _nav_path.size():
 		_nav_index += 1
-		waypoint_local = RoomGrid.cell_to_world(_nav_path[_nav_index])
+		waypoint_local = _nav.cell_to_world(_nav_path[_nav_index])
 	var waypoint_global: Vector2 = room.to_global(waypoint_local)
 	var to_waypoint: Vector2 = waypoint_global - global_position
 	if to_waypoint.length() < 0.001:

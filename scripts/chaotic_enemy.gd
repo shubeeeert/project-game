@@ -83,6 +83,12 @@ func avoid_wall_direction(direction: Vector2) -> Vector2:
 	var local: Vector2 = room.to_local(global_position)
 	var half_width: float = RoomGrid.ROOM_WIDTH * 0.5
 	var half_height: float = RoomGrid.ROOM_HEIGHT * 0.5
+	var custom_width: Variant = room.get("room_width")
+	var custom_height: Variant = room.get("room_height")
+	if custom_width is float and float(custom_width) > 0.0:
+		half_width = float(custom_width) * 0.5
+	if custom_height is float and float(custom_height) > 0.0:
+		half_height = float(custom_height) * 0.5
 	var result := direction
 	if local.x <= -half_width + WALL_MARGIN and result.x < 0.0:
 		result.x = 0.0
