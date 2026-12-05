@@ -3,7 +3,8 @@ extends Camera2D
 ## Камера комнаты. Зум всегда один и тот же и близкий: высота кадра равна
 ## обычной комнате, поэтому big/L/long не отдаляются. Обычная комната
 ## помещается в кадр целиком, и камера стоит в её центре. В больших комнатах
-## камера держится центра, пока игрок рядом, и следует за ним у краёв.
+## камера стремится держать игрока в центре и плавно догоняет его, а не
+## прикреплена к нему жёстко.
 
 const TRANSITION_TIME: float = 0.22
 ## Базовое окно проекта. Кадр камеры по высоте должен совпадать с обычной
@@ -14,11 +15,9 @@ const ZOOM: Vector2 = Vector2(
 	BASE_VIEWPORT.y / RoomGrid.ROOM_HEIGHT,
 	BASE_VIEWPORT.y / RoomGrid.ROOM_HEIGHT
 )
-## Доля половины кадра, которую игрок может пройти от центра, прежде чем
-## камера начнёт слежение. 0.8 оставляет 20% половины кадра до края — камера
-## трогается раньше, чем игрок окажется у самой кромки экрана.
-const FOLLOW_EDGE_RATIO: float = 0.2
-const FOLLOW_SPEED: float = 10.0
+## Скорость плавного преследования (1/с). За 1/8 секунды камера проходит около
+## 63% оставшегося расстояния до игрока, поэтому в движении немного отстаёт.
+const FOLLOW_SPEED: float = 8.0
 
 var _tween: Tween
 var _transitioning: bool = false
@@ -60,8 +59,7 @@ func _process(delta: float) -> void:
 		return
 	var target := _camera_target()
 	if target.distance_to(global_position) > 0.01:
-		var weight := clampf(delta * FOLLOW_SPEED, 0.0, 1.0)
-		global_position = global_position.lerp(target, weight)
+		global_position = smooth_step(global_position, target, delta)
 
 ## Зум не зависит от комнаты. Он обновляется только если поменялся размер
 ## окна, чтобы обычная комната и дальше занимала кадр по высоте.
@@ -123,7 +121,8 @@ func _on_transition_finished() -> void:
 	_transitioning = false
 
 ## Куда камера должна смотреть в текущей комнате. В обычной комнате это
-## всегда центр; в большой — точка слежения за игроком, зажатая границами.
+## всегда центр; в большой — сам игрок, насколько его позиция помещается
+## внутри комнаты. Движение к цели выполняет smooth_step.
 func _camera_target() -> Vector2:
 	var room := RoomManager.current_room
 	if room == null:
@@ -133,8 +132,8 @@ func _camera_target() -> Vector2:
 	var viewport_size := get_viewport_rect().size
 	var player := get_tree().get_first_node_in_group("player") as Node2D
 	if player == null:
-		return solve_follow_target(center, center, room_size, viewport_size, FOLLOW_EDGE_RATIO, zoom.x)
-	return solve_follow_target(player.global_position, center, room_size, viewport_size, FOLLOW_EDGE_RATIO, zoom.x)
+		return center
+	return solve_follow_target(player.global_position, center, room_size, viewport_size, zoom.x)
 
 ## Размер комнаты в мировых пикселях. Для big/long/L он больше базового.
 func _room_size(room: Node2D) -> Vector2:
@@ -148,24 +147,21 @@ func _room_size(room: Node2D) -> Vector2:
 		height = float(custom_height)
 	return Vector2(width, height)
 
-## Точка камеры: игрок внутри «мёртвой зоны» не двигает камеру, а у краёв
-## камера следует за ним. edge_ratio — доля половины кадра, остающаяся до
-## края; 0.2 означает, что слежение начинается на 80% пути от центра.
-## Итоговая точка всегда внутри комнаты.
-static func solve_follow_target(player_pos: Vector2, room_center: Vector2, room_size: Vector2, viewport_size: Vector2, edge_ratio: float = FOLLOW_EDGE_RATIO, zoom: float = 1.0) -> Vector2:
+## Целевая точка камеры — сам игрок, но только пока кадр остаётся внутри
+## комнаты. У стен цель упирается в границу, и игрок может сместиться к краю
+## экрана. В обычной комнате кадр покрывает её целиком, поэтому цель — центр.
+static func solve_follow_target(player_pos: Vector2, room_center: Vector2, room_size: Vector2, viewport_size: Vector2, zoom: float = 1.0) -> Vector2:
 	var visible := viewport_size / maxf(zoom, 0.001)
-	var half := visible * 0.5
-	var safe := half * (1.0 - clampf(edge_ratio, 0.0, 0.75))
-	var desired := room_center
-	if player_pos.x > room_center.x + safe.x:
-		desired.x = player_pos.x - safe.x
-	elif player_pos.x < room_center.x - safe.x:
-		desired.x = player_pos.x + safe.x
-	if player_pos.y > room_center.y + safe.y:
-		desired.y = player_pos.y - safe.y
-	elif player_pos.y < room_center.y - safe.y:
-		desired.y = player_pos.y + safe.y
-	return clamp_to_room(room_center, room_size, visible, desired)
+	return clamp_to_room(room_center, room_size, visible, player_pos)
+
+## Один шаг плавного преследования. Камера сокращает отставание от цели
+## экспоненциально и не приклеена к игроку: при движении она чуть позади,
+## а после остановки плавно догоняет его.
+static func smooth_step(current: Vector2, target: Vector2, delta: float) -> Vector2:
+	if delta <= 0.0:
+		return current
+	var weight := 1.0 - exp(-FOLLOW_SPEED * delta)
+	return current.lerp(target, weight)
 
 ## Не даёт камере выйти за пределы комнаты. Если комната меньше кадра по
 ## оси — камера держится строго по центру этой оси.
