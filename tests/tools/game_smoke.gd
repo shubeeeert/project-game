@@ -144,6 +144,34 @@ func _check_player() -> void:
 	var blade := player.get_node_or_null("SwordPivot/Sword/SwordSprite") as Sprite2D
 	_check(glow != null and blade != null and glow.texture == blade.texture,
 		"sword glow must use the blade texture")
+
+	# Базовая атака: хитбокс включается сразу перед игроком по курсору,
+	# а видимый взмах короче полного интервала между атаками.
+	player.aim_direction = Vector2.RIGHT
+	player.start_attack()
+	_check(player.is_attacking, "attack must start immediately")
+	_check(player.hitbox_area.monitoring, "attack hitbox must activate immediately")
+	_check(absf(player.attack_pivot.rotation) < 0.001,
+		"attack hitbox must face the cursor")
+	var cooldown_before: float = player._attack_cooldown_left
+	_check(cooldown_before > 0.0, "attack must start its cooldown")
+	var player_script: Script = player.get_script()
+	_check(absf(cooldown_before - float(player_script.ATTACK_INTERVAL)) < 0.0001,
+		"base attack must stay at 1 attack per second")
+	var visible_swing: float = (
+		player_script.SWING_WINDUP + player_script.SWING_TIME + player_script.SWING_RECOVER
+	) / player._attack_speed()
+	_check(visible_swing < cooldown_before,
+		"visible swing must be shorter than the attack interval")
+	player.is_attacking = false
+	player.start_attack()
+	_check(not player.is_attacking and player._attack_cooldown_left == cooldown_before,
+		"attack must not restart before the interval ends")
+	player._kill_attack_tweens()
+	player.hitbox_area.monitoring = false
+	player.hitbox_shape.disabled = true
+	player._attack_cooldown_left = 0.0
+
 	player._perform_strike(0.0, 1.0, 0.2, 1.0)
 	_check(trail != null and trail.visible, "sword trail must appear during the strike")
 	player._set_swing_angle(0.5)

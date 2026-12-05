@@ -47,11 +47,15 @@ var _dash_trail_timer: float = 0.0
 # ============================================
 # Р’Р—РњРђРҐ РњР•Р§РћРњ
 # ============================================
-const SWING_TIME: float = 0.18        # Р°РєС‚РёРІРЅР°СЏ С„Р°Р·Р° РІР·РјР°С…Р°
-const SWING_RECOVER: float = 0.14     # возврат меча к следующему взмаху
-const SWING_WINDUP: float = 0.08      # короткий замах перед ударом
-## Базовый показатель скорости атаки остаётся 1.0, но реальная частота
-## взмахов вдвое меньше: длительность фаз делится на ATTACK_SPEED_SCALE.
+## Видимый взмах почти мгновенный: минимальный замах, короткий удар и
+## быстрый возврат. Полный интервал между атаками задаётся отдельно.
+const SWING_TIME: float = 0.05        # активная фаза взмаха
+const SWING_RECOVER: float = 0.08     # быстрый возврат меча
+const SWING_WINDUP: float = 0.015     # минимальный замах перед ударом
+## Интервал между атаками при базовой скорости атаки 1.0 — ровно 1 секунда.
+## На него не влияет длительность видимого взмаха: анимация лишь короче.
+const ATTACK_INTERVAL: float = 1.0
+## Длительности фаз взмаха делятся на эту величину и скорость атаки.
 const ATTACK_SPEED_SCALE: float = 0.5
 const SWING_ARC: float = 2.36         # ~135 РіСЂР°РґСѓСЃРѕРІ РІ РѕР±Рµ СЃС‚РѕСЂРѕРЅС‹ РѕС‚ РєСѓСЂСЃРѕСЂР°
 ## РЎС‚РѕСЂРѕРЅР° РІР·РјР°С…Р° С‡РµСЂРµРґСѓРµС‚СЃСЏ вЂ” РєР°Рє РІ Isaac.
@@ -102,6 +106,9 @@ var _aim_angle: float = 0.0
 var _slash_tween: Tween
 var _strike_tween: Tween
 var _recover_tween: Tween
+## Остаток интервала до следующей атаки. Взмах заканчивается раньше,
+## поэтому меч успевает вернуться в стойку, но новая атака ждёт цикл.
+var _attack_cooldown_left: float = 0.0
 var _nunchaku_swing_pending: bool = false
 var _nunchaku_target: Node2D = null
 var _nunchaku_target_position: Vector2 = Vector2.ZERO
@@ -231,11 +238,12 @@ func _physics_process(delta: float) -> void:
 		
 		
 		
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	if get_tree().paused:
 		return
 	if is_dead or is_falling:
 		return
+	_attack_cooldown_left = maxf(0.0, _attack_cooldown_left - delta)
 	# РџСЂРёС†РµР» РїРѕ РєСѓСЂСЃРѕСЂСѓ вЂ” С‚РѕР»СЊРєРѕ РєРѕРіРґР° РѕРєРЅРѕ РёРіСЂС‹ РІ С„РѕРєСѓСЃРµ.
 	# РЎРІС‘СЂРЅСѓС‚Р°СЏ РёРіСЂР° РЅРµ РґРѕР»Р¶РЅР° СЃР»РµРґРёС‚СЊ Р·Р° РјС‹С€СЊСЋ РІ РґСЂСѓРіРёС… РѕРєРЅР°С….
 	if _window_focused:
@@ -251,13 +259,13 @@ func _process(_delta: float) -> void:
 	# РњРµС‡ РІРёСЃРёС‚ РїРѕР·Р°РґРё РёРіСЂРѕРєР°, РєРѕРіРґР° РЅРµ Р±СЊС‘С‚.
 	# Угол сглаживается постоянно, в том числе во время взмаха: после удара
 	# пивот вернётся к актуальному направлению без рывка.
-	_update_aim_angle(_delta)
+	_update_aim_angle(delta)
 	if not is_attacking:
 		sword_pivot.rotation = _aim_angle
 		sword_scabbard_pose()
 
 	if _window_focused and Input.is_action_just_pressed("attack") \
-		and not is_attacking and not _is_paused():
+		and not is_attacking and _attack_cooldown_left <= 0.0 and not _is_paused():
 		start_attack()
 		
 
@@ -293,13 +301,17 @@ func _update_aim_angle(delta: float) -> void:
 	_aim_angle = wrapf(_aim_angle + step, -PI, PI)
 
 
-## Плавный трёхфазный взмах: замах → удар со светящимся следом → возврат.
+## Быстрый взмах: минимальный замах → почти мгновенный удар со следом →
+## короткий возврат. Хитбокс включается сразу в направлении курсора.
 func start_attack() -> void:
-	if is_dead or is_falling or is_dashing:
+	if is_dead or is_falling or is_dashing or is_attacking:
+		return
+	if _attack_cooldown_left > 0.0:
 		return
 
 	_kill_attack_tweens()
 	is_attacking = true
+	_attack_cooldown_left = ATTACK_INTERVAL / maxf(stats.attack_speed, 0.1)
 	sword_sprite.visible = true
 	sword_glow.visible = true
 
@@ -323,10 +335,12 @@ func start_attack() -> void:
 
 	var pivot_start: float = sword_pivot.rotation
 	sword_trail.reset()
-	hitbox_area.monitoring = false
-	hitbox_shape.disabled = true
+	# Удар должен читаться сразу: хитбокс уже стоит перед игроком по курсу.
+	hitbox_shape.disabled = false
+	hitbox_area.monitoring = true
+	hitbox_area.monitorable = true
 
-	# Фаза 1: короткий замах — лезвие чуть оттягивается назад и разгорается.
+	# Фаза 1: минимальный замах — лезвие чуть оттягивается назад.
 	_slash_tween = create_tween()
 	_slash_tween.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	_slash_tween.tween_method(_apply_windup_angle.bind(pivot_start, from_angle), 0.0, 1.0, windup)
@@ -337,7 +351,8 @@ func start_attack() -> void:
 	_slash_tween.tween_callback(_perform_strike.bind(from_angle, to_angle, strike, side))
 
 
-## Фаза 2: быстрый удар с дугой-следом. Хитбокс живёт только на этой фазе.
+## Фаза 2: почти мгновенный удар с дугой-следом. Хитбокс уже включён
+## с начала взмаха и выключается сразу после этой фазы.
 func _perform_strike(from_angle: float, to_angle: float, duration: float, side: float) -> void:
 	hitbox_shape.disabled = false
 	hitbox_area.monitoring = true
