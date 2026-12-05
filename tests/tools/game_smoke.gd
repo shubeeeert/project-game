@@ -1428,7 +1428,8 @@ func _enemy_count_stats() -> Dictionary:
 			stats["max_shaped"] = maxi(int(stats["max_shaped"]), count)
 	return stats
 
-## Камера использует один близкий зум независимо от размера комнаты.
+## Камера использует один близкий зум независимо от размера комнаты. Кадр по
+## высоте равен обычной комнате, поэтому её стены стоят на краях экрана.
 func _check_camera_fixed_zoom() -> void:
 	var scene: PackedScene = load("res://scenes/game_camera.tscn")
 	_check(scene != null, "game camera scene must load")
@@ -1437,8 +1438,16 @@ func _check_camera_fixed_zoom() -> void:
 	var camera = scene.instantiate()
 	root.add_child(camera)
 	await process_frame
-	_check(camera.zoom == Vector2.ONE,
-		"game camera must start at the fixed close zoom")
+	var viewport_size: Vector2 = camera.get_viewport_rect().size
+	var factor: float = viewport_size.y / RoomGrid.ROOM_HEIGHT
+	var expected := Vector2(factor, factor)
+	_check(camera.zoom.is_equal_approx(expected),
+		"game camera must use the fixed close zoom for the window")
+	_check(is_equal_approx(camera.zoom.x, camera.zoom.y),
+		"game camera zoom must stay uniform")
+	var visible: Vector2 = viewport_size / camera.zoom
+	_check(is_equal_approx(visible.y, RoomGrid.ROOM_HEIGHT),
+		"camera frame height must equal a normal room")
 	_check(camera.is_in_group("game_camera"),
 		"game camera must register itself in the game_camera group")
 	camera.free()

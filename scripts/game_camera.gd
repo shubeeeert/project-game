@@ -1,14 +1,19 @@
 extends Camera2D
 
-## Камера комнаты. Зум всегда один и тот же: комната не отдаляется целиком.
-## Обычная комната помещается в кадр, поэтому камера стоит в её центре.
-## Большие/L/long-комнаты шире или выше кадра: камера плавно подтягивается
-## к игроку у краёв, но не показывает пространство за стенами комнаты.
+## Камера комнаты. Зум всегда один и тот же и близкий: высота кадра равна
+## обычной комнате, поэтому big/L/long не отдаляются. Обычная комната
+## помещается в кадр целиком, и камера стоит в её центре. В больших комнатах
+## камера держится центра, пока игрок рядом, и следует за ним у краёв.
 
 const TRANSITION_TIME: float = 0.22
-## Фиксированный близкий зум. Раньше big/L-комнаты отдалялись, из-за чего
-## масштаб прыгал между комнатами.
-const ZOOM: Vector2 = Vector2.ONE
+## Базовое окно проекта. Кадр камеры по высоте должен совпадать с обычной
+## комнатой (576 px), поэтому зум — 920 / 576. Для других пропорций окна
+## zoom_for_viewport сохраняет ту же высоту кадра.
+const BASE_VIEWPORT: Vector2 = Vector2(1920.0, 920.0)
+const ZOOM: Vector2 = Vector2(
+	BASE_VIEWPORT.y / RoomGrid.ROOM_HEIGHT,
+	BASE_VIEWPORT.y / RoomGrid.ROOM_HEIGHT
+)
 ## Насколько игрок может отойти от центра, прежде чем камера начнёт слежение.
 const FOLLOW_MARGIN: float = 96.0
 const FOLLOW_SPEED: float = 10.0
@@ -24,11 +29,20 @@ func _ready() -> void:
 	# Камеру двигаем кодом через global_position, а не через игрока.
 	ignore_rotation = true
 	position_smoothing_enabled = false
-	zoom = ZOOM
+	zoom = zoom_for_viewport(get_viewport_rect().size)
 	_shake_rng.randomize()
 	add_to_group("game_camera")
 	RoomManager.room_changed.connect(_on_room_changed)
 	call_deferred("_snap_to_current_room")
+
+## Один и тот же зум для всех комнат. Он подбирается только по высоте окна:
+## кадр по вертикали всегда равен обычной комнате, поэтому её верхняя и
+## нижняя стены стоят ровно на краях экрана. Комната не влияет на зум.
+static func zoom_for_viewport(viewport_size: Vector2) -> Vector2:
+	if viewport_size.y <= 0.0:
+		return ZOOM
+	var factor := viewport_size.y / RoomGrid.ROOM_HEIGHT
+	return Vector2(factor, factor)
 
 ## Встряска камеры для ударов и прыжков боссов. Сила — в пикселях,
 ## длительность — в секундах. Повторный вызов не суммирует смещение.
@@ -38,6 +52,7 @@ func shake(strength: float, duration: float) -> void:
 	_shake_duration = maxf(_shake_duration, duration)
 
 func _process(delta: float) -> void:
+	_update_zoom()
 	_update_shake(delta)
 	if _transitioning:
 		return
@@ -45,6 +60,13 @@ func _process(delta: float) -> void:
 	if target.distance_to(global_position) > 0.01:
 		var weight := clampf(delta * FOLLOW_SPEED, 0.0, 1.0)
 		global_position = global_position.lerp(target, weight)
+
+## Зум не зависит от комнаты. Он обновляется только если поменялся размер
+## окна, чтобы обычная комната и дальше занимала кадр по высоте.
+func _update_zoom() -> void:
+	var target := zoom_for_viewport(get_viewport_rect().size)
+	if not zoom.is_equal_approx(target):
+		zoom = target
 
 func _update_shake(delta: float) -> void:
 	if _shake_time_left <= 0.0:
@@ -68,7 +90,7 @@ func _snap_to_current_room() -> void:
 	if room == null:
 		return
 	_transitioning = false
-	zoom = ZOOM
+	_update_zoom()
 	global_position = RoomManager.room_container.global_position
 
 func _on_room_changed(_pos: Vector2i, _room_type: String) -> void:
@@ -84,11 +106,11 @@ func _on_room_changed(_pos: Vector2i, _room_type: String) -> void:
 	# Первая комната после загрузки игры — без анимации.
 	if not is_instance_valid(room) or global_position.distance_to(target) < 1.0:
 		global_position = target
-		zoom = ZOOM
+		_update_zoom()
 		return
 
 	_transitioning = true
-	zoom = ZOOM
+	_update_zoom()
 	_tween = create_tween()
 	_tween.set_trans(Tween.TRANS_CUBIC)
 	_tween.set_ease(Tween.EASE_OUT)
@@ -106,10 +128,11 @@ func _camera_target() -> Vector2:
 		return global_position
 	var center: Vector2 = RoomManager.room_container.global_position
 	var room_size := _room_size(room)
+	var viewport_size := get_viewport_rect().size
 	var player := get_tree().get_first_node_in_group("player") as Node2D
 	if player == null:
-		return solve_follow_target(center, center, room_size, get_viewport_rect().size, FOLLOW_MARGIN, ZOOM.x)
-	return solve_follow_target(player.global_position, center, room_size, get_viewport_rect().size, FOLLOW_MARGIN, ZOOM.x)
+		return solve_follow_target(center, center, room_size, viewport_size, FOLLOW_MARGIN, zoom.x)
+	return solve_follow_target(player.global_position, center, room_size, viewport_size, FOLLOW_MARGIN, zoom.x)
 
 ## Размер комнаты в мировых пикселях. Для big/long/L он больше базового.
 func _room_size(room: Node2D) -> Vector2:

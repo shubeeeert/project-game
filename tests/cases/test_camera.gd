@@ -1,7 +1,8 @@
 extends "res://tests/framework/test_case.gd"
 
-## Камера: зум не зависит от размера комнаты. Обычная комната стоит на месте,
-## большая следует за игроком у краёв так, чтобы он оставался в кадре.
+## Камера: зум не зависит от размера комнаты и близкий. По высоте кадр равен
+## обычной комнате, поэтому её верхняя и нижняя стены стоят на краях экрана.
+## Обычная комната стоит на месте, большая следует за игроком у краёв.
 
 const GameCamera = preload("res://scripts/game_camera.gd")
 
@@ -15,17 +16,26 @@ const LONG_V_SIZE: Vector2 = Vector2(960.0, 1024.0)
 func run() -> void:
 	_test_fixed_zoom()
 	_test_normal_room_is_static()
+	_test_dead_zone()
 	_test_large_rooms_keep_player_visible()
 	_test_room_clamp()
 
 func _test_fixed_zoom() -> void:
-	assert_eq(GameCamera.ZOOM, Vector2.ONE,
-		"camera must keep one close zoom for every room size")
-	assert_eq(GameCamera.solve_follow_target(
-		CENTER, CENTER, NORMAL_SIZE, VIEWPORT), CENTER,
-		"normal room must not move the camera")
+	var zoom := _zoom()
+	assert_true(is_equal_approx(zoom.x, zoom.y),
+		"camera zoom must stay uniform")
+	var visible := VIEWPORT / zoom
+	assert_true(is_equal_approx(visible.y, NORMAL_SIZE.y),
+		"camera frame must be exactly as tall as a normal room")
+	assert_gt(visible.x, NORMAL_SIZE.x,
+		"a normal room must fit in the camera horizontally")
+	assert_true(is_equal_approx(GameCamera.ZOOM.y, VIEWPORT.y / NORMAL_SIZE.y),
+		"base zoom must make a normal room fill the frame vertically")
+	assert_eq(GameCamera.zoom_for_viewport(VIEWPORT), zoom,
+		"every room must use the same viewport zoom")
 
 func _test_normal_room_is_static() -> void:
+	var zoom := _zoom()
 	var corners: Array = [
 		Vector2(-NORMAL_SIZE.x * 0.5, -NORMAL_SIZE.y * 0.5),
 		Vector2(NORMAL_SIZE.x * 0.5, -NORMAL_SIZE.y * 0.5),
@@ -34,29 +44,43 @@ func _test_normal_room_is_static() -> void:
 	]
 	for offset in corners:
 		var player: Vector2 = CENTER + offset
-		var target := GameCamera.solve_follow_target(player, CENTER, NORMAL_SIZE, VIEWPORT)
+		var target := GameCamera.solve_follow_target(
+			player, CENTER, NORMAL_SIZE, VIEWPORT, GameCamera.FOLLOW_MARGIN, zoom.x)
 		assert_eq(target, CENTER,
 			"normal room must stay static even when the player is at %s" % str(offset))
-		_assert_player_visible(player, target)
+		_assert_player_visible(player, target, zoom)
+
+func _test_dead_zone() -> void:
+	var zoom := _zoom()
+	var inside := GameCamera.solve_follow_target(
+		CENTER + Vector2(400.0, 100.0), CENTER, BIG_SIZE, VIEWPORT,
+		GameCamera.FOLLOW_MARGIN, zoom.x)
+	assert_eq(inside, CENTER,
+		"camera must stay centered while the player is inside the dead zone")
 
 func _test_large_rooms_keep_player_visible() -> void:
+	var zoom := _zoom()
+	var visible := VIEWPORT / zoom
 	# big/L/long-v выше кадра: камера должна следовать по вертикали.
 	for size in [BIG_SIZE, LONG_V_SIZE]:
+		var max_offset_y := maxf(0.0, (size.y - visible.y) * 0.5)
 		for offset in [Vector2(0, -480), Vector2(0, 480), Vector2(-400, 480)]:
 			var player: Vector2 = CENTER + offset
-			var target := GameCamera.solve_follow_target(player, CENTER, size, VIEWPORT)
-			_assert_player_visible(player, target)
-			assert_ge(target.y, CENTER.y - 64.0,
-				"large room camera must not leave the room vertically")
-			assert_le(target.y, CENTER.y + 64.0,
+			var target := GameCamera.solve_follow_target(
+				player, CENTER, size, VIEWPORT, GameCamera.FOLLOW_MARGIN, zoom.x)
+			_assert_player_visible(player, target, zoom)
+			assert_le(absf(target.y - CENTER.y), max_offset_y + 0.001,
 				"large room camera must stay inside the room vertically")
 	# long-h полностью помещается в кадр по высоте, но проверяем и его.
 	for offset in [Vector2(-800, 0), Vector2(800, 0)]:
 		var player: Vector2 = CENTER + offset
-		var target := GameCamera.solve_follow_target(player, CENTER, LONG_H_SIZE, VIEWPORT)
-		_assert_player_visible(player, target)
+		var target := GameCamera.solve_follow_target(
+			player, CENTER, LONG_H_SIZE, VIEWPORT, GameCamera.FOLLOW_MARGIN, zoom.x)
+		_assert_player_visible(player, target, zoom)
 		assert_eq(target.y, CENTER.y,
 			"long horizontal room must keep the vertical camera centered")
+		assert_gt(absf(target.x - CENTER.x), 0.0,
+			"long horizontal room must follow the player horizontally")
 
 func _test_room_clamp() -> void:
 	var room_size := Vector2(2000.0, 1200.0)
@@ -70,9 +94,13 @@ func _test_room_clamp() -> void:
 	assert_eq(inside, CENTER + Vector2(120.0, -80.0),
 		"camera clamp must keep an already valid target")
 
-func _assert_player_visible(player: Vector2, camera: Vector2) -> void:
-	var screen := player - camera + VIEWPORT * 0.5
+func _zoom() -> Vector2:
+	return GameCamera.zoom_for_viewport(VIEWPORT)
+
+func _assert_player_visible(player: Vector2, camera: Vector2, zoom: Vector2) -> void:
+	var visible := VIEWPORT / zoom
+	var screen := player - camera + visible * 0.5
 	assert_ge(screen.x, 0.0, "player must stay inside the viewport horizontally")
-	assert_le(screen.x, VIEWPORT.x, "player must stay inside the viewport horizontally")
+	assert_le(screen.x, visible.x, "player must stay inside the viewport horizontally")
 	assert_ge(screen.y, 0.0, "player must stay inside the viewport vertically")
-	assert_le(screen.y, VIEWPORT.y, "player must stay inside the viewport vertically")
+	assert_le(screen.y, visible.y, "player must stay inside the viewport vertically")
