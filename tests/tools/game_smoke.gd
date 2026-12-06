@@ -1677,6 +1677,29 @@ func _check_run_economy() -> void:
 		"coin gains must grow by 25% per difficulty unit")
 	_check(is_equal_approx(game_manager.price_multiplier(), 1.20),
 		"prices must grow by 20% per difficulty unit")
+
+	# Опыт: +10% за каждые 0.1 сложности, то есть множитель 1 + difficulty.
+	_check(is_equal_approx(XPComponent.xp_multiplier_for(0.1), 1.1),
+		"0.1 difficulty must add exactly 10% XP")
+	_check(is_equal_approx(XPComponent.xp_multiplier_for(1.0), 2.0),
+		"1.0 difficulty must double XP")
+	_check(is_equal_approx(XPComponent.scaled_xp_for(1.0, 0.1), 1.1),
+		"base 1 XP must become 1.1 at difficulty 0.1")
+	var xp_probe := XPComponent.new()
+	root.add_child(xp_probe)
+	xp_probe.add_xp(1)
+	_check(is_equal_approx(xp_probe.current_xp, 2.0),
+		"difficulty 1.0 must grant 2 XP for a base 1 XP enemy")
+	game_manager.set_run_time(6.0)
+	_check(is_equal_approx(game_manager.get_difficulty(), 0.1),
+		"6 seconds must give 0.1 difficulty for the XP check")
+	xp_probe.current_xp = 0.0
+	xp_probe.add_xp(1)
+	_check(is_equal_approx(xp_probe.current_xp, 1.1),
+		"difficulty 0.1 must grant 1.1 XP for a base 1 XP enemy")
+	xp_probe.free()
+	game_manager.set_run_time(60.0)
+
 	var gold_before: int = game_manager.gold
 	var granted: int = game_manager.grant_coins(40)
 	_check(granted == 50, "base 40 coins must become 50 at difficulty 1.0")
@@ -1836,8 +1859,8 @@ func _check_ui_hud() -> void:
 			_map.current_room_pos = _map.starting_room
 			minimap._rebuild_map()
 
-	# TAB: карта и все её элементы увеличиваются вдвое, но остаются в углу
-	# и целиком помещаются на экране.
+	# TAB: карта увеличивается вдвое и остаётся в углу, а подпись сложности
+	# сохраняет обычный размер шрифта.
 	if minimap != null:
 		var viewport_size: Vector2 = minimap.get_viewport_rect().size
 		var tab := InputEventKey.new()
@@ -1855,6 +1878,11 @@ func _check_ui_hud() -> void:
 		_check(minimap._room_layer.get_global_transform().get_scale().is_equal_approx(
 			Vector2(expected_factor, expected_factor)),
 			"minimap room layer must scale together with the map")
+		var difficulty_label = minimap._difficulty_label
+		_check(difficulty_label != null
+			and is_equal_approx(difficulty_label.scale.x * expected_factor, 1.0)
+			and is_equal_approx(difficulty_label.scale.y * expected_factor, 1.0),
+			"difficulty label must keep its normal text size when the minimap expands")
 		var visual: Rect2 = minimap.visual_rect()
 		_check(visual.position.x >= -0.01 and visual.end.x <= viewport_size.x + 0.01,
 			"expanded minimap must stay between the left and right screen edges")
@@ -1865,6 +1893,10 @@ func _check_ui_hud() -> void:
 		_check(is_equal_approx(minimap.scale.x, 1.0)
 			and is_equal_approx(minimap.scale.y, 1.0),
 			"collapsed minimap must return to its normal size")
+		_check(difficulty_label != null
+			and is_equal_approx(difficulty_label.scale.x, 1.0)
+			and is_equal_approx(difficulty_label.scale.y, 1.0),
+			"collapsed minimap must restore the difficulty label scale")
 	ui.free()
 
 ## Инструменты разработчика: переключатель в паузе, M-меню и каталог врагов.

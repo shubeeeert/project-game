@@ -430,7 +430,7 @@ func _build_character_section() -> void:
 	if _xp != null:
 		var xp_grid := _add_grid(xp_box)
 		_add_spin_row(xp_grid, "Уровень", 1, 999, 1, _xp.current_level, _on_level_changed, "ур.")
-		_add_spin_row(xp_grid, "Текущий опыт", 0, 999999, 1, _xp.current_xp, _on_xp_changed, "xp")
+		_add_spin_row(xp_grid, "Текущий опыт", 0, 999999, 0.1, _xp.current_xp, _on_xp_changed, "xp")
 		var xp_actions := _add_buttons_row(xp_box)
 		_add_button(xp_actions, "Сбросить опыт", _on_reset_xp)
 	else:
@@ -495,13 +495,13 @@ func _on_level_changed(value: float) -> void:
 func _on_xp_changed(value: float) -> void:
 	if _xp == null:
 		return
-	_xp.current_xp = maxi(0, int(round(value)))
+	_xp.current_xp = maxf(0.0, snappedf(value, 0.1))
 	_xp.xp_gained.emit(_xp.current_xp, _xp.get_xp_to_next_level())
 
 func _on_reset_xp() -> void:
 	if _xp == null:
 		return
-	_xp.current_xp = 0
+	_xp.current_xp = 0.0
 	_xp.xp_gained.emit(_xp.current_xp, _xp.get_xp_to_next_level())
 	_set_status("Опыт сброшен.")
 

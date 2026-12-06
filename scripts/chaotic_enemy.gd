@@ -1,12 +1,12 @@
 extends "res://scripts/enemy.gd"
 
-## Хаотичный слайм: каждые 1.5 секунды делает случайную перебежку на 1–2 клетки.
-## Если игрок находится в радиусе перебежки (2 клетки) — двигается в его сторону.
+## Хаотичный слайм: каждую секунду делает случайную перебежку на 1–2 клетки.
+## Если игрок находится в радиусе перебежки (3 клетки) — двигается в его сторону.
 
 const CELL: float = 64.0
-const DASH_INTERVAL: float = 1.5
+const DASH_INTERVAL: float = 1.0
 const DASH_DURATION: float = 0.25
-const PLAYER_SENSE_RADIUS: float = 2.0 * CELL
+const PLAYER_SENSE_RADIUS: float = 3.0 * CELL
 ## Зона у стены — одна клетка от границы комнаты.
 const WALL_MARGIN: float = CELL
 

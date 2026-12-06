@@ -24,6 +24,7 @@ z_index = 5
 script = ExtResource("1_ej0c7")
 move_speed = 75.0
 contact_damage = 20
+gold_reward = 5
 
 [node name="Sprite2D" type="Sprite2D" parent="." unique_id=1043635132]
 unique_name_in_owner = true

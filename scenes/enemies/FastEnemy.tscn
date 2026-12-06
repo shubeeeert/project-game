@@ -23,6 +23,7 @@ collision_mask = 0
 z_index = 5
 script = ExtResource("1_1tp6v")
 move_speed = 180.0
+gold_reward = 2
 
 [node name="Sprite2D" type="Sprite2D" parent="." unique_id=1432652577]
 unique_name_in_owner = true

@@ -155,11 +155,15 @@ func _test_background_transparency() -> void:
 ## TAB даёт ровно 2x на обычном экране; правый верхний угол не двигается,
 ## и вся увеличенная карта с подписью сложности остаётся в пределах экрана.
 func _test_expanded_layout() -> void:
-	var content_height := MinimapScript.MAP_SIZE.y \
-		+ MinimapScript.DIFFICULTY_GAP + MinimapScript.DIFFICULTY_HEIGHT
 	var standard := Vector2(1920.0, 920.0)
 	assert_true(is_equal_approx(MinimapScript.scale_for_viewport(standard, true), 2.0),
 		"TAB must expand the minimap exactly twice on a normal screen")
+	assert_true(is_equal_approx(MinimapScript.content_height_for(1.0),
+		MinimapScript.MAP_SIZE.y + MinimapScript.DIFFICULTY_GAP + MinimapScript.DIFFICULTY_HEIGHT),
+		"collapsed minimap content must include the normal-size difficulty label")
+	assert_true(is_equal_approx(MinimapScript.content_height_for(2.0),
+		MinimapScript.MAP_SIZE.y * 2.0 + MinimapScript.DIFFICULTY_GAP + MinimapScript.DIFFICULTY_HEIGHT),
+		"expanded minimap must not scale the difficulty label height")
 	var normal_pos := MinimapScript.layout_position(standard, false)
 	var expanded_pos := MinimapScript.layout_position(standard, true)
 	assert_true(is_equal_approx(normal_pos.x, expanded_pos.x)
@@ -183,7 +187,7 @@ func _test_expanded_layout() -> void:
 				"%s minimap scale must not exceed 2x" % label)
 			var right := pos.x + MinimapScript.MAP_SIZE.x
 			var left := right - MinimapScript.MAP_SIZE.x * factor
-			var bottom := pos.y + content_height * factor
+			var bottom := pos.y + MinimapScript.content_height_for(factor)
 			assert_ge(left, MinimapScript.RIGHT_MARGIN - 0.01,
 				"%s minimap must not cross the left screen edge" % label)
 			assert_le(right, viewport_size.x - MinimapScript.RIGHT_MARGIN + 0.01,

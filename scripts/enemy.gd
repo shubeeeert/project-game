@@ -463,8 +463,8 @@ func _give_xp_to_player() -> void:
 	if player:
 		var xp_component = player.get_node_or_null("XPComponent")
 		if xp_component:
-			xp_component.add_xp(xp_component.xp_per_enemy)
-			print("💀 Enemy died, gave ", xp_component.xp_per_enemy, " XP to player")
+			var granted: float = xp_component.add_xp(xp_component.xp_per_enemy)
+			print("💀 Enemy died, gave ", granted, " XP to player")
 
 func _give_gold_to_player() -> void:
 	if gold_reward <= 0:

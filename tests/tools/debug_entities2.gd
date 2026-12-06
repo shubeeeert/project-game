@@ -61,7 +61,7 @@ func _initialize() -> void:
 			var occupied: Dictionary = {}
 			for collection in [room.get("entities", []), room.get("items", []), room.get("traps", [])]:
 				for entry in collection:
-					Factory.reserve(occupied, entry.get("cell", Types.cell(0, 0)))
+					Factory.reserve(room, occupied, entry.get("cell", Types.cell(0, 0)))
 			var t3 := Time.get_ticks_usec()
 			var reachable = Factory.reachable_keys(room)
 			var t4 := Time.get_ticks_usec()
@@ -71,7 +71,7 @@ func _initialize() -> void:
 			if not Types.is_valid_room_type(room_type):
 				unexpected_types += 1
 			if room_type == "NORMAL":
-				EntityPlacer._fill_enemies(room, floor_index, tuning, rng_room, pools, budget, safe, occupied, reachable, room_type)
+				EntityPlacer._fill_enemies(room, floor_index, tuning, rng_room, pools, budget, safe, occupied, reachable)
 			var t6 := Time.get_ticks_usec()
 			if room_type == "NORMAL":
 				EntityPlacer._fill_traps(room, floor_index, tuning, rng_room, pools, budget, safe, occupied, reachable)

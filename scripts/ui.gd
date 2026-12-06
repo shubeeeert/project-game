@@ -271,7 +271,7 @@ func _update_health_bar(current_health: int) -> void:
 	
 	print("🔴 Health updated: ", current_health, "/", max_health, " (", percent * 100, "%)")
 
-func _update_xp_bar(current_xp: int, xp_to_next: int) -> void:
+func _update_xp_bar(current_xp: float, xp_to_next: int) -> void:
 	if not xp_component:
 		print("⚠️ _update_xp_bar: xp_component is null")
 		return

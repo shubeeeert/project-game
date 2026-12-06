@@ -104,17 +104,23 @@ func _layout_map() -> void:
 	pivot_offset = Vector2(MAP_SIZE.x, 0.0)
 	scale = Vector2(factor, factor)
 	position = layout_position(viewport_size, _expanded)
+	_update_difficulty_label_position()
+
+## Высота карты с подписью сложности на экране. Сама карта масштабируется
+## на TAB, а подпись под ней остаётся обычного размера.
+static func content_height_for(factor: float) -> float:
+	return MAP_SIZE.y * maxf(factor, 0.0) + DIFFICULTY_GAP + DIFFICULTY_HEIGHT
 
 ## На обычном экране TAB даёт ровно 2x. Если окно настолько маленькое, что
 ## увеличенная карта не помещается, коэффициент уменьшается до вписывания.
 static func scale_for_viewport(viewport_size: Vector2, expanded: bool) -> float:
 	if not expanded:
 		return 1.0
-	var content_height := MAP_SIZE.y + DIFFICULTY_GAP + DIFFICULTY_HEIGHT
+	var content_height := content_height_for(EXPANDED_SCALE)
 	var available_width := maxf(MAP_SIZE.x, viewport_size.x - RIGHT_MARGIN * 2.0)
 	var available_height := maxf(content_height, viewport_size.y - TOP_MARGIN * 2.0)
 	var by_width := available_width / MAP_SIZE.x
-	var by_height := available_height / content_height
+	var by_height := (available_height - DIFFICULTY_GAP - DIFFICULTY_HEIGHT) / MAP_SIZE.y
 	return clampf(minf(EXPANDED_SCALE, minf(by_width, by_height)), 1.0, EXPANDED_SCALE)
 
 ## Позиция карты в координатах экрана. Pivot стоит в правом верхнем углу,
@@ -123,7 +129,7 @@ static func scale_for_viewport(viewport_size: Vector2, expanded: bool) -> float:
 static func layout_position(viewport_size: Vector2, expanded: bool) -> Vector2:
 	var factor := scale_for_viewport(viewport_size, expanded)
 	var visual_width := MAP_SIZE.x * factor
-	var content_height := (MAP_SIZE.y + DIFFICULTY_GAP + DIFFICULTY_HEIGHT) * factor
+	var content_height := content_height_for(factor)
 	var top := TOP_MARGIN
 	if top + content_height > viewport_size.y - TOP_MARGIN:
 		top = maxf(TOP_MARGIN, viewport_size.y - TOP_MARGIN - content_height)
@@ -139,10 +145,7 @@ func visual_rect() -> Rect2:
 	var left := position.x + MAP_SIZE.x * (1.0 - factor)
 	return Rect2(
 		Vector2(left, position.y),
-		Vector2(
-			MAP_SIZE.x * factor,
-			(MAP_SIZE.y + DIFFICULTY_GAP + DIFFICULTY_HEIGHT) * factor
-		)
+		Vector2(MAP_SIZE.x * factor, content_height_for(factor))
 	)
 
 func _create_static_layers() -> void:
@@ -189,6 +192,7 @@ func _create_difficulty_label() -> void:
 	_difficulty_label = Label.new()
 	_difficulty_label.name = "DifficultyLabel"
 	_difficulty_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_difficulty_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_difficulty_label.add_theme_font_size_override("font_size", 16)
 	_difficulty_label.add_theme_color_override("font_color", Color(1, 1, 1, 0.95))
 	_difficulty_label.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.85))
@@ -201,11 +205,17 @@ func _on_difficulty_changed(value: float) -> void:
 	if _difficulty_label and is_instance_valid(_difficulty_label):
 		_difficulty_label.text = "Сложность: %.1f" % maxf(0.0, value)
 
+## Подпись живёт внутри масштабируемой карты, поэтому компенсируем масштаб
+## родителя обратным: шрифт и высота строки остаются обычными при любом TAB.
 func _update_difficulty_label_position() -> void:
 	if not (_difficulty_label and is_instance_valid(_difficulty_label)):
 		return
-	_difficulty_label.position = Vector2(0, MAP_SIZE.y + DIFFICULTY_GAP)
-	_difficulty_label.size = Vector2(MAP_SIZE.x, DIFFICULTY_HEIGHT)
+	var factor := maxf(scale.x, 0.001)
+	_difficulty_label.scale = Vector2(1.0 / factor, 1.0 / factor)
+	_difficulty_label.position = Vector2(0.0, MAP_SIZE.y + DIFFICULTY_GAP / factor)
+	# Ширина равна карте на экране: локальный размер умножится на 1/factor,
+	# а затем на масштаб родителя.
+	_difficulty_label.size = Vector2(MAP_SIZE.x * factor, DIFFICULTY_HEIGHT)
 
 ## Миникарта показывает локальное окно вокруг текущей комнаты. Комната
 ## рисуется настоящим набором блоков формы: big/L занимают 2x2 блока,
