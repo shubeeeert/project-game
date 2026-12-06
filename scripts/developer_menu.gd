@@ -667,7 +667,7 @@ func _build_skills_section() -> void:
 		_add_note(_content, "SkillManager не найден.", COLOR_WARNING)
 		return
 
-	var slots_box := _add_section_panel("Слоты", "Текущие навыки в слотах 1–3.")
+	var slots_box := _add_section_panel("Слоты", "Текущие навыки в слотах 1–4.")
 	for i in range(SkillManager.SLOT_COUNT):
 		var skill := _skills.get_skill(i)
 		var text := "Слот %d: —" % (i + 1)

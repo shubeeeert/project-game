@@ -1,17 +1,17 @@
 extends Node
 class_name SkillManager
 
-## Три слота навыков. Слоты изначально пусты и показывают замок в UI.
+## Четыре слота навыков. Слоты изначально пусты и показывают замок в UI.
 ## Повторный выбор уже изученного навыка повышает его уровень.
 
 signal skills_changed
 signal skill_acquired(skill: Skill, slot_index: int)
 signal skill_upgraded(skill: Skill)
 
-const SLOT_COUNT: int = 3
+const SLOT_COUNT: int = 4
 
 @export var skill_slots: Array[Skill] = []
-@export var skill_keys: Array[StringName] = ["1", "2", "3"]
+@export var skill_keys: Array[StringName] = ["1", "2", "3", "4"]
 
 func _ready() -> void:
 	while skill_slots.size() < SLOT_COUNT:

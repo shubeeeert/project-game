@@ -31,6 +31,8 @@ class MockEnemy extends Node2D:
 func run() -> void:
 	_test_base_stats()
 	_test_item_stacking()
+	_test_item_effect_chances()
+	_test_descriptions_match_balance()
 	_test_nunchaku()
 	_test_item_sprites()
 	_test_random_item()
@@ -55,21 +57,56 @@ func _test_item_stacking() -> void:
 	# Огонь!: урон складывается.
 	Items.apply(player, "fire")
 	Items.apply(player, "fire")
-	assert_eq(player.stats.damage, 14.0, "two Fire! items must give damage 14.00")
-	# Яблоко Содома: макс. здоровье складывается.
+	assert_eq(player.stats.damage, 20.0, "two Fire! items must give damage 20.00")
+	# Яблоко Содома: макс. здоровье складывается, текущее здоровье не лечит.
 	var health = player.get_node("HealthComponent")
+	health.current_health = health.max_health
 	var base_max: int = health.max_health
 	Items.apply(player, "sodom_apple")
 	Items.apply(player, "sodom_apple")
-	assert_eq(health.max_health, base_max + 40, "two apples must add 40 max health")
+	assert_eq(health.max_health, base_max + 240, "two apples must add 240 max health")
+	assert_eq(health.current_health, base_max, "apples must not heal immediately")
 	# Гитара, Интерлюдия и Нунчаки не меняют характеристики напрямую.
 	Items.apply(player, "electric_guitar")
 	Items.apply(player, "interlude")
 	Items.apply(player, "nunchaku")
 	Items.apply(player, "nunchaku")
-	assert_eq(player.stats.damage, 14.0, "guitar/interlude/nunchaku must not change damage")
+	assert_eq(player.stats.damage, 20.0, "guitar/interlude/nunchaku must not change damage")
 	assert_eq(int(player.items.get("nunchaku", 0)), 0, "Items.apply must not touch the item counter")
 	player.free()
+
+
+## Шансы предметов растут с копиями и ограничены 100%; «Интерлюдия» даёт
+## по одному случайному эффекту за копию.
+func _test_item_effect_chances() -> void:
+	assert_eq(CombatEffects.sodom_apple_chance(0), 0.0, "zero apples must have zero chance")
+	assert_eq(CombatEffects.sodom_apple_chance(1), 0.2, "one apple must have 20% chance")
+	assert_eq(CombatEffects.sodom_apple_chance(2), 0.4, "two apples must have 40% chance")
+	assert_eq(CombatEffects.sodom_apple_chance(5), 1.0, "apple chance must cap at 100%")
+	assert_eq(CombatEffects.fire_ignite_chance(1), 0.25, "one Fire! must have 25% ignite chance")
+	assert_eq(CombatEffects.fire_ignite_chance(2), 0.5, "two Fire! must have 50% ignite chance")
+	assert_eq(CombatEffects.fire_ignite_chance(4), 1.0, "Fire! chance must cap at 100%")
+	assert_eq(CombatEffects.guitar_chain_chance(1), 0.05, "one guitar must have 5% lightning chance")
+	assert_eq(CombatEffects.guitar_chain_chance(20), 1.0, "guitar chance must cap at 100%")
+	assert_eq(CombatEffects.interlude_chance(1), 0.25, "one Interlude must have 25% chance")
+	assert_eq(CombatEffects.interlude_chance(2), 0.5, "two Interludes must have 50% chance")
+	assert_eq(CombatEffects.interlude_effect_count(0), 0, "zero Interludes must give no effects")
+	assert_eq(CombatEffects.interlude_effect_count(1), 1, "one Interlude must give one effect")
+	assert_eq(CombatEffects.interlude_effect_count(3), 3, "three Interludes must give three effects")
+
+
+func _test_descriptions_match_balance() -> void:
+	var apple := Items.description("sodom_apple")
+	assert_true(apple.contains("на 120"), "apple description must mention 120 max health")
+	assert_true(apple.contains("шанс 20%"), "apple description must mention 20% heal chance")
+	var interlude := Items.description("interlude")
+	assert_true(interlude.contains("шанс 25%"), "Interlude description must mention 25% chance")
+	assert_true(interlude.contains("1 случайного врага"), "Interlude must burn one enemy")
+	assert_true(interlude.contains("+1 дополнительный эффект"),
+		"Interlude must add one effect per copy")
+	var fire := Items.description("fire")
+	assert_true(fire.contains("+5 урона"), "Fire! description must mention 5 damage")
+	assert_true(fire.contains("шанс 25%"), "Fire! description must mention 25% chance")
 
 
 ## «Нунчаки»: шанс фиксирован и не складывается, урон 50% за копию.

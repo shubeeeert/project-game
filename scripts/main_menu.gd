@@ -5,7 +5,7 @@ class_name MainMenu
 @export_file("*.tscn") var game_scene: String = "res://scenes/main.tscn"
 
 @export var title_text: String = "Аппараты обеспечены"
-@export var about_text: String = "Аппараты обеспечены\nВерсия 0.1\n\nНеоновое подземелье с процедурными комнатами, стихиями и опасными аппаратами.\nУправление: WASD — движение, ЛКМ — атака, 1/2/3 — навыки."
+@export var about_text: String = "Аппараты обеспечены\nВерсия 0.1\n\nНеоновое подземелье с процедурными комнатами, стихиями и опасными аппаратами.\nУправление: WASD — движение, ЛКМ — атака, 1/2/3/4 — навыки."
 @export var button_size: Vector2 = Vector2(280, 54)
 @export var font_size: int = 22
 

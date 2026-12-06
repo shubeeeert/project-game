@@ -5,7 +5,7 @@ class_name LevelUpMenu
 ## В карточке сразу показан уровень, который получит навык, и изменение
 ## характеристик: старое значение мелким серым, новое — крупным зелёным.
 ## Изученный навык улучшается одним кликом по карточке. Новый можно назначить
-## кликом по слоту или клавишей 1/2/3; занятый слот показывает предупреждение.
+## кликом по слоту или клавишей 1/2/3/4; занятый слот показывает предупреждение.
 
 signal closed
 
@@ -43,20 +43,20 @@ func _ready() -> void:
 	_build()
 
 
-## Пока меню открыто, цифры 1/2/3 назначают выбранный новый навык так же,
+## Пока меню открыто, цифры 1/2/3/4 назначают выбранный новый навык так же,
 ## как клик по свободному слоту. SkillManager не использует навыки на паузе.
 func _input(event: InputEvent) -> void:
 	if not visible:
 		return
-	var keys: Array = ["1", "2", "3"]
+	var keys: Array = ["1", "2", "3", "4"]
 	if _manager != null and not _manager.skill_keys.is_empty():
 		keys = _manager.skill_keys
-	for i in range(mini(keys.size(), 3)):
+	for i in range(mini(keys.size(), SkillManager.SLOT_COUNT)):
 		if not event.is_action_pressed(StringName(keys[i])):
 			continue
 		get_viewport().set_input_as_handled()
 		if _selected == null:
-			_set_hint("Сначала выберите навык, затем нажмите 1, 2 или 3.", COLOR_WARNING)
+			_set_hint("Сначала выберите навык, затем нажмите 1, 2, 3 или 4.", COLOR_WARNING)
 			return
 		_assign_selected_to_slot(i)
 		return
@@ -137,7 +137,7 @@ func _build() -> void:
 	slots_row.add_theme_constant_override("separation", 12)
 	slots_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	layout.add_child(slots_row)
-	for i in range(3):
+	for i in range(SkillManager.SLOT_COUNT):
 		var button := Button.new()
 		button.name = "SlotChoice_%d" % (i + 1)
 		button.custom_minimum_size = Vector2(0, 50)
@@ -147,7 +147,7 @@ func _build() -> void:
 		slots_row.add_child(button)
 		_slot_buttons.append(button)
 
-	var note := _make_label("Изучённый навык улучшается одним кликом. Новый — клик по карточке, затем слот или клавиша 1, 2, 3.", 12,
+	var note := _make_label("Изучённый навык улучшается одним кликом. Новый — клик по карточке, затем слот или клавиша 1, 2, 3, 4.", 12,
 		Color(0.65, 0.72, 0.82))
 	note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -192,9 +192,9 @@ func show_offer(manager: SkillManager, user: Node = null) -> void:
 
 func _refresh() -> void:
 	if _selected == null:
-		_set_hint("Новый навык: клик по карточке, затем слот или клавиша 1, 2, 3. Изучённый: один клик.", COLOR_HINT)
+		_set_hint("Новый навык: клик по карточке, затем слот или клавиша 1, 2, 3, 4. Изучённый: один клик.", COLOR_HINT)
 	else:
-		_set_hint("Нажмите свободный слот или клавишу 1, 2, 3, чтобы назначить «%s»." % _selected.skill_name,
+		_set_hint("Нажмите свободный слот или клавишу 1, 2, 3, 4, чтобы назначить «%s»." % _selected.skill_name,
 			COLOR_HINT)
 
 	for i in range(_cards.size()):
@@ -380,7 +380,7 @@ func _assign_selected_to_slot(index: int) -> bool:
 
 	var current: Skill = _manager.get_skill(index)
 	if current != null and current.skill_id != _selected.skill_id:
-		_set_hint("Слот %d занят: %s. Выберите свободный слот (1, 2 или 3)." % [
+		_set_hint("Слот %d занят: %s. Выберите свободный слот (1, 2, 3 или 4)." % [
 			index + 1, current.skill_name,
 		], COLOR_WARNING)
 		return false

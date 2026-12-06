@@ -936,20 +936,21 @@ func _on_attack_hit(area: Area2D) -> void:
 	_attack_hit_targets[enemy] = true
 	var damage: float = stats.damage
 	var guitar := item_count("electric_guitar")
-	if guitar > 0 and randf() < minf(1.0, 0.05 * guitar):
+	if guitar > 0 and randf() < CombatEffects.guitar_chain_chance(guitar):
 		CombatEffects.chain_lightning(self, enemy, 2, damage * 0.5, false)
 	var fire := item_count("fire")
-	if fire > 0 and randf() < minf(1.0, 0.05 * fire):
+	if fire > 0 and randf() < CombatEffects.fire_ignite_chance(fire):
 		ElementalReactions.apply_attack(enemy, Items.elements_for("fire"), 0, [], self, damage * 0.25)
 	var nunchaku := item_count("nunchaku")
 	if nunchaku > 0 and CombatEffects.roll_nunchaku(nunchaku):
 		_queue_nunchaku_swing(enemy, CombatEffects.nunchaku_extra_damage(damage, nunchaku))
 
-## «Яблоко Содома»: шанс 40% вернуть половину полученного урона через 0.5 с.
+## «Яблоко Содома»: шанс 20% за копию вернуть половину полученного урона через 0.5 с.
 func _on_health_damage_taken(amount: int) -> void:
-	if item_count("sodom_apple") <= 0 or amount <= 0:
+	var count := item_count("sodom_apple")
+	if count <= 0 or amount <= 0:
 		return
-	if randf() >= 0.40:
+	if randf() >= CombatEffects.sodom_apple_chance(count):
 		return
 	var heal_amount := int(round(float(amount) * 0.5))
 	if heal_amount <= 0:
@@ -961,14 +962,15 @@ func _delayed_apple_heal(amount: int) -> void:
 		return
 	health.heal(amount)
 
-## «Интерлюдия»: при входе в комнату шанс 5% на один из случайных эффектов.
+## «Интерлюдия»: при входе в комнату шанс 25% за копию, каждая копия даёт
+## один случайный эффект.
 func _on_room_changed(_pos: Vector2i, _room_type: String) -> void:
 	var count := item_count("interlude")
 	if count <= 0:
 		return
-	if randf() >= minf(1.0, 0.05 * count):
+	if randf() >= CombatEffects.interlude_chance(count):
 		return
-	CombatEffects.trigger_interlude(self)
+	CombatEffects.trigger_interlude(self, CombatEffects.interlude_effect_count(count))
 
 # ============================================
 # РЈР РћРќ РћРў РћРљР РЈР–Р•РќРРЇ (С€РёРїС‹, СЏРјС‹)

@@ -13,7 +13,7 @@ const ITEM_IDS: Array = [
 const DEFINITIONS: Dictionary = {
 	"sodom_apple": {
 		"name": "Яблоко Содома",
-		"description": "Увеличивает макс. здоровье на 20 (складывается). Получив урон, есть шанс 40% восстановить половину полученного урона через 0.5 сек.",
+		"description": "Увеличивает макс. здоровье на 120 (складывается). Получив урон, есть шанс 20% восстановить половину полученного урона через 0.5 сек.",
 	},
 	"gamepad": {
 		"name": "Геймпад",
@@ -25,11 +25,11 @@ const DEFINITIONS: Dictionary = {
 	},
 	"interlude": {
 		"name": "Интерлюдия",
-		"description": "При входе в новую комнату шанс 5% (складывается) вызвать один из эффектов: удар молнией по случайному врагу (3 отскока), поджечь 3 случайных врагов (25% урона игрока в секунду на протяжении 5 секунд), лечение игрока на 10% здоровья.",
+		"description": "При входе в новую комнату шанс 25% вызвать один из следующих эффектов: удар молнией (50% урона) по случайному врагу (3 отскока); поджечь 1 случайного врага (25% урона игрока в секунду на протяжении 5 секунд); лечение игрока на 10% здоровья. За каждую копию предмета «Интерлюдия» при успешной активации вызывается +1 дополнительный эффект.",
 	},
 	"fire": {
 		"name": "Огонь!",
-		"description": "+2 урона (складывается). Атаки имеют шанс 5% (складывается) поджечь врага (25% урона игрока в секунду на протяжении 5 секунд). Стихия: огонь.",
+		"description": "+5 урона (складывается). Атаки имеют шанс 25% (складывается) поджечь врага (25% урона игрока в секунду на протяжении 5 секунд). Стихия: огонь.",
 		"elements": ["fire"],
 	},
 	"pill": {
@@ -75,15 +75,14 @@ static func apply(player: Node, item_id: String) -> void:
 		"sodom_apple":
 			var health = player.get_node_or_null("HealthComponent")
 			if health:
-				health.max_health += 20
-				health.heal(20)
+				health.max_health += 120
 				health.health_changed.emit(health.current_health)
 		"gamepad":
 			if player.stats:
 				player.stats.add_move_speed(0.1)
 		"fire":
 			if player.stats:
-				player.stats.add_damage(2.0)
+				player.stats.add_damage(5.0)
 		"pill":
 			var pill_health = player.get_node_or_null("HealthComponent")
 			if pill_health:

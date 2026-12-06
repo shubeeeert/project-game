@@ -9,6 +9,37 @@ const BURN_DURATION: float = 5.0
 ## Шанс «Нунчаков» фиксирован и не складывается. Копии увеличивают только урон.
 const NUNCHAKU_CHANCE: float = 0.25
 const NUNCHAKU_DAMAGE_PER_COPY: float = 0.5
+## Базовые шансы предметов; каждая копия добавляет ещё один такой шанс.
+const SODOM_APPLE_CHANCE: float = 0.20
+const FIRE_IGNITE_CHANCE: float = 0.25
+const INTERLUDE_CHANCE: float = 0.25
+const GUITAR_CHANCE: float = 0.05
+
+
+## Шанс срабатывания предмета: растёт с копиями и ограничен 100%.
+static func chance_per_copy(base_chance: float, count: int) -> float:
+	return clampf(base_chance * float(maxi(0, count)), 0.0, 1.0)
+
+
+static func sodom_apple_chance(count: int) -> float:
+	return chance_per_copy(SODOM_APPLE_CHANCE, count)
+
+
+static func guitar_chain_chance(count: int) -> float:
+	return chance_per_copy(GUITAR_CHANCE, count)
+
+
+static func fire_ignite_chance(count: int) -> float:
+	return chance_per_copy(FIRE_IGNITE_CHANCE, count)
+
+
+static func interlude_chance(count: int) -> float:
+	return chance_per_copy(INTERLUDE_CHANCE, count)
+
+
+## Одна копия «Интерлюдии» даёт один эффект, каждая следующая — ещё один.
+static func interlude_effect_count(count: int) -> int:
+	return maxi(0, count)
 
 ## Цепная молния: стартует с врага и перескакивает на jumps ближайших врагов.
 ## damage_start=true — первый враг тоже получает урон (эффект «Интерлюдии»),
@@ -68,8 +99,14 @@ static func nunchaku_strike(enemy: Node2D, damage: float) -> void:
 		return
 	_damage_enemy(enemy, damage)
 
-## «Интерлюдия»: один из трёх случайных эффектов.
-static func trigger_interlude(player: Node2D) -> void:
+## «Интерлюдия»: каждый эффект — один из трёх случайных вариантов.
+## effect_count равен числу копий предмета.
+static func trigger_interlude(player: Node2D, effect_count: int = 1) -> void:
+	for i in range(maxi(0, effect_count)):
+		_trigger_single_interlude(player)
+
+
+static func _trigger_single_interlude(player: Node2D) -> void:
 	var damage: float = float(player.stats.damage)
 	var enemies := alive_enemies(player)
 	match randi() % 3:
@@ -79,10 +116,10 @@ static func trigger_interlude(player: Node2D) -> void:
 				var target: Node2D = enemies[randi() % enemies.size()]
 				chain_lightning(player, target, 3, damage * 0.5, true)
 		1:
-			# Поджечь до 3 случайных врагов.
+			# Поджечь одного случайного врага.
 			enemies.shuffle()
-			for i in range(mini(3, enemies.size())):
-				ignite(enemies[i], damage * 0.25)
+			if not enemies.is_empty():
+				ignite(enemies[0], damage * 0.25)
 		2:
 			# Лечение на 10% максимального здоровья.
 			var health = player.get_node_or_null("HealthComponent")

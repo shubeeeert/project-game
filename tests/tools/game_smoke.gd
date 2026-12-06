@@ -138,8 +138,8 @@ func _check_player() -> void:
 	_check(player.item_count("gamepad") == 2, "duplicate items must be counted")
 	_check(absf(player.stats.move_speed - 1.2) < 0.0001, "two gamepads must give move speed 1.20")
 	player.add_item("fire")
-	_check(player.stats.damage == 12.0, "Fire! must add 2 damage")
-	_check(hitbox != null and hitbox.damage == 12, "attack hitbox damage must follow item bonuses")
+	_check(player.stats.damage == 15.0, "Fire! must add 5 damage")
+	_check(hitbox != null and hitbox.damage == 15, "attack hitbox damage must follow item bonuses")
 	# Визуал меча: след и подсветка лезвия должны быть частью сцены игрока.
 	var trail = player.get_node_or_null("SwordTrail")
 	_check(trail != null, "player must have a sword trail node")
@@ -555,6 +555,23 @@ func _check_level_up_menu_hotkeys() -> void:
 	_check(not paused, "free skill hotkey must unpause the game")
 	_check(manager.get_skill(1) != null, "free skill hotkey must assign the selected skill")
 
+	# Четвёртый свободный слот назначается клавишей 4.
+	menu.show_offer(manager, user)
+	var target4: int = -1
+	for i in range(menu._choices.size()):
+		if not manager.has_skill(menu._choices[i].skill_id):
+			target4 = i
+			break
+	_check(target4 >= 0, "level-up menu must offer an unowned skill for slot four")
+	if target4 >= 0:
+		menu._on_skill_selected(target4)
+		var fourth := InputEventAction.new()
+		fourth.action = &"4"
+		fourth.pressed = true
+		menu._input(fourth)
+		_check(not menu.visible, "fourth skill hotkey must close level-up menu")
+		_check(manager.get_skill(3) != null, "fourth skill hotkey must assign the selected skill")
+
 	# Экипированный навык показываем без описания — только изменение стата.
 	menu.show_offer(manager, user)
 	menu._choices = [manager.get_skill(0), SkillLibrary.create(SkillLibrary.ICE_SLASH)]
@@ -654,8 +671,8 @@ func _check_skills_and_elements() -> void:
 	root.add_child(player)
 	var manager = player.get_node_or_null("SkillManager")
 	_check(manager != null and manager.get_skill_count() == 0,
-		"player must start with all three skill slots locked")
-	_check(manager != null and manager.get_skill(0) == null and manager.get_skill(2) == null,
+		"player must start with all four skill slots locked")
+	_check(manager != null and manager.get_skill(0) == null and manager.get_skill(3) == null,
 		"no skills may be installed at run start")
 
 	# Слоты SkillBar изначально показывают замок.
@@ -665,7 +682,22 @@ func _check_skills_and_elements() -> void:
 	var lock_icon = bar.get_node_or_null("SkillSlot_1/StatusIcon")
 	_check(lock_icon != null and lock_icon.icon_type == &"lock",
 		"locked skill slot must draw a lock icon")
+	var fourth_slot = bar.get_node_or_null("SkillSlot_4")
+	_check(fourth_slot != null, "skill bar must show a fourth slot")
+	var fourth_key = bar.get_node_or_null("SkillSlot_4/KeyLabel")
+	_check(fourth_key != null and fourth_key.text == "4",
+		"fourth skill slot must be labeled with key 4")
 	bar.free()
+
+	# Четвёртый слот активируется клавишей 4.
+	var key_four := InputEventAction.new()
+	key_four.action = &"4"
+	key_four.pressed = true
+	manager.set_skill(3, Skill.new())
+	manager._input(key_four)
+	_check(manager.get_skill(3).current_cooldown > 0.0,
+		"fourth skill slot must activate when key 4 is pressed")
+	manager.set_skill(3, null)
 
 	# Выбор навыка: слот занимается, дубликат повышает уровень, замена запрещена.
 	var fireball := SkillLibrary.create(SkillLibrary.FIREBALL)

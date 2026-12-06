@@ -36,7 +36,7 @@ func _build_layout() -> void:
 		child.queue_free()
 	_slots.clear()
 	
-	var slot_count: int = 3
+	var slot_count: int = SkillManager.SLOT_COUNT
 	var total_width = slot_count * icon_size + (slot_count - 1) * icon_spacing
 	var total_height = icon_size + key_label_height
 	
@@ -108,7 +108,7 @@ func _create_slot(index: int) -> Dictionary:
 	cooldown_label.text = ""
 	slot_root.add_child(cooldown_label)
 	
-	# Подпись кнопки (1, 2, 3) ПОД иконкой
+	# Подпись кнопки (1, 2, 3, 4) ПОД иконкой
 	var key_label = Label.new()
 	key_label.name = "KeyLabel"
 	key_label.position = Vector2(0, icon_size + 2)
@@ -202,7 +202,7 @@ func _process(delta: float) -> void:
 		var status_icon: SkillIcon = slot_ui["status_icon"]
 
 		if not skill:
-			# Изначально все три кнопки показывают замок.
+			# Изначально все четыре кнопки показывают замок.
 			status_icon.configure_lock()
 			slot_ui["icon"].texture = null
 			slot_ui["overlay"].visible = false
