@@ -47,6 +47,7 @@ const ROOTS: Array[String] = [
 	"res://obstacle.gd",
 	"res://scripts/player.gd",
 	"res://scripts/xp_component.gd",
+	"res://scripts/item_tooltip.gd",
 	"res://scripts/main.gd",
 	"res://scripts/main_menu.gd",
 	"res://scripts/death_screen.gd",

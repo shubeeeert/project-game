@@ -10,12 +10,6 @@ signal activated(kind: String)
 
 const PLAYER_COLLISION_LAYER: int = 4
 
-## Подсказка магазина рисуется поверх HUD в экранных координатах, чтобы
-## длинное описание предмета не привязывалось к масштабу игровой камеры.
-const SHOP_TOOLTIP_WIDTH: float = 336.0
-const SHOP_TOOLTIP_LAYER: int = 10
-const SHOP_TOOLTIP_OFFSET: Vector2 = Vector2(18.0, 18.0)
-const SHOP_TOOLTIP_MARGIN: float = 8.0
 ## Область наведения вокруг иконки товара: сама иконка и полка под ней.
 const SHOP_HOVER_RECT: Rect2 = Rect2(-22.0, -28.0, 44.0, 54.0)
 
@@ -23,11 +17,6 @@ var feature_kind: String = "chest"
 var data: Dictionary = {}
 var _used: bool = false
 var _label: Label = null
-var _tooltip_layer: CanvasLayer = null
-var _tooltip_panel: PanelContainer = null
-var _tooltip_title_label: Label = null
-var _tooltip_description_label: Label = null
-var _tooltip_price_label: Label = null
 
 func setup(kind: String, payload: Dictionary) -> void:
 	feature_kind = kind
@@ -49,10 +38,7 @@ func _ready() -> void:
 
 	body_entered.connect(_on_body_entered)
 	_build_label()
-	if _is_shop_feature():
-		_build_shop_tooltip()
-	else:
-		set_process(false)
+	set_process(_is_shop_feature())
 	queue_redraw()
 
 ## Товар магазина и ключ показывают описание при наведении курсора.
@@ -62,7 +48,12 @@ func _is_shop_feature() -> bool:
 func _process(_delta: float) -> void:
 	if _used or not _is_shop_feature():
 		return
-	_update_shop_tooltip(get_global_mouse_position(), get_viewport().get_mouse_position())
+	_set_shop_hover(_shop_hover_rect().has_point(get_global_mouse_position()))
+
+func _item_tooltip() -> Node:
+	if not is_inside_tree():
+		return null
+	return get_node_or_null("/root/ItemTooltip")
 
 func _build_label() -> void:
 	var title := _title()
@@ -84,55 +75,6 @@ func _build_label() -> void:
 # ============================================
 # ПОДСКАЗКА МАГАЗИНА
 # ============================================
-func _build_shop_tooltip() -> void:
-	_tooltip_layer = CanvasLayer.new()
-	_tooltip_layer.name = "ShopTooltipLayer"
-	_tooltip_layer.layer = SHOP_TOOLTIP_LAYER
-	add_child(_tooltip_layer)
-
-	_tooltip_panel = PanelContainer.new()
-	_tooltip_panel.name = "ShopTooltip"
-	_tooltip_panel.visible = false
-	_tooltip_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_tooltip_panel.custom_minimum_size = Vector2(SHOP_TOOLTIP_WIDTH, 0.0)
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.03, 0.04, 0.06, 0.96)
-	style.border_color = Color(0.86, 0.7, 0.28, 0.95)
-	style.set_border_width_all(1)
-	style.set_corner_radius_all(6)
-	style.set_content_margin_all(12.0)
-	_tooltip_panel.add_theme_stylebox_override("panel", style)
-	_tooltip_layer.add_child(_tooltip_panel)
-
-	var box := VBoxContainer.new()
-	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	box.add_theme_constant_override("separation", 6)
-	_tooltip_panel.add_child(box)
-
-	_tooltip_title_label = Label.new()
-	_tooltip_title_label.name = "ItemName"
-	_tooltip_title_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_tooltip_title_label.add_theme_font_size_override("font_size", 18)
-	_tooltip_title_label.add_theme_color_override("font_color", Color(0.96, 0.82, 0.38, 1.0))
-	box.add_child(_tooltip_title_label)
-
-	_tooltip_description_label = Label.new()
-	_tooltip_description_label.name = "ItemDescription"
-	_tooltip_description_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_tooltip_description_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_tooltip_description_label.custom_minimum_size = Vector2(SHOP_TOOLTIP_WIDTH - 24.0, 0.0)
-	_tooltip_description_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_tooltip_description_label.add_theme_font_size_override("font_size", 14)
-	_tooltip_description_label.add_theme_color_override("font_color", Color(0.92, 0.94, 0.97, 1.0))
-	box.add_child(_tooltip_description_label)
-
-	_tooltip_price_label = Label.new()
-	_tooltip_price_label.name = "ItemPrice"
-	_tooltip_price_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_tooltip_price_label.add_theme_font_size_override("font_size", 14)
-	_tooltip_price_label.add_theme_color_override("font_color", Color(0.96, 0.82, 0.38, 1.0))
-	box.add_child(_tooltip_price_label)
-
 func _shop_tooltip_text() -> Dictionary:
 	var item_id := String(data.get("reward_item_id", ""))
 	match feature_kind:
@@ -141,57 +83,45 @@ func _shop_tooltip_text() -> Dictionary:
 			var description := Items.description(item_id)
 			if description == "":
 				description = "Случайный предмет из ассортимента магазина."
+			var price := GameManager.scaled_price(maxi(0, int(data.get("price", 100))))
 			return {
 				"title": title,
 				"description": description,
-				"price": GameManager.scaled_price(maxi(0, int(data.get("price", 100)))),
+				"footer": "Цена: %d монет" % price if price > 0 else "",
 			}
 		"shop_key":
+			var key_price := GameManager.scaled_price(maxi(0, int(data.get("price", 50))))
 			return {
 				"title": "Ключ",
 				"description": "Открывает сундук с наградой. Ключ расходуется при открытии.",
-				"price": GameManager.scaled_price(maxi(0, int(data.get("price", 50)))),
+				"footer": "Цена: %d монет" % key_price if key_price > 0 else "",
 			}
 	return {}
 
-func _refresh_shop_tooltip_text() -> void:
+## Показывает или скрывает общее окно описания. Магазин и инвентарь
+## используют один и тот же узел /root/ItemTooltip.
+func _set_shop_hover(hovered: bool) -> void:
+	var tooltip := _item_tooltip()
+	if tooltip == null:
+		return
+	if not hovered:
+		tooltip.hide_for(self)
+		return
 	var content := _shop_tooltip_text()
-	_tooltip_title_label.text = String(content.get("title", ""))
-	_tooltip_description_label.text = String(content.get("description", ""))
-	var price := int(content.get("price", 0))
-	_tooltip_price_label.text = "Цена: %d монет" % price if price > 0 else ""
-	_tooltip_price_label.visible = price > 0
-	_tooltip_panel.reset_size()
+	tooltip.show_custom(
+		self,
+		String(content.get("title", "")),
+		String(content.get("description", "")),
+		String(content.get("footer", ""))
+	)
 
-## Обновляет подсказку по мировым координатам курсора и экранной позиции.
-## Выделено отдельным методом, чтобы поведение можно было проверить без мыши.
-func _update_shop_tooltip(mouse_world: Vector2, mouse_screen: Vector2) -> void:
-	if _tooltip_panel == null:
-		return
-	if not _shop_hover_rect().has_point(mouse_world):
-		_tooltip_panel.visible = false
-		return
-	if not _tooltip_panel.visible:
-		_refresh_shop_tooltip_text()
-		_tooltip_panel.visible = true
-	_place_shop_tooltip(mouse_screen)
+func _hide_shop_tooltip() -> void:
+	var tooltip := _item_tooltip()
+	if tooltip != null:
+		tooltip.hide_for(self)
 
 func _shop_hover_rect() -> Rect2:
 	return Rect2(global_position + SHOP_HOVER_RECT.position, SHOP_HOVER_RECT.size)
-
-func _place_shop_tooltip(mouse_screen: Vector2) -> void:
-	var viewport_size := get_viewport().get_visible_rect().size
-	var panel_size := _tooltip_panel.size
-	var pos := mouse_screen + SHOP_TOOLTIP_OFFSET
-	if pos.x + panel_size.x > viewport_size.x - SHOP_TOOLTIP_MARGIN:
-		pos.x = mouse_screen.x - SHOP_TOOLTIP_OFFSET.x - panel_size.x
-	if pos.y + panel_size.y > viewport_size.y - SHOP_TOOLTIP_MARGIN:
-		pos.y = mouse_screen.y - SHOP_TOOLTIP_OFFSET.y - panel_size.y
-	pos.x = clampf(pos.x, SHOP_TOOLTIP_MARGIN,
-		maxf(SHOP_TOOLTIP_MARGIN, viewport_size.x - panel_size.x - SHOP_TOOLTIP_MARGIN))
-	pos.y = clampf(pos.y, SHOP_TOOLTIP_MARGIN,
-		maxf(SHOP_TOOLTIP_MARGIN, viewport_size.y - panel_size.y - SHOP_TOOLTIP_MARGIN))
-	_tooltip_panel.position = pos
 
 func _title() -> String:
 	match feature_kind:
@@ -378,6 +308,7 @@ func _try_buy(body: Node2D) -> void:
 
 	MapGenerator.mark_item_claimed(String(data.get("item_id", "")))
 	_used = true
+	_hide_shop_tooltip()
 	GameManager.show_message("Куплено за %d: %s" % [price, Items.display_name(reward_item_id)])
 	activated.emit(feature_kind)
 	queue_free()
@@ -390,6 +321,7 @@ func _try_buy_key(_body: Node2D) -> void:
 	GameManager.add_key()
 	MapGenerator.mark_item_claimed(String(data.get("item_id", "")))
 	_used = true
+	_hide_shop_tooltip()
 	GameManager.show_message("Ключ куплен за %d монет." % price)
 	activated.emit(feature_kind)
 	queue_free()

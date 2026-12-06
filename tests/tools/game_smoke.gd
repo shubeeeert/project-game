@@ -34,6 +34,10 @@ class NunchakuDummy extends Node2D:
 	func take_effect_damage(amount: int) -> void:
 		effect_damage += amount
 
+## Минимальный игрок для проверки иконок инвентаря.
+class InventoryProbe extends Node2D:
+	var items: Dictionary = {"fire": 2}
+
 var errors: Array[String] = []
 var checks: int = 0
 var _map = null
@@ -78,6 +82,7 @@ func _on_first_frame() -> void:
 	_check_room_clear_reward()
 	_check_shop_key_purchase()
 	_check_shop_item_tooltip()
+	_check_inventory_item_tooltip()
 	var sample := _find_floor_with_lock()
 	if sample.is_empty():
 		_check(false, "no generated floor with a locked treasure door was found in 60 seeds")
@@ -2074,12 +2079,15 @@ func _check_shop_key_purchase() -> void:
 	feature.free()
 	buyer.free()
 
-## Наведение на товар магазина показывает имя, описание и цену.
+## Наведение на товар магазина показывает имя, описание и цену
+## в общем окне описания.
 func _check_shop_item_tooltip() -> void:
 	var game_manager = root.get_node_or_null("/root/GameManager")
+	var tooltip = root.get_node_or_null("/root/ItemTooltip")
 	var feature_script = load("res://scripts/room_feature.gd")
-	if game_manager == null or feature_script == null:
-		_check(false, "shop tooltip check requires GameManager and RoomFeature")
+	var tooltip_script = load("res://scripts/item_tooltip.gd")
+	if game_manager == null or tooltip == null or feature_script == null or tooltip_script == null:
+		_check(false, "shop tooltip check requires GameManager, ItemTooltip and RoomFeature")
 		return
 
 	var feature = feature_script.new()
@@ -2090,36 +2098,79 @@ func _check_shop_item_tooltip() -> void:
 	})
 	root.add_child(feature)
 	feature.set_process(false)
-	feature.global_position = Vector2(400, 400)
-	feature._update_shop_tooltip(Vector2(400, 390), Vector2(320, 240))
-	_check(feature._tooltip_panel != null and feature._tooltip_panel.visible,
-		"hovering a shop item must show its tooltip")
-	if feature._tooltip_panel != null:
-		_check(feature._tooltip_title_label.text == Items.display_name("fire"),
+	feature._set_shop_hover(true)
+	_check(tooltip.is_visible_for(feature),
+		"hovering a shop item must show the shared tooltip")
+	if tooltip.is_visible_for(feature):
+		_check(tooltip._title_label.text == Items.display_name("fire"),
 			"shop tooltip must show the item name")
-		_check(feature._tooltip_description_label.text == Items.description("fire"),
+		_check(tooltip._description_label.text == Items.description("fire"),
 			"shop tooltip must show the item description")
-		_check(feature._tooltip_price_label.text.contains(
+		_check(tooltip._footer_label.text.contains(
 			str(game_manager.scaled_price(100))),
 			"shop tooltip must show the scaled item price")
-		_check(is_equal_approx(feature._tooltip_panel.size.x, feature_script.SHOP_TOOLTIP_WIDTH)
-			and feature._tooltip_panel.size.y > 60.0
-			and feature._tooltip_panel.size.y < 600.0,
+		_check(is_equal_approx(tooltip._panel.size.x, tooltip_script.TOOLTIP_WIDTH)
+			and tooltip._panel.size.y > 60.0
+			and tooltip._panel.size.y < 600.0,
 			"shop tooltip must wrap long descriptions inside a readable panel")
-	feature._update_shop_tooltip(Vector2(700, 700), Vector2(320, 240))
-	_check(not feature._tooltip_panel.visible,
-		"leaving a shop item must hide its tooltip")
+	feature._set_shop_hover(false)
+	_check(not tooltip._panel.visible,
+		"leaving a shop item must hide the shared tooltip")
 	feature.free()
 
 	var key = feature_script.new()
 	key.setup("shop_key", {"item_id": "smoke_shop_tooltip_key", "price": 50})
 	root.add_child(key)
 	key.set_process(false)
-	key._update_shop_tooltip(Vector2.ZERO, Vector2(320, 240))
-	_check(key._tooltip_panel != null and key._tooltip_panel.visible
-		and not key._tooltip_description_label.text.is_empty(),
+	key._set_shop_hover(true)
+	_check(tooltip.is_visible_for(key)
+		and tooltip._title_label.text == "Ключ"
+		and not tooltip._description_label.text.is_empty(),
 		"hovering a shop key must show its description")
+	key._set_shop_hover(false)
 	key.free()
+
+## Инвентарь использует то же окно описания, что и магазин.
+func _check_inventory_item_tooltip() -> void:
+	var ui_scene: PackedScene = load("res://scenes/ui.tscn")
+	var tooltip = root.get_node_or_null("/root/ItemTooltip")
+	var tooltip_script = load("res://scripts/item_tooltip.gd")
+	if ui_scene == null or tooltip == null or tooltip_script == null:
+		_check(false, "inventory tooltip check requires UI and ItemTooltip")
+		return
+
+	var ui = ui_scene.instantiate()
+	root.add_child(ui)
+	var probe := InventoryProbe.new()
+	root.add_child(probe)
+	ui._refresh_items(probe)
+	var icon: TextureRect = null
+	for child in ui._items_row.get_children():
+		if child is TextureRect:
+			icon = child
+			break
+	_check(icon != null, "inventory must show an icon for a collected item")
+	if icon != null:
+		_check(icon.mouse_filter == Control.MOUSE_FILTER_STOP,
+			"inventory item icon must receive mouse hover")
+		_check(icon.tooltip_text.is_empty(),
+			"inventory item must use the shared tooltip instead of the built-in one")
+		icon.mouse_entered.emit()
+		_check(tooltip.is_visible_for(icon),
+			"hovering an inventory item must show the shared tooltip")
+		_check(tooltip._title_label.text == Items.display_name("fire"),
+			"inventory tooltip must show the item name")
+		_check(tooltip._description_label.text == Items.description("fire"),
+			"inventory tooltip must show the same description as the shop")
+		_check(tooltip._footer_label.text.contains("x2"),
+			"inventory tooltip must show the item count")
+		_check(is_equal_approx(tooltip._panel.size.x, tooltip_script.TOOLTIP_WIDTH),
+			"inventory tooltip must use the same window as the shop")
+		icon.mouse_exited.emit()
+		_check(not tooltip._panel.visible,
+			"leaving an inventory item must hide the shared tooltip")
+	probe.free()
+	ui.free()
 
 ## Шанс 1% за убийство врага: ключ или сундук.
 func _check_enemy_kill_reward() -> void:

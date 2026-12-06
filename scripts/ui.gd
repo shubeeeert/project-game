@@ -156,11 +156,24 @@ func _refresh_items(player) -> void:
 		icon.custom_minimum_size = Vector2(32, 32)
 		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		icon.tooltip_text = "%s (x%d)\n%s" % [Items.display_name(item_id), count, Items.description(item_id)]
+		icon.mouse_filter = Control.MOUSE_FILTER_STOP
+		icon.mouse_entered.connect(_on_inventory_item_hovered.bind(icon, item_id, count))
+		icon.mouse_exited.connect(_on_inventory_item_unhovered.bind(icon))
 		_items_row.add_child(icon)
 		var count_label := _make_status_label("x%d" % count)
 		count_label.add_theme_font_size_override("font_size", 14)
 		_items_row.add_child(count_label)
+
+## Инвентарь использует то же окно описания, что и магазин.
+func _on_inventory_item_hovered(icon: Control, item_id: String, count: int) -> void:
+	var tooltip := get_node_or_null("/root/ItemTooltip")
+	if tooltip != null:
+		tooltip.show_item(icon, item_id, -1, count)
+
+func _on_inventory_item_unhovered(icon: Control) -> void:
+	var tooltip := get_node_or_null("/root/ItemTooltip")
+	if tooltip != null:
+		tooltip.hide_for(icon)
 
 func _make_status_label(text: String) -> Label:
 	var label := Label.new()

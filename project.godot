@@ -21,6 +21,7 @@ GameManager="*uid://cv3v0h2vkinvm"
 RoomManager="*uid://cke0it206pkph"
 MapGenerator="*uid://hee0blqh0g7b"
 MCPRuntime="*uid://dlvpx5748bibo"
+ItemTooltip="*res://scripts/item_tooltip.gd"
 
 [display]
 
