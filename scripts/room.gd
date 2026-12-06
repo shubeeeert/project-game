@@ -470,6 +470,15 @@ func _setup_wall_with_door(direction: String, has_door: bool, wall_center: Vecto
 	container.z_index = -10
 	add_child(container)
 	
+	# Нет активной двери — стена продолжается сплошным сегментом. Раньше здесь
+	# оставался разрыв шириной с дверь, закрашенный плоским цветом: он читался
+	# как дверной проём, хотя выхода на этой стороне нет.
+	if not has_door:
+		if build_walls:
+			_create_wall_segment(container, wall_center, wall_size)
+		doors[direction] = {"exists": false}
+		return
+	
 	if build_walls:
 		var segment_size: Vector2
 		var segment_offset_1: Vector2
@@ -552,13 +561,10 @@ func _setup_wall_with_door(direction: String, has_door: bool, wall_center: Vecto
 		"trigger": trigger,
 		"trigger_shape": trigger_shape,
 		"lock_sensor": lock_sensor,
-		"exists": has_door
+		"exists": true
 	}
-	
-	if has_door:
-		_set_door_state(direction, false)
-	else:
-		visual.color = WALL_COLOR
+
+	_set_door_state(direction, false)
 
 func _create_wall_segment(parent: Node2D, center: Vector2, size: Vector2) -> void:
 	var segment = Node2D.new()

@@ -83,6 +83,7 @@ func _on_first_frame() -> void:
 	else:
 		_check_rooms(sample)
 		_check_room_visuals(sample)
+		_check_normal_room_walls(sample)
 		_check_locked_door(sample)
 		_check_boss_stairs(sample)
 	_check_enemy_counts_follow_difficulty()
@@ -2130,6 +2131,7 @@ func _check_room_visuals(sample: Dictionary) -> void:
 		_check(wall_textured, "room wall segments must use a sprite texture")
 		_check(walls_block_dash, "room walls must stop the wind dash (boundary layer 128)")
 
+
 		# Пустое пространство за стенами заполнено невидимыми блоками.
 		var bounds = room.get_node_or_null("RoomBounds")
 		_check(bounds is StaticBody2D and (bounds.collision_layer & 128) != 0,
@@ -2166,6 +2168,48 @@ func _check_room_visuals(sample: Dictionary) -> void:
 				break
 		room.free()
 		break
+
+
+## Обычная комната: где нет активной двери, там нет и дверного проёма —
+## стена идёт сплошным сегментом на всю длину стороны.
+func _check_normal_room_walls(sample: Dictionary) -> void:
+	var rooms: Dictionary = sample["room_data"]
+	var checked_room := false
+	for pos in rooms:
+		var data: Dictionary = rooms[pos]
+		if String(data.get("shape", "normal")) != "normal":
+			continue
+		var room = _instantiate_room(String(data.get("type", "normal")), pos)
+		if room == null:
+			continue
+		room.setup(data)
+		var door_config: Dictionary = data.get("doors", {})
+		for direction in ["up", "down", "left", "right"]:
+			var wall = room.get_node_or_null("WallAndDoor_" + direction)
+			_check(wall != null, "normal room must build the %s wall" % direction)
+			if wall == null:
+				continue
+			var door_node = wall.get_node_or_null("Door_" + direction)
+			var segments := 0
+			for segment in wall.get_children():
+				if String(segment.name).begins_with("Door_"):
+					continue
+				for sub in segment.get_children():
+					if sub is StaticBody2D:
+						segments += 1
+						break
+			if bool(door_config.get(direction, false)):
+				_check(door_node != null, "active %s door must keep its doorway" % direction)
+				_check(segments == 2, "active %s door must split the wall" % direction)
+			else:
+				_check(door_node == null,
+					"normal room without %s door must not show a doorway" % direction)
+				_check(segments == 1,
+					"normal room without %s door must have a continuous wall" % direction)
+		room.free()
+		checked_room = true
+		break
+	_check(checked_room, "a generated floor must contain a normal room for wall checks")
 
 
 func _expected_features(data: Dictionary) -> int:
