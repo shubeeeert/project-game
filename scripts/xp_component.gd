@@ -41,13 +41,21 @@ static func xp_multiplier_for(difficulty: float) -> float:
 static func scaled_xp_for(base_amount: float, difficulty: float) -> float:
 	return maxf(0.0, base_amount) * xp_multiplier_for(difficulty)
 
+## Текущая сложность забега. Если XPComponent проверяют вне дерева игры,
+## менеджер может отсутствовать — тогда используется базовый множитель.
+func _current_difficulty() -> float:
+	var manager := get_node_or_null("/root/GameManager")
+	if manager == null:
+		return 0.0
+	return float(manager.get_difficulty())
+
 ## Начисляет базовый опыт с бонусом от текущей сложности.
 ## Возвращает фактически добавленное количество (для логов и тестов).
 func add_xp(amount: int) -> float:
 	if amount <= 0:
 		return 0.0
 
-	var granted := scaled_xp_for(float(amount), GameManager.get_difficulty())
+	var granted := scaled_xp_for(float(amount), _current_difficulty())
 	if granted <= 0.0:
 		return 0.0
 

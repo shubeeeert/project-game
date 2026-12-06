@@ -77,6 +77,7 @@ func _on_first_frame() -> void:
 	_check_developer_tools()
 	_check_room_clear_reward()
 	_check_shop_key_purchase()
+	_check_shop_item_tooltip()
 	var sample := _find_floor_with_lock()
 	if sample.is_empty():
 		_check(false, "no generated floor with a locked treasure door was found in 60 seeds")
@@ -2072,6 +2073,53 @@ func _check_shop_key_purchase() -> void:
 		"buying a shop key must spend the scaled price")
 	feature.free()
 	buyer.free()
+
+## Наведение на товар магазина показывает имя, описание и цену.
+func _check_shop_item_tooltip() -> void:
+	var game_manager = root.get_node_or_null("/root/GameManager")
+	var feature_script = load("res://scripts/room_feature.gd")
+	if game_manager == null or feature_script == null:
+		_check(false, "shop tooltip check requires GameManager and RoomFeature")
+		return
+
+	var feature = feature_script.new()
+	feature.setup("shop_good", {
+		"item_id": "smoke_shop_tooltip",
+		"reward_item_id": "fire",
+		"price": 100
+	})
+	root.add_child(feature)
+	feature.set_process(false)
+	feature.global_position = Vector2(400, 400)
+	feature._update_shop_tooltip(Vector2(400, 390), Vector2(320, 240))
+	_check(feature._tooltip_panel != null and feature._tooltip_panel.visible,
+		"hovering a shop item must show its tooltip")
+	if feature._tooltip_panel != null:
+		_check(feature._tooltip_title_label.text == Items.display_name("fire"),
+			"shop tooltip must show the item name")
+		_check(feature._tooltip_description_label.text == Items.description("fire"),
+			"shop tooltip must show the item description")
+		_check(feature._tooltip_price_label.text.contains(
+			str(game_manager.scaled_price(100))),
+			"shop tooltip must show the scaled item price")
+		_check(is_equal_approx(feature._tooltip_panel.size.x, feature_script.SHOP_TOOLTIP_WIDTH)
+			and feature._tooltip_panel.size.y > 60.0
+			and feature._tooltip_panel.size.y < 600.0,
+			"shop tooltip must wrap long descriptions inside a readable panel")
+	feature._update_shop_tooltip(Vector2(700, 700), Vector2(320, 240))
+	_check(not feature._tooltip_panel.visible,
+		"leaving a shop item must hide its tooltip")
+	feature.free()
+
+	var key = feature_script.new()
+	key.setup("shop_key", {"item_id": "smoke_shop_tooltip_key", "price": 50})
+	root.add_child(key)
+	key.set_process(false)
+	key._update_shop_tooltip(Vector2.ZERO, Vector2(320, 240))
+	_check(key._tooltip_panel != null and key._tooltip_panel.visible
+		and not key._tooltip_description_label.text.is_empty(),
+		"hovering a shop key must show its description")
+	key.free()
 
 ## Шанс 1% за убийство врага: ключ или сундук.
 func _check_enemy_kill_reward() -> void:
