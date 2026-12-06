@@ -20,6 +20,9 @@ func run() -> void:
 	_test_door_anchors()
 	_test_l_shaped_door_sides()
 	_test_connection_endpoints()
+	_test_background_transparency()
+	_test_expanded_layout()
+	_test_tab_binding()
 
 func _test_extents() -> void:
 	var expected := {
@@ -127,6 +130,77 @@ func _test_connection_endpoints() -> void:
 		"connection must leave the right door and enter the left door")
 	assert_true(is_equal_approx(from_point.y, to_point.y),
 		"doors on the same row must connect with a horizontal line")
+
+## Фон — прозрачный чёрный с затемнением ровно на 25%, а сами комнаты
+## остаются полностью непрозрачными, чтобы не сливаться с миром.
+func _test_background_transparency() -> void:
+	assert_true(is_equal_approx(MinimapScript.COLOR_BACKGROUND.a, 0.25),
+		"minimap background must darken the game by exactly 25%")
+	assert_true(is_zero_approx(MinimapScript.COLOR_BACKGROUND.r)
+		and is_zero_approx(MinimapScript.COLOR_BACKGROUND.g)
+		and is_zero_approx(MinimapScript.COLOR_BACKGROUND.b),
+		"minimap background must be neutral transparent black")
+	for color in [
+		MinimapScript.COLOR_CURRENT,
+		MinimapScript.COLOR_VISITED,
+		MinimapScript.COLOR_HIDDEN,
+		MinimapScript.COLOR_BOSS,
+		MinimapScript.COLOR_START,
+		MinimapScript.COLOR_TREASURE,
+		MinimapScript.COLOR_SHOP,
+	]:
+		assert_true(is_equal_approx(color.a, 1.0),
+			"minimap room colors must stay fully opaque")
+
+## TAB даёт ровно 2x на обычном экране; правый верхний угол не двигается,
+## и вся увеличенная карта с подписью сложности остаётся в пределах экрана.
+func _test_expanded_layout() -> void:
+	var content_height := MinimapScript.MAP_SIZE.y \
+		+ MinimapScript.DIFFICULTY_GAP + MinimapScript.DIFFICULTY_HEIGHT
+	var standard := Vector2(1920.0, 920.0)
+	assert_true(is_equal_approx(MinimapScript.scale_for_viewport(standard, true), 2.0),
+		"TAB must expand the minimap exactly twice on a normal screen")
+	var normal_pos := MinimapScript.layout_position(standard, false)
+	var expanded_pos := MinimapScript.layout_position(standard, true)
+	assert_true(is_equal_approx(normal_pos.x, expanded_pos.x)
+		and is_equal_approx(normal_pos.y, expanded_pos.y),
+		"expanding must keep the minimap in the same top-right corner")
+
+	var viewports := [
+		standard,
+		Vector2(1280.0, 720.0),
+		Vector2(800.0, 600.0),
+		Vector2(360.0, 400.0),
+	]
+	for viewport_size in viewports:
+		for expanded in [false, true]:
+			var factor := MinimapScript.scale_for_viewport(viewport_size, expanded)
+			var pos := MinimapScript.layout_position(viewport_size, expanded)
+			var label := "expanded" if expanded else "collapsed"
+			assert_ge(factor, 1.0,
+				"%s minimap scale must never shrink below normal" % label)
+			assert_le(factor, MinimapScript.EXPANDED_SCALE + 0.001,
+				"%s minimap scale must not exceed 2x" % label)
+			var right := pos.x + MinimapScript.MAP_SIZE.x
+			var left := right - MinimapScript.MAP_SIZE.x * factor
+			var bottom := pos.y + content_height * factor
+			assert_ge(left, MinimapScript.RIGHT_MARGIN - 0.01,
+				"%s minimap must not cross the left screen edge" % label)
+			assert_le(right, viewport_size.x - MinimapScript.RIGHT_MARGIN + 0.01,
+				"%s minimap must not cross the right screen edge" % label)
+			assert_ge(pos.y, MinimapScript.TOP_MARGIN - 0.01,
+				"%s minimap must not cross the top screen edge" % label)
+			assert_le(bottom, viewport_size.y - MinimapScript.TOP_MARGIN + 0.01,
+				"%s minimap must not cross the bottom screen edge" % label)
+
+func _test_tab_binding() -> void:
+	assert_true(InputMap.has_action("toggle_minimap"),
+		"toggle_minimap input action must exist")
+	var has_tab := false
+	for event in InputMap.action_get_events("toggle_minimap"):
+		if event is InputEventKey and int(event.physical_keycode) == KEY_TAB:
+			has_tab = true
+	assert_true(has_tab, "toggle_minimap action must be bound to TAB")
 
 func _room_for_class(class_index: int) -> Dictionary:
 	var shape := RoomShape.from_class(class_index)

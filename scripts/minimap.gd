@@ -11,6 +11,12 @@ class_name Minimap
 const MAP_SIZE: Vector2 = Vector2(170.0, 170.0)
 const MAP_MARGIN: float = 5.0
 const ARROW_RADIUS: float = 62.0
+## TAB увеличивает карту и все её элементы вдвое, не меняя положение угла.
+const EXPANDED_SCALE: float = 2.0
+const RIGHT_MARGIN: float = 12.0
+const TOP_MARGIN: float = 10.0
+const DIFFICULTY_GAP: float = 4.0
+const DIFFICULTY_HEIGHT: float = 24.0
 
 ## Размер одного блока формы на миникарте. 0.44 шага сетки оставляет
 ## big/L-комнате (2x2 блока) место внутри своей клетки, нормальная комната
@@ -27,7 +33,9 @@ const COLOR_START: Color = Color(0.35, 0.8, 0.45, 1.0)
 const COLOR_TREASURE: Color = Color(0.95, 0.78, 0.25, 1.0)
 const COLOR_SHOP: Color = Color(0.35, 0.6, 1.0, 1.0)
 const COLOR_BORDER: Color = Color(1.0, 1.0, 1.0, 0.9)
-const COLOR_BACKGROUND: Color = Color(0.0, 0.0, 0.0, 0.5)
+## Полупрозрачная подложка лишь слегка затемняет мир (25%), поэтому комнаты
+## и связи остаются читаемыми поверх происходящего.
+const COLOR_BACKGROUND: Color = Color(0.0, 0.0, 0.0, 0.25)
 const COLOR_FRAME: Color = Color(0.0, 0.0, 0.0, 1.0)
 const COLOR_CONNECTION: Color = Color(0.62, 0.68, 0.75, 0.75)
 
@@ -43,17 +51,19 @@ var _connections: Dictionary = {}       # "x:y:dir" → Line2D
 var _border_cells: Array = []
 var _border_rect: ColorRect = null
 var _bg_rect: ColorRect = null
-var _frame_rect: ColorRect = null
+var _frame_rect: Panel = null
+var _frame_style: StyleBoxFlat = null
 var _connection_layer: Node2D = null
 var _border_layer: Control = null
 var _room_layer: Control = null
 var _difficulty_label: Label = null
 var _boss_arrow: Polygon2D = null
 var _effective_cell_size: float = 24.0
+var _expanded: bool = false
 
 func _ready() -> void:
-	# Настраиваем позицию и размер через код
-	position = Vector2(-180, 10)
+	# Карта живёт в правом верхнем углу и не должна перехватывать клики мыши.
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	size = MAP_SIZE
 
 	_create_static_layers()
@@ -61,16 +71,91 @@ func _ready() -> void:
 	if not GameManager.difficulty_changed.is_connected(_on_difficulty_changed):
 		GameManager.difficulty_changed.connect(_on_difficulty_changed)
 	_create_difficulty_label()
+	_layout_map()
+	if not get_viewport().size_changed.is_connected(_on_viewport_resized):
+		get_viewport().size_changed.connect(_on_viewport_resized)
 	_rebuild_map()
 	_on_difficulty_changed(GameManager.get_difficulty())
 
 	print("=== MINIMAP READY ===")
 
+## TAB разворачивает карту и все её элементы вдвое. Угол и правый край
+## остаются на месте, поэтому карта не уезжает за границу экрана.
+func _input(event: InputEvent) -> void:
+	if event.is_action_pressed("toggle_minimap"):
+		toggle_expanded()
+		get_viewport().set_input_as_handled()
+
+func is_expanded() -> bool:
+	return _expanded
+
+func toggle_expanded() -> void:
+	_expanded = not _expanded
+	_layout_map()
+
+func _on_viewport_resized() -> void:
+	_layout_map()
+
+func _layout_map() -> void:
+	var viewport_size := get_viewport_rect().size
+	var factor := scale_for_viewport(viewport_size, _expanded)
+	# Масштабируем вокруг правого верхнего угла: правый край и верх карты
+	# остаются на месте, а увеличение идёт влево и вниз.
+	pivot_offset = Vector2(MAP_SIZE.x, 0.0)
+	scale = Vector2(factor, factor)
+	position = layout_position(viewport_size, _expanded)
+
+## На обычном экране TAB даёт ровно 2x. Если окно настолько маленькое, что
+## увеличенная карта не помещается, коэффициент уменьшается до вписывания.
+static func scale_for_viewport(viewport_size: Vector2, expanded: bool) -> float:
+	if not expanded:
+		return 1.0
+	var content_height := MAP_SIZE.y + DIFFICULTY_GAP + DIFFICULTY_HEIGHT
+	var available_width := maxf(MAP_SIZE.x, viewport_size.x - RIGHT_MARGIN * 2.0)
+	var available_height := maxf(content_height, viewport_size.y - TOP_MARGIN * 2.0)
+	var by_width := available_width / MAP_SIZE.x
+	var by_height := available_height / content_height
+	return clampf(minf(EXPANDED_SCALE, minf(by_width, by_height)), 1.0, EXPANDED_SCALE)
+
+## Позиция карты в координатах экрана. Pivot стоит в правом верхнем углу,
+## поэтому позиция задаёт правый край: при любом масштабе он остаётся внутри
+## экрана на расстоянии RIGHT_MARGIN.
+static func layout_position(viewport_size: Vector2, expanded: bool) -> Vector2:
+	var factor := scale_for_viewport(viewport_size, expanded)
+	var visual_width := MAP_SIZE.x * factor
+	var content_height := (MAP_SIZE.y + DIFFICULTY_GAP + DIFFICULTY_HEIGHT) * factor
+	var top := TOP_MARGIN
+	if top + content_height > viewport_size.y - TOP_MARGIN:
+		top = maxf(TOP_MARGIN, viewport_size.y - TOP_MARGIN - content_height)
+	var right := viewport_size.x - RIGHT_MARGIN
+	if right - visual_width < RIGHT_MARGIN:
+		right = RIGHT_MARGIN + visual_width
+	return Vector2(right - MAP_SIZE.x, top)
+
+## Прямоугольник, который карта занимает на экране с учётом масштаба.
+## Учитывает подпись сложности под картой и pivot в правом верхнем углу.
+func visual_rect() -> Rect2:
+	var factor := scale.x
+	var left := position.x + MAP_SIZE.x * (1.0 - factor)
+	return Rect2(
+		Vector2(left, position.y),
+		Vector2(
+			MAP_SIZE.x * factor,
+			(MAP_SIZE.y + DIFFICULTY_GAP + DIFFICULTY_HEIGHT) * factor
+		)
+	)
+
 func _create_static_layers() -> void:
-	_frame_rect = ColorRect.new()
+	# Рамка — только контур. Заливка на весь прямоугольник была бы непрозрачной
+	# и скрывала мир под полупрозрачным фоном карты.
+	_frame_rect = Panel.new()
 	_frame_rect.name = "Frame"
-	_frame_rect.color = COLOR_FRAME
 	_frame_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_frame_style = StyleBoxFlat.new()
+	_frame_style.bg_color = Color(0.0, 0.0, 0.0, 0.0)
+	_frame_style.draw_center = false
+	_frame_style.border_color = COLOR_FRAME
+	_frame_rect.add_theme_stylebox_override("panel", _frame_style)
 	add_child(_frame_rect)
 
 	_bg_rect = ColorRect.new()
@@ -119,8 +204,8 @@ func _on_difficulty_changed(value: float) -> void:
 func _update_difficulty_label_position() -> void:
 	if not (_difficulty_label and is_instance_valid(_difficulty_label)):
 		return
-	_difficulty_label.position = Vector2(0, MAP_SIZE.y + 4)
-	_difficulty_label.size = Vector2(MAP_SIZE.x, 24)
+	_difficulty_label.position = Vector2(0, MAP_SIZE.y + DIFFICULTY_GAP)
+	_difficulty_label.size = Vector2(MAP_SIZE.x, DIFFICULTY_HEIGHT)
 
 ## Миникарта показывает локальное окно вокруг текущей комнаты. Комната
 ## рисуется настоящим набором блоков формы: big/L занимают 2x2 блока,
@@ -381,6 +466,11 @@ func _update_static_layers() -> void:
 	_bg_rect.size = MAP_SIZE
 	_frame_rect.position = -Vector2(frame_width, frame_width)
 	_frame_rect.size = MAP_SIZE + Vector2(frame_width * 2.0, frame_width * 2.0)
+	var border_px := maxi(1, int(round(frame_width)))
+	_frame_style.border_width_left = border_px
+	_frame_style.border_width_top = border_px
+	_frame_style.border_width_right = border_px
+	_frame_style.border_width_bottom = border_px
 	# Рамка позади фона, фон позади связей и комнат.
 	move_child(_frame_rect, 0)
 	move_child(_bg_rect, 1)

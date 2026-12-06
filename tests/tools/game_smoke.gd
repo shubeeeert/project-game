@@ -1755,6 +1755,20 @@ func _check_ui_hud() -> void:
 	var minimap = ui.get_node_or_null("MinimapContainer/Minimap")
 	var boss_pos: Vector2i = _map.boss_room_position
 	_check(minimap != null, "HUD must contain the minimap")
+	if minimap != null:
+		_check(minimap._bg_rect != null
+			and is_equal_approx(minimap._bg_rect.color.a, 0.25),
+			"minimap background must be a 25% dark transparent overlay")
+		_check(minimap._frame_style != null
+			and not minimap._frame_style.draw_center
+			and minimap._frame_style.bg_color.a <= 0.001,
+			"minimap frame must draw only its border, not an opaque fill")
+		var rooms_opaque: bool = not minimap._room_cells.is_empty()
+		for cell in minimap._room_cells.values():
+			if cell is ColorRect and not is_equal_approx((cell as ColorRect).color.a, 1.0):
+				rooms_opaque = false
+				break
+		_check(rooms_opaque, "minimap rooms must stay fully opaque and clearly visible")
 	if minimap != null and boss_pos != Vector2i(-1, -1):
 		# Босс либо виден в локальном окне красной клеткой, либо за его
 		# пределами отмечен стрелкой направления. Одно из двух обязано быть.
@@ -1821,6 +1835,36 @@ func _check_ui_hud() -> void:
 					"minimap must scale big/L/long rooms larger than a normal room")
 			_map.current_room_pos = _map.starting_room
 			minimap._rebuild_map()
+
+	# TAB: карта и все её элементы увеличиваются вдвое, но остаются в углу
+	# и целиком помещаются на экране.
+	if minimap != null:
+		var viewport_size: Vector2 = minimap.get_viewport_rect().size
+		var tab := InputEventKey.new()
+		tab.physical_keycode = KEY_TAB
+		tab.pressed = true
+		minimap._input(tab)
+		_check(minimap.is_expanded(), "TAB must expand the minimap")
+		var expected_factor: float = minimap.scale_for_viewport(viewport_size, true)
+		_check(is_equal_approx(minimap.scale.x, expected_factor)
+			and is_equal_approx(minimap.scale.y, expected_factor),
+			"expanded minimap must scale every element by the same factor")
+		var expected_pos: Vector2 = minimap.layout_position(viewport_size, true)
+		_check(minimap.position.is_equal_approx(expected_pos),
+			"expanded minimap must stay in its top-right corner")
+		_check(minimap._room_layer.get_global_transform().get_scale().is_equal_approx(
+			Vector2(expected_factor, expected_factor)),
+			"minimap room layer must scale together with the map")
+		var visual: Rect2 = minimap.visual_rect()
+		_check(visual.position.x >= -0.01 and visual.end.x <= viewport_size.x + 0.01,
+			"expanded minimap must stay between the left and right screen edges")
+		_check(visual.position.y >= -0.01 and visual.end.y <= viewport_size.y + 0.01,
+			"expanded minimap must stay between the top and bottom screen edges")
+		minimap._input(tab)
+		_check(not minimap.is_expanded(), "TAB must collapse the minimap back")
+		_check(is_equal_approx(minimap.scale.x, 1.0)
+			and is_equal_approx(minimap.scale.y, 1.0),
+			"collapsed minimap must return to its normal size")
 	ui.free()
 
 ## Инструменты разработчика: переключатель в паузе, M-меню и каталог врагов.
