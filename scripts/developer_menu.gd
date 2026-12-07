@@ -645,7 +645,7 @@ func _add_item_row(item_id: String) -> void:
 	row.add_child(five_button)
 
 func _give_random_item() -> void:
-	_give_item(Items.random_item_id(), 1)
+	_give_item(Items.random_item_id(_player), 1)
 
 func _give_item(item_id: String, amount: int) -> void:
 	if _player == null:

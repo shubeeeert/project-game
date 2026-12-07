@@ -41,7 +41,7 @@ static func repair(floor_data: Dictionary, report: RefCounted, config: Dictionar
 	_sanitize_locks_and_keys(floor_data, repairs)
 	_sanitize_entities(floor_data, repairs)
 	_enforce_room_budgets(floor_data, repairs)
-	_ensure_special_content(floor_data, repairs)
+	_ensure_special_content(floor_data, rng, repairs)
 	_rebuild_doors(floor_data, repairs)
 	_sync_interiors(floor_data, repairs)
 	_recalculate_metadata(floor_data)
@@ -372,7 +372,7 @@ static func _remove_cheapest_cost(room: Dictionary) -> bool:
 		return true
 	return false
 
-static func _ensure_special_content(floor_data: Dictionary, repairs: Array) -> void:
+static func _ensure_special_content(floor_data: Dictionary, rng: RefCounted, repairs: Array) -> void:
 	var floor_index := int(floor_data.get("floor_index", 1))
 	for room_id in _sorted_keys(floor_data["rooms"]):
 		var room: Dictionary = floor_data["rooms"][room_id]
@@ -395,12 +395,12 @@ static func _ensure_special_content(floor_data: Dictionary, repairs: Array) -> v
 				_add_repair(repairs, "BOSS_ENTITY_ADDED", "missing boss entity restored", room_id)
 		if room_type == "TREASURE" and room.get("items", []).is_empty():
 			_set_pedestal(room, _room_center(room))
-			_ensure_treasure_item(room, floor_index, null, repairs)
+			_ensure_treasure_item(room, floor_index, rng, repairs)
 		if room_type == "SHOP":
-			_ensure_shop_goods(room, floor_index, repairs)
+			_ensure_shop_goods(room, floor_index, rng, repairs)
 		room["difficulty_spent"] = int(ceil(_content_cost(room)))
 
-static func _ensure_treasure_item(room: Dictionary, floor_index: int, _rng: RefCounted, repairs: Array) -> void:
+static func _ensure_treasure_item(room: Dictionary, floor_index: int, rng: RefCounted, repairs: Array) -> void:
 	if not room.get("items", []).is_empty():
 		return
 	var cells: Array = []
@@ -425,7 +425,7 @@ static func _ensure_treasure_item(room: Dictionary, floor_index: int, _rng: RefC
 	var room_id := String(room.get("id", ""))
 	room["items"] = room.get("items", [])
 	for i in range(cells.size()):
-		var reward_item_id := String(Items.ITEM_IDS[i % Items.ITEM_IDS.size()])
+		var reward_item_id := Items.random_item_id(null, rng)
 		var stable_id := Ids.item_id(floor_index, room_id, "treasure_" + reward_item_id + "_repair", i)
 		room["items"].append({
 			"id": stable_id,
@@ -442,7 +442,7 @@ static func _ensure_treasure_item(room: Dictionary, floor_index: int, _rng: RefC
 		})
 	_add_repair(repairs, "TREASURE_ITEMS_ADDED", "missing treasure items restored", room_id)
 
-static func _ensure_shop_goods(room: Dictionary, floor_index: int, repairs: Array) -> void:
+static func _ensure_shop_goods(room: Dictionary, floor_index: int, rng: RefCounted, repairs: Array) -> void:
 	var priced := 0
 	for item in room.get("items", []):
 		if int(item.get("price", 0)) > 0:
@@ -461,7 +461,7 @@ static func _ensure_shop_goods(room: Dictionary, floor_index: int, repairs: Arra
 				break
 		if occupied:
 			continue
-		var reward_item_id := String(Items.ITEM_IDS[priced % Items.ITEM_IDS.size()])
+		var reward_item_id := Items.random_item_id(null, rng)
 		room["items"] = room.get("items", [])
 		room["items"].append({
 			"id": Ids.item_id(floor_index, String(room.get("id", "")), "shop_" + reward_item_id + "_repair", index),

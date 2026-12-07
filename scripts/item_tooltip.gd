@@ -13,12 +13,13 @@ const TOOLTIP_LAYER: int = 10
 
 var _panel: PanelContainer = null
 var _title_label: Label = null
-var _description_label: Label = null
+var _description_label: RichTextLabel = null
 var _footer_label: Label = null
 var _source: Object = null
 var _title: String = ""
 var _description: String = ""
 var _footer: String = ""
+var _rarity: int = 0
 
 func _ready() -> void:
 	layer = TOOLTIP_LAYER
@@ -32,20 +33,28 @@ func _process(_delta: float) -> void:
 ## Показывает описание предмета из реестра Items.
 ## price < 0 — цену не показывать; count > 0 — показать количество в инвентаре.
 func show_item(source: Object, item_id: String, price: int = -1, count: int = 0) -> void:
-	var footer := ""
+	var footer_parts: Array[String] = []
+	var item_rarity := Items.rarity(item_id)
+	if item_rarity > 0:
+		footer_parts.append("Редкость: %d" % item_rarity)
 	if price > 0:
-		footer = "Цена: %d монет" % price
+		footer_parts.append("Цена: %d монет" % price)
 	elif count > 0:
-		footer = "В инвентаре: x%d" % count
-	show_custom(source, Items.display_name(item_id), Items.description(item_id), footer)
+		footer_parts.append("В инвентаре: x%d" % count)
+	show_custom(source, Items.display_name(item_id), Items.bbcode_description(item_id),
+		"\n".join(footer_parts), item_rarity)
 
 ## Показывает произвольный текст в том же окне (например, описание ключа).
-func show_custom(source: Object, title: String, description: String, footer: String = "") -> void:
+## description может содержать BBCode; rarity_value > 0 окрашивает заголовок.
+func show_custom(source: Object, title: String, description: String,
+		footer: String = "", rarity_value: int = 0) -> void:
 	_source = source
-	if title != _title or description != _description or footer != _footer:
+	if title != _title or description != _description or footer != _footer \
+			or rarity_value != _rarity:
 		_title = title
 		_description = description
 		_footer = footer
+		_rarity = rarity_value
 		_apply_content()
 	_place_at_mouse()
 	_panel.visible = true
@@ -91,14 +100,17 @@ func _build_panel() -> void:
 	_title_label.add_theme_color_override("font_color", Color(0.96, 0.82, 0.38, 1.0))
 	box.add_child(_title_label)
 
-	_description_label = Label.new()
+	_description_label = RichTextLabel.new()
 	_description_label.name = "ItemDescription"
 	_description_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_description_label.bbcode_enabled = true
+	_description_label.fit_content = true
+	_description_label.scroll_active = false
 	_description_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_description_label.custom_minimum_size = Vector2(TOOLTIP_WIDTH - 24.0, 0.0)
 	_description_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_description_label.add_theme_font_size_override("font_size", 14)
-	_description_label.add_theme_color_override("font_color", Color(0.92, 0.94, 0.97, 1.0))
+	_description_label.add_theme_font_size_override("normal_font_size", 14)
+	_description_label.add_theme_color_override("default_color", Color(0.92, 0.94, 0.97, 1.0))
 	box.add_child(_description_label)
 
 	_footer_label = Label.new()
@@ -110,6 +122,8 @@ func _build_panel() -> void:
 
 func _apply_content() -> void:
 	_title_label.text = _title
+	_title_label.add_theme_color_override("font_color",
+		Items.rarity_color(_rarity) if _rarity > 0 else Color(0.96, 0.82, 0.38, 1.0))
 	_description_label.text = _description
 	_footer_label.text = _footer
 	_footer_label.visible = not _footer.is_empty()

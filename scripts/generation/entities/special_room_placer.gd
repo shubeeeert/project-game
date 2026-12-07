@@ -38,16 +38,12 @@ static func _place_treasure_items(room, floor_index: int, rng: RefCounted, occup
 	var count := 2
 	if rng != null and rng.has_method("next_int"):
 		count = rng.next_int(2, 3)
-	var pool: Array = Items.ITEM_IDS.duplicate()
-	if pool.is_empty():
-		return
-	if rng != null and rng.has_method("shuffle"):
-		rng.shuffle(pool)
-	else:
-		pool.sort()
 	var room_id := String(room.get("id", ""))
-	for i in range(mini(count, pool.size())):
-		var reward_item_id := String(pool[i])
+	for i in range(count):
+		# Сначала редкость (55/30/10/5), затем случайный предмет этой редкости.
+		var reward_item_id := Items.random_item_id(null, rng)
+		if reward_item_id == "":
+			break
 		var cell_value := _item_cell(room, rng, occupied, reachable)
 		if cell_value.is_empty():
 			break
@@ -74,13 +70,11 @@ static func _place_shop(room, floor_index: int, pools: RefCounted, rng: RefCount
 		count = 3
 	elif roll < 0.55:
 		count = 1
-	var pool: Array = Items.ITEM_IDS.duplicate()
-	if rng != null and rng.has_method("shuffle"):
-		rng.shuffle(pool)
-	else:
-		pool.sort()
-	for i in range(mini(count, pool.size())):
-		var reward_item_id := String(pool[i])
+	for i in range(count):
+		# Ассортимент магазина тоже собирается по редкостям.
+		var reward_item_id := Items.random_item_id(null, rng)
+		if reward_item_id == "":
+			break
 		var cell_value := _item_cell(room, rng, occupied, reachable)
 		if cell_value.is_empty():
 			break

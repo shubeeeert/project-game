@@ -9,11 +9,13 @@ const BURN_DURATION: float = 5.0
 ## Шанс «Нунчаков» фиксирован и не складывается. Копии увеличивают только урон.
 const NUNCHAKU_CHANCE: float = 0.25
 const NUNCHAKU_DAMAGE_PER_COPY: float = 0.5
-## Базовые шансы предметов; каждая копия добавляет ещё один такой шанс.
+## Базовые шансы предметов. «Яблоко», «Огонь!» и «Интерлюдия» не помечены
+## как складывающиеся, поэтому их шанс фиксирован; копии усиливают эффект.
 const SODOM_APPLE_CHANCE: float = 0.20
 const FIRE_IGNITE_CHANCE: float = 0.25
 const INTERLUDE_CHANCE: float = 0.25
 const GUITAR_CHANCE: float = 0.05
+const CRITICAL_CHANCE: float = 0.20
 
 
 ## Шанс срабатывания предмета: растёт с копиями и ограничен 100%.
@@ -22,7 +24,7 @@ static func chance_per_copy(base_chance: float, count: int) -> float:
 
 
 static func sodom_apple_chance(count: int) -> float:
-	return chance_per_copy(SODOM_APPLE_CHANCE, count)
+	return SODOM_APPLE_CHANCE if count > 0 else 0.0
 
 
 static func guitar_chain_chance(count: int) -> float:
@@ -30,11 +32,40 @@ static func guitar_chain_chance(count: int) -> float:
 
 
 static func fire_ignite_chance(count: int) -> float:
-	return chance_per_copy(FIRE_IGNITE_CHANCE, count)
+	return FIRE_IGNITE_CHANCE if count > 0 else 0.0
 
 
 static func interlude_chance(count: int) -> float:
-	return chance_per_copy(INTERLUDE_CHANCE, count)
+	return INTERLUDE_CHANCE if count > 0 else 0.0
+
+
+## «Критический удар»: шанс складывается с каждой копией и ограничен 100%.
+static func critical_chance(count: int) -> float:
+	return chance_per_copy(CRITICAL_CHANCE, count)
+
+
+static func critical_extra_damage(base_damage: float) -> float:
+	return maxf(0.0, base_damage)
+
+
+static func roll_critical(count: int, rng: RandomNumberGenerator = null) -> bool:
+	if count <= 0:
+		return false
+	var roll: float = rng.randf() if rng != null else randf()
+	return roll < critical_chance(count)
+
+
+## Критический удар наносит дополнительный урон, равный обычному удару,
+## поэтому итоговый урон атаки удваивается. Дополнительный урон идёт как
+## эффект: он не блокируется неуязвимостью от основной атаки.
+static func try_critical(enemy: Node2D, base_damage: float, count: int,
+		rng: RandomNumberGenerator = null) -> bool:
+	if count <= 0 or not is_instance_valid(enemy):
+		return false
+	if not roll_critical(count, rng):
+		return false
+	_damage_enemy(enemy, critical_extra_damage(base_damage))
+	return true
 
 
 ## Одна копия «Интерлюдии» даёт один эффект, каждая следующая — ещё один.

@@ -667,6 +667,8 @@ func _apply_nunchaku_arc_damage(base_angle: float, reach_px: float) -> void:
 		if absf(angle_difference(offset.angle(), base_angle)) > half_arc:
 			continue
 		CombatEffects.nunchaku_strike(enemy as Node2D, _nunchaku_damage)
+		# Второй удар — тоже атака игрока, поэтому критический удар может усилить и его.
+		CombatEffects.try_critical(enemy as Node2D, _nunchaku_damage, item_count("critical_hit"))
 
 
 func _finish_attack() -> void:
@@ -901,7 +903,8 @@ func add_item(item_id: String) -> void:
 	Items.apply(self, item_id)
 	item_added.emit(item_id, int(items[item_id]))
 	_show_item_pickup(item_id)
-	GameManager.show_message("Предмет: %s (x%d)" % [Items.display_name(item_id), int(items[item_id])])
+	GameManager.show_message("Предмет: %s (x%d, редкость %d)" % [
+		Items.display_name(item_id), int(items[item_id]), Items.rarity(item_id)])
 
 func item_count(item_id: String) -> int:
 	return int(items.get(item_id, 0))
@@ -923,7 +926,7 @@ func _show_item_pickup(item_id: String) -> void:
 	label.position = Vector2(-90, 20)
 	label.size = Vector2(180, 20)
 	label.add_theme_font_size_override("font_size", 12)
-	label.add_theme_color_override("font_color", Color(1, 1, 1, 0.95))
+	label.add_theme_color_override("font_color", Items.rarity_color(Items.rarity(item_id)))
 	label.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.85))
 	label.add_theme_constant_override("shadow_offset_x", 1)
 	label.add_theme_constant_override("shadow_offset_y", 1)
@@ -965,6 +968,8 @@ func _on_attack_hit(area: Area2D) -> void:
 	var nunchaku := item_count("nunchaku")
 	if nunchaku > 0 and CombatEffects.roll_nunchaku(nunchaku):
 		_queue_nunchaku_swing(enemy, CombatEffects.nunchaku_extra_damage(damage, nunchaku))
+	# «Критический удар»: шанс складывается, дополнительный урон равен обычному.
+	CombatEffects.try_critical(enemy, damage, item_count("critical_hit"))
 
 ## «Яблоко Содома»: шанс 20% за копию вернуть половину полученного урона через 0.5 с.
 func _on_health_damage_taken(amount: int) -> void:

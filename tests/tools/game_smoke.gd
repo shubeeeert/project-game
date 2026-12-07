@@ -145,8 +145,8 @@ func _check_player() -> void:
 	_check(player.item_count("gamepad") == 2, "duplicate items must be counted")
 	_check(absf(player.stats.move_speed - 1.2) < 0.0001, "two gamepads must give move speed 1.20")
 	player.add_item("fire")
-	_check(player.stats.damage == 15.0, "Fire! must add 5 damage")
-	_check(hitbox != null and hitbox.damage == 15, "attack hitbox damage must follow item bonuses")
+	_check(player.stats.damage == 25.0, "Fire! must add 5 damage on top of two gamepads")
+	_check(hitbox != null and hitbox.damage == 25, "attack hitbox damage must follow item bonuses")
 	# Визуал меча: след и подсветка лезвия должны быть частью сцены игрока.
 	var trail = player.get_node_or_null("SwordTrail")
 	_check(trail != null, "player must have a sword trail node")
@@ -2201,8 +2201,10 @@ func _check_shop_item_tooltip() -> void:
 	if tooltip.is_visible_for(feature):
 		_check(tooltip._title_label.text == Items.display_name("fire"),
 			"shop tooltip must show the item name")
-		_check(tooltip._description_label.text == Items.description("fire"),
+		_check(tooltip._description_label.get_parsed_text() == Items.description("fire"),
 			"shop tooltip must show the item description")
+		_check(tooltip._description_label.text.contains("[color="),
+			"shop tooltip must highlight stacking values in green")
 		_check(tooltip._footer_label.text.contains(
 			str(game_manager.scaled_price(100))),
 			"shop tooltip must show the scaled item price")
@@ -2222,7 +2224,7 @@ func _check_shop_item_tooltip() -> void:
 	key._set_shop_hover(true)
 	_check(tooltip.is_visible_for(key)
 		and tooltip._title_label.text == "Ключ"
-		and not tooltip._description_label.text.is_empty(),
+		and not tooltip._description_label.get_parsed_text().is_empty(),
 		"hovering a shop key must show its description")
 	key._set_shop_hover(false)
 	key.free()
@@ -2257,7 +2259,7 @@ func _check_inventory_item_tooltip() -> void:
 			"hovering an inventory item must show the shared tooltip")
 		_check(tooltip._title_label.text == Items.display_name("fire"),
 			"inventory tooltip must show the item name")
-		_check(tooltip._description_label.text == Items.description("fire"),
+		_check(tooltip._description_label.get_parsed_text() == Items.description("fire"),
 			"inventory tooltip must show the same description as the shop")
 		_check(tooltip._footer_label.text.contains("x2"),
 			"inventory tooltip must show the item count")

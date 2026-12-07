@@ -66,7 +66,11 @@ func _build_label() -> void:
 	_label.position = Vector2(-72, 24)
 	_label.size = Vector2(144, 32)
 	_label.add_theme_font_size_override("font_size", 10)
-	_label.add_theme_color_override("font_color", Color(1, 1, 1, 0.92))
+	var item_id := String(data.get("reward_item_id", ""))
+	var label_color := Color(1, 1, 1, 0.92)
+	if item_id != "":
+		label_color = Items.rarity_color(Items.rarity(item_id))
+	_label.add_theme_color_override("font_color", label_color)
 	_label.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.8))
 	_label.add_theme_constant_override("shadow_offset_x", 1)
 	_label.add_theme_constant_override("shadow_offset_y", 1)
@@ -80,14 +84,20 @@ func _shop_tooltip_text() -> Dictionary:
 	match feature_kind:
 		"shop_good":
 			var title := Items.display_name(item_id) if item_id != "" else "Товар"
-			var description := Items.description(item_id)
+			var description := Items.bbcode_description(item_id)
 			if description == "":
 				description = "Случайный предмет из ассортимента магазина."
 			var price := GameManager.scaled_price(maxi(0, int(data.get("price", 100))))
+			var footer_parts: Array[String] = []
+			if item_id != "":
+				footer_parts.append("Редкость: %d" % Items.rarity(item_id))
+			if price > 0:
+				footer_parts.append("Цена: %d монет" % price)
 			return {
 				"title": title,
 				"description": description,
-				"footer": "Цена: %d монет" % price if price > 0 else "",
+				"footer": "\n".join(footer_parts),
+				"rarity": Items.rarity(item_id) if item_id != "" else 0,
 			}
 		"shop_key":
 			var key_price := GameManager.scaled_price(maxi(0, int(data.get("price", 50))))
@@ -95,6 +105,7 @@ func _shop_tooltip_text() -> Dictionary:
 				"title": "Ключ",
 				"description": "Открывает сундук с наградой. Ключ расходуется при открытии.",
 				"footer": "Цена: %d монет" % key_price if key_price > 0 else "",
+				"rarity": 0,
 			}
 	return {}
 
@@ -112,7 +123,8 @@ func _set_shop_hover(hovered: bool) -> void:
 		self,
 		String(content.get("title", "")),
 		String(content.get("description", "")),
-		String(content.get("footer", ""))
+		String(content.get("footer", "")),
+		int(content.get("rarity", 0))
 	)
 
 func _hide_shop_tooltip() -> void:
@@ -250,7 +262,7 @@ func _activate(body: Node2D) -> void:
 func _pick_up(body: Node2D) -> void:
 	var reward_item_id := String(data.get("reward_item_id", ""))
 	if reward_item_id == "":
-		reward_item_id = Items.random_item_id()
+		reward_item_id = Items.random_item_id(body)
 	var claimed_id := String(data.get("item_id", data.get("id", "")))
 	MapGenerator.mark_item_claimed(claimed_id)
 	if body.has_method("add_item"):
@@ -288,7 +300,8 @@ func _open_chest(body: Node2D) -> void:
 	if String(data.get("rarity", "common")) == "rare":
 		_grant_xp(body, 3)
 	# Сундук всегда выдаёт случайный предмет вместе с монетами (дубликаты разрешены).
-	var dropped_item := Items.random_item_id()
+	# «Счастливая подкова» повышает шанс 3 и 4 редкости в момент открытия.
+	var dropped_item := Items.random_item_id(body)
 	if body.has_method("add_item"):
 		body.add_item(dropped_item)
 	GameManager.show_message("Сокровище: +%d монет, +%d HP, предмет: %s" % [
@@ -302,7 +315,7 @@ func _try_buy(body: Node2D) -> void:
 
 	var reward_item_id := String(data.get("reward_item_id", ""))
 	if reward_item_id == "":
-		reward_item_id = Items.random_item_id()
+		reward_item_id = Items.random_item_id(body)
 	if body.has_method("add_item"):
 		body.add_item(reward_item_id)
 

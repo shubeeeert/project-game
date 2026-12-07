@@ -162,6 +162,7 @@ func _refresh_items(player) -> void:
 		_items_row.add_child(icon)
 		var count_label := _make_status_label("x%d" % count)
 		count_label.add_theme_font_size_override("font_size", 14)
+		count_label.add_theme_color_override("font_color", Items.rarity_color(Items.rarity(item_id)))
 		_items_row.add_child(count_label)
 
 ## Инвентарь использует то же окно описания, что и магазин.
