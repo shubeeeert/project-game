@@ -192,10 +192,10 @@ func _style_panel(panel: PanelContainer) -> void:
 	style.border_color = Color(0.12, 0.72, 0.84, 0.55)
 	style.set_border_width_all(2)
 	style.set_corner_radius_all(20)
-	style.set_content_margin_left(34)
-	style.set_content_margin_right(34)
-	style.set_content_margin_top(30)
-	style.set_content_margin_bottom(30)
+	style.set_content_margin(SIDE_LEFT, 34)
+	style.set_content_margin(SIDE_RIGHT, 34)
+	style.set_content_margin(SIDE_TOP, 30)
+	style.set_content_margin(SIDE_BOTTOM, 30)
 	panel.add_theme_stylebox_override("panel", style)
 
 func _show_panel(panel: Control) -> void:
