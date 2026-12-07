@@ -8,12 +8,13 @@ const DASH_DURATION: float = 0.24
 func _init() -> void:
 	skill_id = SkillLibrary.WIND_DASH
 	skill_name = "Рывок ветра"
-	description = "Рывок на 4 клетки сквозь врагов и препятствия. 1 сек неуязвимости. Урон: (20% + 15% за уровень) × число задетых врагов."
-	cooldown = 5.0
+	flavor = "Быстрый рывок"
+	description = "Рывок на 4 клетки сквозь врагов и препятствия. 1 сек неуязвимости. Урон: (50% + 15% за уровень) × число задетых врагов.\nПерезарядка - 4 сек"
+	cooldown = 4.0
 	elements = [Elements.WIND]
 
 func damage_multiplier() -> float:
-	return 0.2 + 0.15 * float(level)
+	return 0.5 + 0.15 * float(level)
 
 func _execute(user: Node2D) -> void:
 	if user == null or not user.has_method("start_dash"):
@@ -28,7 +29,9 @@ func _execute(user: Node2D) -> void:
 	user.add_child(tracker)
 
 	user.grant_invincibility(1.0)
-	user.start_dash(direction, DASH_CELLS * 64.0, DASH_DURATION)
+	if not user.start_dash(direction, DASH_CELLS * 64.0, DASH_DURATION):
+		tracker.queue_free()
+		return
 	if user.get_parent() != null and user.get_parent() is Node2D:
 		SkillVisuals.burst(user.get_parent() as Node2D, user.global_position,
 			Elements.color(Elements.WIND), 26.0, 0.3)

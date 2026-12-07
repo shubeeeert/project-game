@@ -1,7 +1,7 @@
 extends "res://tests/framework/test_case.gd"
 
-## Проверки системы навыков: четыре навыка, формулы урона, кулдауны,
-## четыре слота, улучшение дубликатов и запрет замены.
+## Проверки системы навыков: восемь навыков по две стихии, формулы урона,
+## кулдауны, четыре слота, улучшение дубликатов и запрет замены.
 
 func run() -> void:
 	assert_eq(Elements.ALL.size(), 4, "four elements must exist")
@@ -11,47 +11,81 @@ func run() -> void:
 		"element lookup must reject wind")
 	assert_true(InputMap.has_action("4"), "fourth skill hotkey must be registered")
 
-	assert_eq(SkillLibrary.ids().size(), 4, "exactly four skills must be defined")
+	assert_eq(SkillLibrary.ids().size(), 8, "exactly eight skills must be defined")
+	for element in Elements.ALL:
+		assert_eq(SkillLibrary.skills_for_element(element).size(), 2,
+			"every element must have two skills")
 	_test_reference_document()
 	var stats := PlayerStats.new()
 	stats.damage = 10.0
+
 	var fireball := SkillLibrary.create(SkillLibrary.FIREBALL)
 	assert_eq(fireball.level, 1, "new skills must start at level 1")
-	assert_eq(fireball.damage_for(stats), 15, "fireball level 1 damage (150% of player damage)")
-	assert_eq(fireball.cooldown, 10.0, "fireball cooldown")
+	assert_eq(fireball.damage_for(stats), 20, "fireball level 1 damage (200% of player damage)")
+	assert_eq(fireball.cooldown, 8.0, "fireball cooldown")
 	assert_eq(fireball.get_elements(), [Elements.FIRE], "fireball must be fire")
-	assert_eq(fireball.radius_cells(), 0.0, "skills without an area must have zero radius")
+	assert_eq(fireball.radius_cells(), 1.0, "fireball level 1 radius must be 1 cell")
+
+	var fire_bind := SkillLibrary.create(SkillLibrary.FIRE_BIND)
+	assert_eq(fire_bind.damage_for(stats), 11, "fire bind level 1 damage (105% of player damage)")
+	assert_eq(fire_bind.cooldown, 8.0, "fire bind cooldown")
+	assert_eq(fire_bind.get_elements(), [Elements.FIRE], "fire bind must be fire")
+
 	var ice := SkillLibrary.create(SkillLibrary.ICE_SLASH)
-	assert_eq(ice.damage_for(stats), 10, "ice slash level 1 damage (100% of player damage)")
-	assert_eq(ice.cooldown, 10.0, "ice slash cooldown")
+	assert_eq(ice.damage_for(stats), 14, "ice slash level 1 damage (140% of player damage)")
+	assert_eq(ice.cooldown, 5.0, "ice slash cooldown")
 	assert_eq(ice.get_elements(), [Elements.ICE], "ice slash must be ice")
 
+	var ice_lance := SkillLibrary.create(SkillLibrary.ICE_LANCE)
+	assert_eq(ice_lance.damage_for(stats), 26, "ice lance level 1 damage (260% of player damage)")
+	assert_eq(ice_lance.cooldown, 12.0, "ice lance cooldown")
+	assert_eq(ice_lance.get_elements(), [Elements.ICE], "ice lance must be ice")
+
 	var wind := SkillLibrary.create(SkillLibrary.WIND_DASH)
-	assert_eq(wind.damage_for(stats), 4, "wind dash level 1 damage (35% of player damage per hit)")
-	assert_eq(wind.damage_for(stats, 3), 11, "wind dash damage must multiply by enemies hit")
-	assert_eq(wind.cooldown, 5.0, "wind dash cooldown")
+	assert_eq(wind.damage_for(stats), 7, "wind dash level 1 damage (65% of player damage per hit)")
+	assert_eq(wind.damage_for(stats, 3), 20, "wind dash damage must multiply by enemies hit")
+	assert_eq(wind.cooldown, 4.0, "wind dash cooldown")
 	assert_eq(wind.get_elements(), [Elements.WIND], "wind dash must be wind")
 
+	var tornado := SkillLibrary.create(SkillLibrary.TORNADO)
+	assert_eq(tornado.damage_for(stats), 8, "tornado level 1 damage per second (75% of player damage)")
+	assert_eq(tornado.cooldown, 12.0, "tornado cooldown")
+	assert_eq(tornado.get_elements(), [Elements.WIND], "tornado must be wind")
+	assert_eq(tornado.radius_cells(), 2.0, "tornado radius must be 2 cells")
+
 	var earth := SkillLibrary.create(SkillLibrary.EARTH_PULSE)
-	assert_eq(earth.damage_for(stats), 13, "earth pulse level 1 damage (125% of player damage)")
-	assert_eq(earth.cooldown, 15.0, "earth pulse cooldown")
+	assert_eq(earth.damage_for(stats), 30, "earth pulse level 1 damage (300% of player damage)")
+	assert_eq(earth.cooldown, 12.0, "earth pulse cooldown")
 	assert_eq(earth.get_elements(), [Elements.EARTH], "earth pulse must be earth")
 	assert_eq(earth.radius_cells(), 2.0, "earth pulse level 1 radius must be 2 cells")
 
+	var wall := SkillLibrary.create(SkillLibrary.EARTH_WALL)
+	assert_eq(wall.damage_for(stats), 20, "earth wall level 1 damage (200% of player damage)")
+	assert_eq(wall.cooldown, 10.0, "earth wall cooldown")
+	assert_eq(wall.get_elements(), [Elements.EARTH], "earth wall must be earth")
+
 	fireball.upgrade()
-	assert_eq(fireball.damage_for(stats), 18, "fireball level 2 damage (180% of player damage)")
+	assert_eq(fireball.damage_for(stats), 25, "fireball level 2 damage (250% of player damage)")
+	fire_bind.upgrade()
+	assert_eq(fire_bind.damage_for(stats), 13, "fire bind level 2 damage (130% of player damage)")
 	ice.upgrade()
-	assert_eq(ice.damage_for(stats), 12, "ice slash level 2 damage (120% of player damage)")
+	assert_eq(ice.damage_for(stats), 16, "ice slash level 2 damage (160% of player damage)")
+	ice_lance.upgrade()
+	assert_eq(ice_lance.damage_for(stats), 30, "ice lance level 2 damage (300% of player damage)")
 	wind.upgrade()
-	assert_eq(wind.damage_for(stats), 5, "wind dash level 2 damage (50% of player damage per hit)")
+	assert_eq(wind.damage_for(stats), 8, "wind dash level 2 damage (80% of player damage per hit)")
+	tornado.upgrade()
+	assert_eq(tornado.damage_for(stats), 10, "tornado level 2 damage per second (100% of player damage)")
 	earth.upgrade()
-	assert_eq(earth.damage_for(stats), 15, "earth pulse level 2 damage (150% of player damage)")
+	assert_eq(earth.damage_for(stats), 33, "earth pulse level 2 damage (330% of player damage)")
 	assert_eq(earth.radius_cells(), 2.5, "earth pulse level 2 radius must grow by 25%")
 	earth.upgrade()
 	assert_eq(earth.radius_cells(), 3.0, "earth pulse level 3 radius must grow by another 25%")
+	wall.upgrade()
+	assert_eq(wall.damage_for(stats), 25, "earth wall level 2 damage (250% of player damage)")
 
 	stats.damage = 20.0
-	assert_eq(fireball.damage_for(stats), 36, "skill damage must scale with player damage")
+	assert_eq(fireball.damage_for(stats), 50, "skill damage must scale with player damage")
 	stats.damage = 10.0
 
 	var offer := SkillLibrary.offer(null)
@@ -91,18 +125,22 @@ func run() -> void:
 	stats.free()
 
 
-## Справочник должен перечислять все способности по порядку и совпадать с
-## текущим реестром. Если добавить навык без перегенерации файла, тест упадёт.
+## Справочник должен перечислять все способности по группам стихий и совпадать
+## с текущим реестром. Если добавить навык без перегенерации файла, тест упадёт.
 func _test_reference_document() -> void:
 	var expected := SkillLibrary.reference_text()
-	assert_true(expected.contains("1. \"Огненный шар\""),
+	assert_true(expected.contains("1. \"Огненный шар\". Описание: \"Поджигающий шар огня\""),
 		"reference must number the first ability")
-	for i in range(SkillLibrary.ALL.size()):
-		var skill := SkillLibrary.create(StringName(SkillLibrary.ALL[i]))
-		assert_true(expected.contains("%d. \"%s\"" % [i + 1, skill.skill_name]),
-			"reference must list ability %d with its number" % (i + 1))
-		assert_true(expected.contains(skill.description),
-			"reference must include the description of %s" % skill.skill_name)
+	for element in Elements.ALL:
+		var group: Array = SkillLibrary.skills_for_element(element)
+		for i in range(group.size()):
+			var skill := SkillLibrary.create(StringName(group[i]))
+			assert_true(expected.contains("%d. \"%s\". Описание: \"%s\"" % [
+				i + 1, skill.skill_name, skill.flavor,
+			]), "reference must list ability %d of %s" % [i + 1, element])
+			for line in skill.description.split("\n"):
+				assert_true(expected.contains("   %s" % line),
+					"reference must include the description of %s" % skill.skill_name)
 	assert_true(FileAccess.file_exists(SkillLibrary.REFERENCE_PATH),
 		"ability reference file must exist")
 	assert_eq(FileAccess.get_file_as_string(SkillLibrary.REFERENCE_PATH), expected,

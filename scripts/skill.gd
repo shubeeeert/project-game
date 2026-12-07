@@ -4,6 +4,8 @@ class_name Skill
 # ⭐ БАЗОВЫЕ СВОЙСТВА
 @export var skill_id: StringName = &"unnamed"
 @export var skill_name: String = "Unnamed Skill"
+## Короткая фраза-описание для справочника и карточек навыков.
+@export var flavor: String = ""
 @export var description: String = ""
 @export var cooldown: float = 5.0
 @export var elements: Array = []

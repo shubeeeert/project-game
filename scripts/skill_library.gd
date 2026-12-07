@@ -1,40 +1,88 @@
 class_name SkillLibrary
 extends RefCounted
 
-## Реестр доступных навыков. библиотека создаёт новый Resource для каждого
+## Реестр доступных навыков. Библиотека создаёт новый Resource для каждого
 ## слота/предложения — уровни и кулдауны не должны делиться между слотами.
 
 const FireballSkill = preload("res://scripts/skills/fireball_skill.gd")
+const FireBindSkill = preload("res://scripts/skills/fire_bind_skill.gd")
 const IceSlashSkill = preload("res://scripts/skills/ice_slash_skill.gd")
+const IceLanceSkill = preload("res://scripts/skills/ice_lance_skill.gd")
 const WindDashSkill = preload("res://scripts/skills/wind_dash_skill.gd")
+const TornadoSkill = preload("res://scripts/skills/tornado_skill.gd")
 const EarthPulseSkill = preload("res://scripts/skills/earth_pulse_skill.gd")
+const EarthWallSkill = preload("res://scripts/skills/earth_wall_skill.gd")
 
 const FIREBALL: StringName = &"fireball"
+const FIRE_BIND: StringName = &"fire_bind"
 const ICE_SLASH: StringName = &"ice_slash"
+const ICE_LANCE: StringName = &"ice_lance"
 const WIND_DASH: StringName = &"wind_dash"
+const TORNADO: StringName = &"tornado"
 const EARTH_PULSE: StringName = &"earth_pulse"
+const EARTH_WALL: StringName = &"earth_wall"
 
-const ALL: Array = [FIREBALL, ICE_SLASH, WIND_DASH, EARTH_PULSE]
+## Порядок элементов и навыков внутри элемента задаёт порядок в справочнике.
+const BY_ELEMENT: Dictionary = {
+	Elements.FIRE: [FIREBALL, FIRE_BIND],
+	Elements.ICE: [ICE_SLASH, ICE_LANCE],
+	Elements.WIND: [WIND_DASH, TORNADO],
+	Elements.EARTH: [EARTH_PULSE, EARTH_WALL],
+}
+
+const ALL: Array = [
+	FIREBALL, FIRE_BIND,
+	ICE_SLASH, ICE_LANCE,
+	WIND_DASH, TORNADO,
+	EARTH_PULSE, EARTH_WALL,
+]
 
 ## Справочник способностей. Файл генерируется из этого реестра, поэтому новые
 ## навыки автоматически попадают в него с очередным номером.
 const REFERENCE_PATH: String = "res://способности.txt"
+
+const REFERENCE_GROUPS: Dictionary = {
+	Elements.FIRE: "Скиллы огня:",
+	Elements.ICE: "Скиллы льда:",
+	Elements.WIND: "Скиллы ветра:",
+	Elements.EARTH: "Скиллы земли:",
+}
+
+const REFERENCE_RULES: String = """У каждой способности свой стихийный урон. Взаимодействия стихийных способностей:
+*Огненный урон поджигает - поджог длится 5 сек, наносит 25% урона игрока каждую секунду.
+*Ледяной урон обмораживает - все действия врага замедляются на 30%.
+*Огненный урон по обмороженному врагу сразу снимет обморожение и нанесет двойной урон.
+*Ледяной урон по горящему врагу сразу снимет поджог и нанесет двойной урон.
+*Ветряной урон по обмороженному врагу заморозит врага на 1 сек (заморозка - полное оглушение).
+*Ветряной урон по горящему врагу обновит действие горения, а также подожжет ближайших врагов."""
 
 
 static func ids() -> Array:
 	return ALL.duplicate()
 
 
+static func skills_for_element(element: StringName) -> Array:
+	return Array(BY_ELEMENT.get(element, [])).duplicate()
+
+
 static func create(skill_id: StringName) -> Skill:
 	match skill_id:
 		FIREBALL:
 			return FireballSkill.new()
+		FIRE_BIND:
+			return FireBindSkill.new()
 		ICE_SLASH:
 			return IceSlashSkill.new()
+		ICE_LANCE:
+			return IceLanceSkill.new()
 		WIND_DASH:
 			return WindDashSkill.new()
+		TORNADO:
+			return TornadoSkill.new()
 		EARTH_PULSE:
 			return EarthPulseSkill.new()
+		EARTH_WALL:
+			return EarthWallSkill.new()
 	return FireballSkill.new()
 
 
@@ -43,8 +91,8 @@ static func display_name(skill_id: StringName) -> String:
 	return skill.skill_name
 
 
-## Полный текст справочника. Нумерация идёт по порядку SkillLibrary.ALL,
-## поэтому новая способность получает следующий свободный номер.
+## Полный текст справочника. Навыки сгруппированы по стихиям, внутри каждой
+## группы нумерация начинается с единицы.
 static func reference_text() -> String:
 	var lines := PackedStringArray()
 	var keys := PackedStringArray()
@@ -57,13 +105,28 @@ static func reference_text() -> String:
 	])
 	lines.append("Файл создаётся автоматически из scripts/skill_library.gd и обновляется при добавлении способностей.")
 	lines.append("")
-	for i in range(ALL.size()):
-		var skill := create(StringName(ALL[i]))
-		lines.append("%d. \"%s\"" % [i + 1, skill.skill_name])
-		lines.append("   %s" % skill.description)
-		if i < ALL.size() - 1:
-			lines.append("")
+	lines.append_array(REFERENCE_RULES.split("\n"))
 	lines.append("")
+
+	var group_index := 0
+	for element in Elements.ALL:
+		var group: Array = BY_ELEMENT.get(element, [])
+		if group.is_empty():
+			continue
+		if group_index > 0:
+			lines.append("")
+			lines.append("")
+		group_index += 1
+		lines.append(String(REFERENCE_GROUPS.get(element, "Скиллы:")))
+		for i in range(group.size()):
+			if i > 0:
+				lines.append("")
+			var skill := create(StringName(group[i]))
+			lines.append("%d. \"%s\". Описание: \"%s\"" % [
+				i + 1, skill.skill_name, skill.flavor,
+			])
+			for body_line in skill.description.split("\n"):
+				lines.append("   %s" % body_line)
 	return "\n".join(lines)
 
 

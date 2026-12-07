@@ -42,6 +42,7 @@ var _dash_time_left: float = 0.0
 var _dash_mask_before: int = 0
 var _dash_hits: Dictionary = {}
 var _dash_trail_timer: float = 0.0
+var _invisibility_tween: Tween = null
 
 
 # ============================================
@@ -711,9 +712,22 @@ func grant_invincibility(duration: float) -> void:
 		health.grant_invincibility(duration)
 
 
-func start_dash(direction: Vector2, distance: float, duration: float) -> void:
-	if is_dead or is_falling or is_dashing:
+## «Огненные путы»: игрок на время исчезает и становится неуязвимым.
+func start_invisibility(duration: float) -> void:
+	if is_dead or is_falling:
 		return
+	grant_invincibility(duration)
+	if _invisibility_tween != null and _invisibility_tween.is_valid():
+		_invisibility_tween.kill()
+	_invisibility_tween = create_tween()
+	_invisibility_tween.tween_property(self, "modulate:a", 0.0, 0.08)
+	_invisibility_tween.tween_interval(maxf(0.0, duration - 0.16))
+	_invisibility_tween.tween_property(self, "modulate:a", 1.0, 0.08)
+
+
+func start_dash(direction: Vector2, distance: float, duration: float) -> bool:
+	if is_dead or is_falling or is_dashing:
+		return false
 	_reset_combo()
 	if is_attacking:
 		_kill_attack_tweens()
@@ -738,6 +752,13 @@ func start_dash(direction: Vector2, distance: float, duration: float) -> void:
 	collision_mask = 0
 	if animated_sprite.animation != "walk":
 		animated_sprite.play("walk")
+	return true
+
+
+## Досрочно завершить рывок (ледяное копьё при попадании во врага).
+func cancel_dash() -> void:
+	if is_dashing:
+		_finish_dash()
 
 
 func _update_dash(delta: float) -> void:

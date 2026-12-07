@@ -63,15 +63,17 @@ var _burn_dps: float = 0.0
 var _burn_time_left: float = 0.0
 var _burn_accum: float = 0.0
 
-# Стихийные статусы: обморожение (-25% ко всем действиям) и заморозка.
+# Стихийные статусы: обморожение (-30% ко всем действиям), заморозка и обездвиживание.
 const BURN_DURATION: float = 5.0
 const CHILL_DURATION: float = 3.0
 const FREEZE_DURATION: float = 1.0
-const CHILL_SPEED_MULTIPLIER: float = 0.75
+const ROOT_DURATION: float = 1.5
+const CHILL_SPEED_MULTIPLIER: float = 0.70
 
 var _chill_time_left: float = 0.0
 var _freeze_time_left: float = 0.0
 var _stun_time_left: float = 0.0
+var _root_time_left: float = 0.0
 
 func _ready() -> void:
 	add_to_group("enemy")
@@ -227,7 +229,7 @@ func set_action_delay(delay: float) -> void:
 func can_act() -> bool:
 	return not is_action_delayed and not is_frozen()
 
-## Множитель скорости действий: обморожение замедляет на 25%.
+## Множитель скорости действий: обморожение замедляет на 30%.
 func action_speed() -> float:
 	if is_frozen():
 		return 0.0
@@ -239,7 +241,7 @@ func action_delta(delta: float) -> float:
 	return delta * action_speed()
 
 func current_move_speed() -> float:
-	if is_stunned():
+	if is_stunned() or is_rooted():
 		return 0.0
 	return move_speed * action_speed()
 
@@ -290,6 +292,7 @@ func _respawn() -> void:
 	remove_chill()
 	_freeze_time_left = 0.0
 	_stun_time_left = 0.0
+	_root_time_left = 0.0
 	contact_hitbox.damage = contact_damage
 	sprite.modulate = Color.WHITE
 	# Позиция изменилась — старый маршрут больше не актуален.
@@ -353,7 +356,17 @@ func remove_burn() -> void:
 func is_burning() -> bool:
 	return _burn_time_left > 0.0
 
-## Обморожение: все действия и перемещение врага замедляются на 25%.
+func burn_dps() -> float:
+	return _burn_dps
+
+## Ветер по горящему врагу обновляет горение, не меняя его силу.
+func refresh_burn(duration: float = BURN_DURATION) -> void:
+	if _burn_time_left <= 0.0 or is_respawning or health.is_dead():
+		return
+	_burn_time_left = maxf(_burn_time_left, duration)
+	_refresh_status_tint()
+
+## Обморожение: все действия и перемещение врага замедляются на 30%.
 func apply_chill(duration: float = CHILL_DURATION) -> void:
 	if is_respawning or health.is_dead():
 		return
@@ -375,6 +388,15 @@ func freeze(duration: float = FREEZE_DURATION) -> void:
 
 func is_frozen() -> bool:
 	return _freeze_time_left > 0.0
+
+## Обездвиживание: враг не может двигаться, но сохраняет способность атаковать.
+func apply_root(duration: float = ROOT_DURATION) -> void:
+	if duration <= 0.0 or is_respawning or health == null or health.is_dead():
+		return
+	_root_time_left = maxf(_root_time_left, duration)
+
+func is_rooted() -> bool:
+	return _root_time_left > 0.0
 
 ## Краткое оглушение от попадания мечом: враг не двигается и не наносит
 ## контактный урон, пока действует оглушение.
@@ -432,6 +454,8 @@ func _process_statuses(delta: float) -> void:
 		_chill_time_left = maxf(0.0, _chill_time_left - delta)
 	if _freeze_time_left > 0.0:
 		_freeze_time_left = maxf(0.0, _freeze_time_left - delta)
+	if _root_time_left > 0.0:
+		_root_time_left = maxf(0.0, _root_time_left - delta)
 	_refresh_status_tint()
 
 func _process_burn(delta: float) -> void:

@@ -7,12 +7,13 @@ const ARC: float = PI * 0.75
 func _init() -> void:
 	skill_id = SkillLibrary.ICE_SLASH
 	skill_name = "Ледяной взмах"
-	description = "Взмах на 3 клетки. Обморожение замедляет врагов на 25%. Урон: 80% + 20% за уровень."
-	cooldown = 10.0
+	flavor = "Леденящий удар"
+	description = "Взмах на 3 клетки. Обморожение замедляет врагов на 30%. Урон: 120% + 20% за уровень. Перезарядка - 5 сек"
+	cooldown = 5.0
 	elements = [Elements.ICE]
 
 func damage_multiplier() -> float:
-	return 0.8 + 0.2 * float(level)
+	return 1.2 + 0.2 * float(level)
 
 func _execute(user: Node2D) -> void:
 	if user == null:

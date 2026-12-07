@@ -755,30 +755,38 @@ func _check_skills_and_elements() -> void:
 	_check(not a.is_burning(), "ice must remove burn")
 	_check(not a.is_chilled(), "ice must not chill a burning target")
 
-	# Поджог + ветер: поджечь остальные цели этой атаки.
+	# Поджог + ветер: обновить горение цели и поджечь остальные цели этой атаки.
 	a.apply_burn(10.0, 5.0)
+	a._burn_time_left = 1.0
 	ElementalReactions.apply_attack(a, [Elements.WIND], 5, [a, b])
+	_check(a.is_burning() and a._burn_time_left > 4.9,
+		"wind must refresh burn on the target")
 	_check(b.is_burning(), "wind must spread burn to other enemies of the same attack")
+	_check(absf(b.burn_dps() - 10.0) < 0.001,
+		"spread burn must keep the original burn damage")
 
 	# Поджог + земля: снять поджог.
 	b.apply_burn(10.0, 5.0)
 	ElementalReactions.apply_attack(b, [Elements.EARTH], 5)
 	_check(not b.is_burning(), "earth must remove burn")
 
-	# Обморожение: -25% скорости действий; ветер по замороженному — заморозка.
+	# Обморожение: -30% скорости действий; ветер по замороженному — заморозка.
 	b.apply_chill(3.0)
-	_check(absf(b.action_speed() - 0.75) < 0.0001, "chill must slow actions by 25%")
+	_check(absf(b.action_speed() - 0.70) < 0.0001, "chill must slow actions by 30%")
 	ElementalReactions.apply_attack(b, [Elements.WIND], 5)
 	_check(b.is_frozen(), "wind vs chilled target must freeze it for 1 second")
 	_check(b.action_speed() == 0.0, "freeze must stop all actions")
+	var hp_before_fire: int = b.health.current_health
 	ElementalReactions.apply_attack(b, [Elements.FIRE], 5)
+	_check(b.health.current_health == hp_before_fire - 10,
+		"fire vs chilled target must deal 2x damage")
 	_check(not b.is_chilled(), "fire must remove chill")
 
 	room.free()
 
 
-## Непосредственный вызов всех четырёх навыков: проверяем урон, статусы,
-## снаряд, мгновенные области и то, что рывок не бьёт до своего окончания.
+## Непосредственный вызов всех восьми навыков: проверяем урон, статусы,
+## снаряд, мгновенные области, рывки, торнадо и стену.
 func _check_skill_execution() -> void:
 	var player_scene: PackedScene = load("res://scenes/player.tscn")
 	var enemy_scene: PackedScene = load("res://scenes/enemies/Enemy.tscn")
@@ -821,6 +829,8 @@ func _check_skill_execution() -> void:
 	_check(target.health.current_health == hp_before - fireball.damage_for(user),
 		"fireball blast must deal player-scaled damage")
 	_check(target.is_burning(), "fireball blast must apply burn")
+	_check(absf(target.burn_dps() - user.stats.damage * 0.25) < 0.001,
+		"burn must deal 25% of player damage per second")
 
 	# Ледяной взмах: 3 клетки, обычный урон и обморожение.
 	target.remove_burn()
@@ -868,6 +878,93 @@ func _check_skill_execution() -> void:
 	# Три врага стоят на траектории рывка: урон умножается на их количество.
 	_check(wind_target.health.current_health == wind_hp_before - wind.damage_for(user, 3),
 		"wind dash must multiply player-scaled damage by the number of enemies hit")
+
+	# Огненные путы: урон по области базовой атаки, обездвиживание и исчезновение.
+	wind_target.global_position = Vector2(2000, 2000)
+	target.remove_burn()
+	target.remove_chill()
+	user.global_position = Vector2.ZERO
+	target.global_position = Vector2(48, 0)
+	var bind := SkillLibrary.create(SkillLibrary.FIRE_BIND)
+	var bind_hp: int = target.health.current_health
+	bind.use(user)
+	_check(target.health.current_health == bind_hp - bind.damage_for(user),
+		"fire bind must damage enemies inside basic attack range")
+	_check(target.is_rooted(), "fire bind must root enemies")
+	_check(user.health._invincibility_timer >= 0.9,
+		"fire bind must make the player invincible for one second")
+	_check(user._invisibility_tween != null,
+		"fire bind must start the invisibility effect")
+
+	# Ледяное копьё: останавливается на первом враге и отбрасывает игрока назад.
+	target.remove_burn()
+	target.remove_chill()
+	user.global_position = Vector2.ZERO
+	target.global_position = Vector2(96, 0)
+	var lance := SkillLibrary.create(SkillLibrary.ICE_LANCE)
+	var lance_hp: int = target.health.current_health
+	lance.use(user)
+	_check(user.is_dashing, "ice lance must start a dash")
+	var lance_guard := 0
+	while user.is_dashing and lance_guard < 20:
+		user._update_dash(0.03)
+		lance_guard += 1
+	_check(not user.is_dashing, "ice lance must stop after hitting an enemy")
+	_check(target.health.current_health == lance_hp - lance.damage_for(user),
+		"ice lance must deal player-scaled damage to the first enemy")
+	_check(user.knockback_velocity.x < -0.1,
+		"ice lance must bounce the player backwards")
+
+	# Торнадо: тянет врагов за собой и наносит урон раз в полсекунды.
+	target.remove_burn()
+	target.remove_chill()
+	user.global_position = Vector2.ZERO
+	target.global_position = Vector2(220, 0)
+	var tornado := SkillLibrary.create(SkillLibrary.TORNADO)
+	var tornado_hp: int = target.health.current_health
+	tornado.use(user)
+	var tornado_script = load("res://scripts/skills/tornado_effect.gd")
+	var tornado_effect = null
+	for child in room.get_children():
+		if child.get_script() == tornado_script:
+			tornado_effect = child
+	_check(tornado_effect != null, "tornado must spawn a moving effect")
+	if tornado_effect != null:
+		for i in range(6):
+			tornado_effect._physics_process(0.1)
+		_check(target.health.current_health < tornado_hp,
+			"tornado must damage enemies inside its radius")
+		_check(target.knockback_velocity.length() > 0.1,
+			"tornado must pull enemies with it")
+		tornado_effect.queue_free()
+
+	# Стена: блокирует снаряды слоем 128, затем летит и сбивает врагов.
+	target.remove_burn()
+	target.remove_chill()
+	user.global_position = Vector2.ZERO
+	user.set("aim_direction", Vector2.RIGHT)
+	target.global_position = Vector2(200, 0)
+	var wall := SkillLibrary.create(SkillLibrary.EARTH_WALL)
+	var wall_hp: int = target.health.current_health
+	wall.use(user)
+	var wall_script = load("res://scripts/skills/earth_wall_effect.gd")
+	var wall_effect = null
+	for child in room.get_children():
+		if child.get_script() == wall_script:
+			wall_effect = child
+	_check(wall_effect != null, "earth wall must spawn a wall")
+	if wall_effect != null:
+		_check((wall_effect.collision_layer & ProjectileWallRule.ROOM_WALL_LAYER) != 0,
+			"earth wall must block enemy projectiles on the room wall layer")
+		wall_effect._physics_process(1.01)
+		_check(not wall_effect._charging, "earth wall must fly forward after one second")
+		for i in range(4):
+			wall_effect._physics_process(0.05)
+		_check(target.health.current_health == wall_hp - wall.damage_for(user),
+			"flying earth wall must deal player-scaled damage")
+		_check(target.knockback_velocity.x > 0.1,
+			"flying earth wall must push enemies forward")
+		wall_effect.queue_free()
 
 	room.free()
 

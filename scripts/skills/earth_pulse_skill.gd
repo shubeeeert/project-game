@@ -7,12 +7,13 @@ const RADIUS_GROWTH_PER_LEVEL: float = 0.25
 func _init() -> void:
 	skill_id = SkillLibrary.EARTH_PULSE
 	skill_name = "Сила земли"
-	description = "Волна камней радиусом 2 клетки (+25% за уровень). Снимает поджог. Урон: 100% + 25% за уровень."
-	cooldown = 15.0
+	flavor = "Ударная волна"
+	description = "Волна камней радиусом 2 клетки (+25% радиуса за уровень). Урон: 270% + 30% за уровень.\nПерезарядка - 12 сек."
+	cooldown = 12.0
 	elements = [Elements.EARTH]
 
 func damage_multiplier() -> float:
-	return 1.0 + 0.25 * float(level)
+	return 2.7 + 0.3 * float(level)
 
 ## Радиус растёт на 25% базового значения за каждый уровень после первого.
 func radius_multiplier() -> float:

@@ -5,16 +5,17 @@ extends RefCounted
 ##
 ## Правила из ТЗ:
 ##   поджог + лёд → снять поджог, не накладывать обморожение, урон x2;
-##   поджог + ветер → поджечь остальные цели этой же атаки;
+##   поджог + ветер → обновить горение цели и поджечь остальные цели атаки;
 ##   поджог + земля → снять поджог;
-##   обморожение + огонь → снять обморожение;
+##   обморожение + огонь → снять обморожение, урон x2;
 ##   обморожение + ветер → заморозка на 1 сек;
 ##   обморожение + земля → без синергии.
 
 const BURN_DURATION: float = 5.0
 const CHILL_DURATION: float = 3.0
 const FREEZE_DURATION: float = 1.0
-const SPREAD_BURN_DPS_FACTOR: float = 0.20
+## Поджог наносит 25% урона игрока в секунду.
+const BURN_DPS_FACTOR: float = 0.25
 
 ## Применяет урон и стихии к цели. affected_enemies — все цели текущей атаки,
 ## используется синергией «поджог + ветер». Возвращает фактически нанесённый урон.
@@ -31,8 +32,8 @@ static func apply_attack(target: Node2D, elements: Array, damage: int,
 	var wind := Elements.has(elements, Elements.WIND)
 	var earth := Elements.has(elements, Elements.EARTH)
 
-	# Лёд по горящему врагу наносит x2 вместо обычного урона.
-	var multiplier: float = 2.0 if has_burn and ice else 1.0
+	# Встречные стихии: лёд по горящему и огонь по обмороженному бьют вдвое.
+	var multiplier: float = 2.0 if (has_burn and ice) or (has_chill and fire) else 1.0
 	var final_damage := int(round(float(damage) * multiplier))
 	if final_damage > 0:
 		_damage(target, final_damage)
@@ -42,7 +43,12 @@ static func apply_attack(target: Node2D, elements: Array, damage: int,
 		if ice:
 			_call(target, "remove_burn", [])
 		if wind:
-			_spread_burn(target, affected_enemies, damage, source)
+			# Горение самой цели продлевается, соседние цели загораются.
+			var spread_dps := _call_float(target, "burn_dps")
+			if spread_dps <= 0.0:
+				spread_dps = _burn_dps_for(source, damage, burn_dps)
+			_call(target, "refresh_burn", [BURN_DURATION])
+			_spread_burn(target, affected_enemies, spread_dps, source)
 		if earth:
 			_call(target, "remove_burn", [])
 
@@ -55,7 +61,7 @@ static func apply_attack(target: Node2D, elements: Array, damage: int,
 	# Собственные эффекты стихий атаки.
 	var alive := _is_alive(target)
 	if alive and fire:
-		var dps: float = burn_dps if burn_dps > 0.0 else maxf(2.0, float(maxi(damage, 0)) * 0.25)
+		var dps := _burn_dps_for(source, damage, burn_dps)
 		_call(target, "apply_burn", [dps, BURN_DURATION])
 	if alive and ice and not (has_burn and ice):
 		_call(target, "apply_chill", [CHILL_DURATION])
@@ -72,9 +78,32 @@ static func _damage(target: Node2D, amount: int) -> void:
 		target.take_damage(amount)
 
 
+## Сила поджога: 25% урона игрока в секунду, если источник его знает.
+static func _burn_dps_for(source: Node2D, damage: int, burn_dps: float) -> float:
+	if burn_dps > 0.0:
+		return burn_dps
+	var player_damage := _player_damage_of(source)
+	if player_damage > 0.0:
+		return maxf(1.0, player_damage * BURN_DPS_FACTOR)
+	return maxf(2.0, float(maxi(damage, 0)) * BURN_DPS_FACTOR)
+
+
+static func _player_damage_of(source: Node) -> float:
+	if source == null or not is_instance_valid(source):
+		return 0.0
+	var stats = source.get("stats")
+	if stats is Object:
+		var value = stats.get("damage")
+		if value is int or value is float:
+			return maxf(0.0, float(value))
+	var direct = source.get("damage")
+	if direct is int or direct is float:
+		return maxf(0.0, float(direct))
+	return 0.0
+
+
 static func _spread_burn(target: Node2D, affected_enemies: Array,
-		damage: int, source: Node2D) -> void:
-	var dps: float = maxf(3.0, float(maxi(damage, 0)) * SPREAD_BURN_DPS_FACTOR)
+		dps: float, source: Node2D) -> void:
 	for other in affected_enemies:
 		if not is_instance_valid(other) or other == target or not (other is Node2D):
 			continue
@@ -103,6 +132,15 @@ static func _call_bool(target: Object, method: String) -> bool:
 	if target == null or not target.has_method(method):
 		return false
 	return bool(target.call(method))
+
+
+static func _call_float(target: Object, method: String) -> float:
+	if target == null or not target.has_method(method):
+		return 0.0
+	var value = target.call(method)
+	if value is int or value is float:
+		return float(value)
+	return 0.0
 
 
 static func _is_alive(target: Node) -> bool:

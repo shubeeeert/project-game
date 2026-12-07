@@ -29,9 +29,13 @@ const COLOR_WARNING: Color = Color(1.0, 0.45, 0.42)
 ## Короткие описания для карточек: только суть навыка, без формул роста.
 const SHORT_DESCRIPTIONS: Dictionary = {
 	SkillLibrary.FIREBALL: "Поджигающий огненный шар",
+	SkillLibrary.FIRE_BIND: "Огненные путы и обездвиживание",
 	SkillLibrary.ICE_SLASH: "Обмораживающий удар льда",
+	SkillLibrary.ICE_LANCE: "Ледяной рывок-копьё",
 	SkillLibrary.WIND_DASH: "Мгновенный рывок",
+	SkillLibrary.TORNADO: "Торнадо, уносящее врагов",
 	SkillLibrary.EARTH_PULSE: "Ударная волна",
+	SkillLibrary.EARTH_WALL: "Стена, сбивающая врагов",
 }
 
 
