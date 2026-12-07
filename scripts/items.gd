@@ -26,10 +26,10 @@ const RARITY_WEIGHTS: Array = [55.0, 30.0, 10.0, 5.0]
 const HORSESHOE_RARITY_BONUS: float = 0.25
 
 const RARITY_COLORS: Dictionary = {
-	1: Color(0.80, 0.82, 0.86, 1.0),
-	2: Color(0.42, 0.86, 0.48, 1.0),
-	3: Color(0.38, 0.64, 1.0, 1.0),
-	4: Color(0.88, 0.55, 1.0, 1.0),
+	1: Color(0.72, 0.74, 0.78, 1.0),
+	2: Color(0.35, 0.85, 0.40, 1.0),
+	3: Color(0.77, 0.48, 1.00, 1.0),
+	4: Color(1.00, 0.80, 0.25, 1.0),
 }
 
 const DEFINITIONS: Dictionary = {

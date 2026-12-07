@@ -82,6 +82,7 @@ func _on_first_frame() -> void:
 	_check_room_clear_reward()
 	_check_shop_key_purchase()
 	_check_shop_item_tooltip()
+	_check_ground_item_tooltip()
 	_check_inventory_item_tooltip()
 	var sample := _find_floor_with_lock()
 	if sample.is_empty():
@@ -2195,7 +2196,7 @@ func _check_shop_item_tooltip() -> void:
 	})
 	root.add_child(feature)
 	feature.set_process(false)
-	feature._set_shop_hover(true)
+	feature._set_feature_hover(true)
 	_check(tooltip.is_visible_for(feature),
 		"hovering a shop item must show the shared tooltip")
 	if tooltip.is_visible_for(feature):
@@ -2212,7 +2213,7 @@ func _check_shop_item_tooltip() -> void:
 			and tooltip._panel.size.y > 60.0
 			and tooltip._panel.size.y < 600.0,
 			"shop tooltip must wrap long descriptions inside a readable panel")
-	feature._set_shop_hover(false)
+	feature._set_feature_hover(false)
 	_check(not tooltip._panel.visible,
 		"leaving a shop item must hide the shared tooltip")
 	feature.free()
@@ -2221,13 +2222,48 @@ func _check_shop_item_tooltip() -> void:
 	key.setup("shop_key", {"item_id": "smoke_shop_tooltip_key", "price": 50})
 	root.add_child(key)
 	key.set_process(false)
-	key._set_shop_hover(true)
+	key._set_feature_hover(true)
 	_check(tooltip.is_visible_for(key)
 		and tooltip._title_label.text == "Ключ"
 		and not tooltip._description_label.get_parsed_text().is_empty(),
 		"hovering a shop key must show its description")
-	key._set_shop_hover(false)
+	key._set_feature_hover(false)
 	key.free()
+
+## Предмет, лежащий на земле, показывает то же окно описания, что магазин
+## и инвентарь, независимо от комнаты.
+func _check_ground_item_tooltip() -> void:
+	var tooltip = root.get_node_or_null("/root/ItemTooltip")
+	var feature_script = load("res://scripts/room_feature.gd")
+	if tooltip == null or feature_script == null:
+		_check(false, "ground item tooltip check requires ItemTooltip and RoomFeature")
+		return
+
+	var pickup = feature_script.new()
+	pickup.setup("pickup", {
+		"item_id": "smoke_ground_tooltip",
+		"reward_item_id": "critical_hit",
+	})
+	root.add_child(pickup)
+	pickup.set_process(false)
+	pickup._set_feature_hover(true)
+	_check(tooltip.is_visible_for(pickup),
+		"hovering a ground item must show the shared tooltip")
+	if tooltip.is_visible_for(pickup):
+		_check(tooltip._title_label.text == Items.display_name("critical_hit"),
+			"ground tooltip must show the item name")
+		_check(tooltip._description_label.get_parsed_text() == Items.description("critical_hit"),
+			"ground tooltip must show the item description")
+		_check(tooltip._description_label.text.contains("[color="),
+			"ground tooltip must highlight stacking values in green")
+		_check(tooltip._footer_label.text.contains("Редкость: 4"),
+			"ground tooltip must show the item rarity")
+		_check(tooltip._title_label.get_theme_color("font_color") == Items.rarity_color(4),
+			"ground tooltip must color rarity 4 titles gold")
+	pickup._set_feature_hover(false)
+	_check(not tooltip._panel.visible,
+		"leaving a ground item must hide the shared tooltip")
+	pickup.free()
 
 ## Инвентарь использует то же окно описания, что и магазин.
 func _check_inventory_item_tooltip() -> void:

@@ -153,6 +153,16 @@ func _test_item_rarities() -> void:
 	assert_eq(Items.items_of_rarity(4), ["lucky_horseshoe", "critical_hit"],
 		"rarity 4 pool mismatch")
 
+	# Цвета редкостей: серый, зелёный, фиолетовый, золотой.
+	assert_eq(Items.rarity_color(1), Color(0.72, 0.74, 0.78, 1.0),
+		"rarity 1 must be gray")
+	assert_eq(Items.rarity_color(2), Color(0.35, 0.85, 0.40, 1.0),
+		"rarity 2 must be green")
+	assert_eq(Items.rarity_color(3), Color(0.77, 0.48, 1.00, 1.0),
+		"rarity 3 must be purple")
+	assert_eq(Items.rarity_color(4), Color(1.00, 0.80, 0.25, 1.0),
+		"rarity 4 must be gold")
+
 	# Базовые веса: 55% / 30% / 10% / 5%.
 	assert_eq(Items.RARITY_WEIGHTS, [55.0, 30.0, 10.0, 5.0], "base rarity weights mismatch")
 	assert_eq(Items.rarity_weights(0), [55.0, 30.0, 10.0, 5.0],
@@ -301,21 +311,37 @@ func _test_random_item() -> void:
 
 
 ## Файл предметов должен быть отсортирован по редкости, а описания не меняются:
-## проверяем только порядок и соответствие названий реестру.
+## проверяем порядок, названия и соответствие реестру. Поддерживаются как
+## секции «Редкость N:», так и явная пометка редкости в строке предмета.
 func _test_reference_file_order() -> void:
 	var text := FileAccess.get_file_as_string("res://предметы.txt")
 	assert_true(not text.is_empty(), "items reference file must be readable")
-	var regex := RegEx.new()
-	assert_eq(regex.compile("^\\d+\\.\\s+\"([^\"]+)\"\\s*:?\\s*[Рр]едкость\\s+(\\d+)"), OK,
-		"items reference regex must compile")
+	var header_regex := RegEx.new()
+	assert_eq(header_regex.compile("^\\s*[Рр]едкость\\s+(\\d+)\\s*:\\s*$"), OK,
+		"items reference header regex must compile")
+	var item_regex := RegEx.new()
+	assert_eq(item_regex.compile("^\\s*\\d+\\.\\s+\"([^\"]+)\"(.*)$"), OK,
+		"items reference item regex must compile")
+	var explicit_rarity_regex := RegEx.new()
+	assert_eq(explicit_rarity_regex.compile("[Рр]едкость\\s+(\\d+)"), OK,
+		"items reference rarity regex must compile")
+	var section_rarity := 0
 	var previous := 0
 	var found := 0
 	for line in text.split("\n"):
-		var match := regex.search(line)
-		if match == null:
+		var header_match := header_regex.search(line)
+		if header_match != null:
+			section_rarity = int(header_match.get_string(1))
 			continue
-		var item_name := match.get_string(1)
-		var item_rarity := int(match.get_string(2))
+		var item_match := item_regex.search(line)
+		if item_match == null:
+			continue
+		var item_name := item_match.get_string(1)
+		var item_rarity := section_rarity
+		var explicit_match := explicit_rarity_regex.search(item_match.get_string(2))
+		if explicit_match != null:
+			item_rarity = int(explicit_match.get_string(1))
+		assert_gt(float(item_rarity), 0.0, "items reference item %s must have a rarity" % item_name)
 		assert_ge(float(item_rarity), float(previous),
 			"items reference must be sorted by rarity (%s goes after rarity %d)" % [item_name, previous])
 		previous = item_rarity

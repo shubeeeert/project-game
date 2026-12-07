@@ -10,8 +10,8 @@ signal activated(kind: String)
 
 const PLAYER_COLLISION_LAYER: int = 4
 
-## Область наведения вокруг иконки товара: сама иконка и полка под ней.
-const SHOP_HOVER_RECT: Rect2 = Rect2(-22.0, -28.0, 44.0, 54.0)
+## Область наведения вокруг иконки предмета: сама иконка и подставка под ней.
+const ITEM_HOVER_RECT: Rect2 = Rect2(-22.0, -28.0, 44.0, 54.0)
 
 var feature_kind: String = "chest"
 var data: Dictionary = {}
@@ -38,17 +38,19 @@ func _ready() -> void:
 
 	body_entered.connect(_on_body_entered)
 	_build_label()
-	set_process(_is_shop_feature())
+	set_process(_is_hoverable_feature())
 	queue_redraw()
 
-## Товар магазина и ключ показывают описание при наведении курсора.
-func _is_shop_feature() -> bool:
-	return feature_kind == "shop_good" or feature_kind == "shop_key"
+## Товары магазина и предметы на земле показывают описание при наведении.
+func _is_hoverable_feature() -> bool:
+	return feature_kind == "shop_good" \
+		or feature_kind == "shop_key" \
+		or feature_kind == "pickup"
 
 func _process(_delta: float) -> void:
-	if _used or not _is_shop_feature():
+	if _used or not _is_hoverable_feature():
 		return
-	_set_shop_hover(_shop_hover_rect().has_point(get_global_mouse_position()))
+	_set_feature_hover(_feature_hover_rect().has_point(get_global_mouse_position()))
 
 func _item_tooltip() -> Node:
 	if not is_inside_tree():
@@ -77,9 +79,11 @@ func _build_label() -> void:
 	add_child(_label)
 
 # ============================================
-# ПОДСКАЗКА МАГАЗИНА
+# ПОДСКАЗКА ПРЕДМЕТА
 # ============================================
-func _shop_tooltip_text() -> Dictionary:
+## Данные для общего окна описания. Магазин, сокровищница и любой предмет
+## на земле используют один и тот же формат и узел /root/ItemTooltip.
+func _feature_tooltip_text() -> Dictionary:
 	var item_id := String(data.get("reward_item_id", ""))
 	match feature_kind:
 		"shop_good":
@@ -107,18 +111,32 @@ func _shop_tooltip_text() -> Dictionary:
 				"footer": "Цена: %d монет" % key_price if key_price > 0 else "",
 				"rarity": 0,
 			}
+		"pickup":
+			if item_id == "":
+				return {
+					"title": "ПРЕДМЕТ",
+					"description": "Случайный предмет.",
+					"footer": "",
+					"rarity": 0,
+				}
+			return {
+				"title": Items.display_name(item_id),
+				"description": Items.bbcode_description(item_id),
+				"footer": "Редкость: %d" % Items.rarity(item_id),
+				"rarity": Items.rarity(item_id),
+			}
 	return {}
 
-## Показывает или скрывает общее окно описания. Магазин и инвентарь
-## используют один и тот же узел /root/ItemTooltip.
-func _set_shop_hover(hovered: bool) -> void:
+## Показывает или скрывает общее окно описания. Один и тот же узел
+## используется магазином, инвентарём и предметами на земле.
+func _set_feature_hover(hovered: bool) -> void:
 	var tooltip := _item_tooltip()
 	if tooltip == null:
 		return
 	if not hovered:
 		tooltip.hide_for(self)
 		return
-	var content := _shop_tooltip_text()
+	var content := _feature_tooltip_text()
 	tooltip.show_custom(
 		self,
 		String(content.get("title", "")),
@@ -127,13 +145,13 @@ func _set_shop_hover(hovered: bool) -> void:
 		int(content.get("rarity", 0))
 	)
 
-func _hide_shop_tooltip() -> void:
+func _hide_feature_tooltip() -> void:
 	var tooltip := _item_tooltip()
 	if tooltip != null:
 		tooltip.hide_for(self)
 
-func _shop_hover_rect() -> Rect2:
-	return Rect2(global_position + SHOP_HOVER_RECT.position, SHOP_HOVER_RECT.size)
+func _feature_hover_rect() -> Rect2:
+	return Rect2(global_position + ITEM_HOVER_RECT.position, ITEM_HOVER_RECT.size)
 
 func _title() -> String:
 	match feature_kind:
@@ -260,6 +278,7 @@ func _activate(body: Node2D) -> void:
 
 ## Предмет из сокровищницы подбирается сразу, без ключа и без сундука.
 func _pick_up(body: Node2D) -> void:
+	_hide_feature_tooltip()
 	var reward_item_id := String(data.get("reward_item_id", ""))
 	if reward_item_id == "":
 		reward_item_id = Items.random_item_id(body)
@@ -321,7 +340,7 @@ func _try_buy(body: Node2D) -> void:
 
 	MapGenerator.mark_item_claimed(String(data.get("item_id", "")))
 	_used = true
-	_hide_shop_tooltip()
+	_hide_feature_tooltip()
 	GameManager.show_message("Куплено за %d: %s" % [price, Items.display_name(reward_item_id)])
 	activated.emit(feature_kind)
 	queue_free()
@@ -334,7 +353,7 @@ func _try_buy_key(_body: Node2D) -> void:
 	GameManager.add_key()
 	MapGenerator.mark_item_claimed(String(data.get("item_id", "")))
 	_used = true
-	_hide_shop_tooltip()
+	_hide_feature_tooltip()
 	GameManager.show_message("Ключ куплен за %d монет." % price)
 	activated.emit(feature_kind)
 	queue_free()
