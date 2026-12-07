@@ -29,11 +29,9 @@ var is_attacking: bool = false
 # РЫВОК ВЕТРА
 # ============================================
 const DASH_HIT_RADIUS: float = 34.0
-## Стены комнаты и невидимые блоки за её границей. Рывок проверяет только
-## этот слой: враги и препятствия остаются проходимыми.
-const DASH_WALL_LAYER: int = 128
-## При выталкивании после рывка нас интересуют только твёрдые объекты.
-const DASH_LAYER_MASK: int = 16 | 128
+## Камни, стены комнаты и невидимые блоки за её границей. Рывок проходит
+## сквозь врагов, но упирается в эти твёрдые слои.
+const DASH_SOLID_LAYER: int = 16 | 128
 ## Цвет следа рывка по умолчанию (ветер). Навык может передать свой цвет.
 const DEFAULT_DASH_TRAIL_COLOR: Color = Color(0.45, 1.0, 0.72, 1.0)
 
@@ -754,8 +752,8 @@ func start_dash(direction: Vector2, distance: float, duration: float,
 	_dash_trail_color = trail_color
 	velocity = Vector2.ZERO
 	knockback_velocity = Vector2.ZERO
-	# На время рывка тело не сталкивается с врагами и препятствиями.
-	# Стены проверяются отдельно через cast_motion и останавливают рывок.
+	# На время рывка тело не сталкивается с врагами. Камни и стены
+	# проверяются отдельно через cast_motion и останавливают рывок.
 	collision_mask = 0
 	if animated_sprite.animation != "walk":
 		animated_sprite.play("walk")
@@ -770,8 +768,8 @@ func cancel_dash() -> void:
 
 func _update_dash(delta: float) -> void:
 	var motion := _dash_direction * _dash_speed * delta
-	# Стены комнаты и невидимые блоки за её границей останавливают рывок.
-	var wall_fraction := _wall_safe_fraction(motion)
+	# Камни, стены комнаты и невидимые блоки за её границей останавливают рывок.
+	var wall_fraction := _solid_safe_fraction(motion)
 	global_position += motion * wall_fraction
 	_dash_time_left -= delta
 	_collect_dash_hits()
@@ -789,8 +787,8 @@ func _update_dash(delta: float) -> void:
 		_finish_dash()
 
 
-## Какая доля пути свободна до стены/блока. 1.0 — путь полностью свободен.
-func _wall_safe_fraction(motion: Vector2) -> float:
+## Какая доля пути свободна до камня/стены/блока. 1.0 — путь полностью свободен.
+func _solid_safe_fraction(motion: Vector2) -> float:
 	if motion.length_squared() <= 0.000001:
 		return 1.0
 	var space := get_world_2d().direct_space_state
@@ -800,7 +798,7 @@ func _wall_safe_fraction(motion: Vector2) -> float:
 	params.shape = body_shape.shape
 	params.transform = Transform2D(0.0, global_position)
 	params.motion = motion
-	params.collision_mask = DASH_WALL_LAYER
+	params.collision_mask = DASH_SOLID_LAYER
 	var result := space.cast_motion(params)
 	if result.size() < 2:
 		return 1.0
@@ -838,8 +836,8 @@ func _finish_dash() -> void:
 
 
 ## Если рывок закончился внутри камня/врага — ищем ближайшую свободную точку.
-## Стены и невидимые блоки за границей комнаты не пересекаются: кандидат
-## отбрасывается, если путь до него задевает слой 128.
+## Твёрдые препятствия и стены не пересекаются: кандидат отбрасывается, если
+## путь до него задевает слой камней или стен.
 func push_out_of_obstacles(direction: Vector2 = Vector2.ZERO) -> void:
 	var space := get_world_2d().direct_space_state
 	var shape := body_shape.shape
@@ -847,7 +845,7 @@ func push_out_of_obstacles(direction: Vector2 = Vector2.ZERO) -> void:
 		return
 	var params := PhysicsShapeQueryParameters2D.new()
 	params.shape = shape
-	params.collision_mask = DASH_LAYER_MASK
+	params.collision_mask = DASH_SOLID_LAYER
 
 	if _is_position_free(space, params, global_position):
 		return
@@ -876,9 +874,9 @@ func push_out_of_obstacles(direction: Vector2 = Vector2.ZERO) -> void:
 			candidates.append(offset)
 
 	for offset in candidates:
-		# Нельзя выталкивать игрока сквозь стену: путь до точки должен быть
-		# свободен от слоя стен, даже если сама точка уже за стеной.
-		if _wall_safe_fraction(offset) < 0.999:
+		# Нельзя выталкивать игрока сквозь камень или стену: путь до точки
+		# должен быть свободен от обоих слоёв, даже если сама точка уже за ними.
+		if _solid_safe_fraction(offset) < 0.999:
 			continue
 		if _is_position_free(space, params, global_position + offset):
 			global_position += offset
@@ -1079,6 +1077,14 @@ func _on_damage_taken(damage: int, hitbox: HitboxComponent, was_fatal: bool) -> 
 
 func _on_player_died() -> void:
 	is_dead = true
+	# Смерть может прервать рывок до восстановления маски. Возвращаем её,
+	# чтобы игрок не остался проходимым для камней и стен.
+	if is_dashing:
+		is_dashing = false
+		_dash_time_left = 0.0
+		collision_mask = _dash_mask_before
+		_dash_mask_before = 0
+		_dash_hits.clear()
 	_reset_combo()
 	_kill_attack_tweens()
 	sword_trail.reset()

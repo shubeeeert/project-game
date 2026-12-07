@@ -95,7 +95,8 @@ func _on_first_frame() -> void:
 		_check_boss_stairs(sample)
 	_check_enemy_counts_follow_difficulty()
 	await _check_camera_fixed_zoom()
-	await _check_dash_stops_at_walls()
+	await _check_dash_stops_at_solids()
+	await _check_obstacles_block_movement()
 	await _check_shape_door_clearance()
 	_check_floor_three_choice()
 	_finish()
@@ -717,13 +718,13 @@ func _check_skills_and_elements() -> void:
 	_check(manager.get_skill(1).level == 2, "duplicate must upgrade skill to level 2")
 	_check(manager.get_skill(2) == null, "duplicate must not take another slot")
 
-	# Рывок: неуязвимость, проход сквозь препятствия и возврат маски collide.
+	# Рывок: неуязвимость, проход сквозь врагов и остановка у препятствий.
 	var mask_before: int = player.collision_mask
 	player.grant_invincibility(1.0)
 	_check(player.health._invincibility_timer >= 0.99, "dash must grant 1s invincibility")
 	player.start_dash(Vector2.RIGHT, 256.0, 0.24)
 	_check(player.is_dashing, "dash must start")
-	_check(player.collision_mask == 0, "dash must ignore enemies and obstacles (walls stop it separately)")
+	_check(player.collision_mask == 0, "dash must ignore enemies (solids stop it separately)")
 	_check(not player.take_environment_damage(10), "dash must ignore obstacle damage")
 	for i in range(3):
 		player._update_dash(0.1)
@@ -972,9 +973,9 @@ func _check_skill_execution() -> void:
 	room.free()
 
 
-## Рывок ветра проходит сквозь врагов и препятствия, но стены комнаты и
-## невидимые блоки за её границей обязаны его останавливать.
-func _check_dash_stops_at_walls() -> void:
+## Рывок ветра проходит сквозь врагов, но камни и стены комнаты обязаны его
+## останавливать.
+func _check_dash_stops_at_solids() -> void:
 	var player_scene: PackedScene = load("res://scenes/player.tscn")
 	if player_scene == null:
 		_check(false, "dash wall check requires the player scene")
@@ -992,7 +993,7 @@ func _check_dash_stops_at_walls() -> void:
 	]
 	for spec in wall_specs:
 		_add_static_box(props, spec[0], spec[1], 128)
-	# Камень на пути рывка (слой препятствий 16) не должен его останавливать.
+	# Камень на пути рывка (слой препятствий 16) должен его остановить.
 	_add_static_box(props, Vector2(3130, -3000), Vector2(64, 200), 16)
 
 	# Даём физическому движку зарегистрировать новые тела.
@@ -1031,7 +1032,9 @@ func _check_dash_stops_at_walls() -> void:
 		_check(advanced, "wind dash must still reach the %s wall before stopping" % dash_case[0])
 		_check(not user.is_dashing, "wind dash must end after hitting the %s wall" % dash_case[0])
 
-	# Препятствие не останавливает рывок: путь 4 клетки проходимости.
+	# Камень (слой 16) останавливает рывок так же, как стена: игрок должен
+	# упереться в его левую грань, а не проскочить насквозь.
+	var rock_mask_before: int = user.collision_mask
 	user.global_position = Vector2(3000, -3000)
 	user.set("aim_direction", Vector2.RIGHT)
 	var obstacle_wind := SkillLibrary.create(SkillLibrary.WIND_DASH)
@@ -1040,10 +1043,17 @@ func _check_dash_stops_at_walls() -> void:
 	while user.is_dashing and obstacle_guard < 60:
 		user._update_dash(0.016)
 		obstacle_guard += 1
-	_check(absf(user.global_position.x - 3256.0) < 0.5,
-		"wind dash must pass through obstacles and land exactly 4 cells away")
+	var rock_limit: float = 3130.0 - 32.0 - 16.0
+	_check(user.global_position.x <= rock_limit + 0.5,
+		"wind dash must be stopped by a solid obstacle (x %.1f <= %.1f)"
+		% [user.global_position.x, rock_limit])
+	_check(user.global_position.x >= 3000.0 + 64.0,
+		"wind dash must still advance before hitting the obstacle")
+	_check(not user.is_dashing, "wind dash must end after hitting an obstacle")
+	_check(user.collision_mask == rock_mask_before,
+		"dash must restore collision mask after hitting an obstacle")
 	_check(absf(user.global_position.y + 3000.0) < 0.5,
-		"wind dash must not drift sideways in open space")
+		"wind dash must not drift sideways when stopped by an obstacle")
 
 	# В свободном пространстве рывок не должен сдвигать игрока вбок.
 	user.global_position = Vector2(3000, -2000)
@@ -1075,6 +1085,52 @@ func _add_static_box(parent: Node, at: Vector2, size: Vector2, layer: int) -> St
 	body.add_child(shape)
 	parent.add_child(body)
 	return body
+
+
+## Обычное движение (не рывок) тоже должно упираться в камень: и игрок,
+## и враг останавливаются у его грани, а не проходят насквозь.
+func _check_obstacles_block_movement() -> void:
+	var props := Node2D.new()
+	root.add_child(props)
+	var rock = load("res://scenes/obstacles/rock.tscn").instantiate()
+	rock.global_position = Vector2(400, 0)
+	props.add_child(rock)
+
+	var walker = load("res://scenes/player.tscn").instantiate()
+	walker.global_position = Vector2.ZERO
+	walker.set_physics_process(false)
+	props.add_child(walker)
+
+	var pursuer = load("res://scenes/enemies/Enemy.tscn").instantiate()
+	pursuer.global_position = Vector2.ZERO
+	pursuer.set_physics_process(false)
+	props.add_child(pursuer)
+
+	# Даём физическому движку зарегистрировать тела.
+	await physics_frame
+	await physics_frame
+
+	for i in range(180):
+		walker.velocity = Vector2(1200, 0)
+		walker.move_and_slide()
+	var player_limit: float = 400.0 - 32.0 - 16.0
+	_check(walker.global_position.x <= player_limit + 1.0,
+		"player walking must stop at a rock (%.1f <= %.1f)"
+		% [walker.global_position.x, player_limit])
+	_check(walker.global_position.x >= player_limit - 24.0,
+		"player walking must reach the rock before stopping")
+
+	for i in range(240):
+		pursuer.velocity = Vector2(900, 0)
+		pursuer.move_and_slide()
+	var enemy_limit: float = 400.0 - 32.0 - 15.0
+	_check(pursuer.global_position.x <= enemy_limit + 1.0,
+		"enemy walking must stop at a rock (%.1f <= %.1f)"
+		% [pursuer.global_position.x, enemy_limit])
+	_check(pursuer.global_position.x >= enemy_limit - 24.0,
+		"enemy walking must reach the rock before stopping")
+
+	props.free()
 
 
 func _check_special_rooms_no_enemies() -> void:
