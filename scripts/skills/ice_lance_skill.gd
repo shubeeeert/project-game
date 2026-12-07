@@ -20,7 +20,8 @@ func _execute(user: Node2D) -> void:
 	if user == null or not user.has_method("start_dash"):
 		return
 	var direction := _aim_of(user)
-	if not user.start_dash(direction, RANGE_CELLS * 64.0, DASH_DURATION):
+	if not user.start_dash(direction, RANGE_CELLS * 64.0, DASH_DURATION,
+			Elements.color(Elements.ICE)):
 		return
 
 	user.grant_invincibility(DASH_DURATION + 0.1)

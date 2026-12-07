@@ -906,6 +906,8 @@ func _check_skill_execution() -> void:
 	var lance_hp: int = target.health.current_health
 	lance.use(user)
 	_check(user.is_dashing, "ice lance must start a dash")
+	_check(user._dash_trail_color == Elements.color(Elements.ICE),
+		"ice lance dash trail must be ice blue, not wind green")
 	var lance_guard := 0
 	while user.is_dashing and lance_guard < 20:
 		user._update_dash(0.03)

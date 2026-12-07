@@ -34,6 +34,8 @@ const DASH_HIT_RADIUS: float = 34.0
 const DASH_WALL_LAYER: int = 128
 ## При выталкивании после рывка нас интересуют только твёрдые объекты.
 const DASH_LAYER_MASK: int = 16 | 128
+## Цвет следа рывка по умолчанию (ветер). Навык может передать свой цвет.
+const DEFAULT_DASH_TRAIL_COLOR: Color = Color(0.45, 1.0, 0.72, 1.0)
 
 var is_dashing: bool = false
 var _dash_direction: Vector2 = Vector2.ZERO
@@ -42,6 +44,7 @@ var _dash_time_left: float = 0.0
 var _dash_mask_before: int = 0
 var _dash_hits: Dictionary = {}
 var _dash_trail_timer: float = 0.0
+var _dash_trail_color: Color = DEFAULT_DASH_TRAIL_COLOR
 var _invisibility_tween: Tween = null
 
 
@@ -727,7 +730,8 @@ func start_invisibility(duration: float) -> void:
 	_invisibility_tween.tween_property(self, "modulate:a", 1.0, 0.08)
 
 
-func start_dash(direction: Vector2, distance: float, duration: float) -> bool:
+func start_dash(direction: Vector2, distance: float, duration: float,
+		trail_color: Color = DEFAULT_DASH_TRAIL_COLOR) -> bool:
 	if is_dead or is_falling or is_dashing:
 		return false
 	_reset_combo()
@@ -747,6 +751,7 @@ func start_dash(direction: Vector2, distance: float, duration: float) -> bool:
 	_dash_mask_before = collision_mask
 	_dash_hits.clear()
 	_dash_trail_timer = 0.0
+	_dash_trail_color = trail_color
 	velocity = Vector2.ZERO
 	knockback_velocity = Vector2.ZERO
 	# На время рывка тело не сталкивается с врагами и препятствиями.
@@ -776,7 +781,7 @@ func _update_dash(delta: float) -> void:
 		_dash_trail_timer = 0.04
 		var parent := get_parent()
 		if parent != null and parent is Node2D:
-			SkillVisuals.trail(parent as Node2D, global_position, Elements.color(Elements.WIND))
+			SkillVisuals.trail(parent as Node2D, global_position, _dash_trail_color)
 
 	if wall_fraction < 0.999:
 		_dash_time_left = 0.0

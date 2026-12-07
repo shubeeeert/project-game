@@ -29,7 +29,8 @@ func _execute(user: Node2D) -> void:
 	user.add_child(tracker)
 
 	user.grant_invincibility(1.0)
-	if not user.start_dash(direction, DASH_CELLS * 64.0, DASH_DURATION):
+	if not user.start_dash(direction, DASH_CELLS * 64.0, DASH_DURATION,
+			Elements.color(Elements.WIND)):
 		tracker.queue_free()
 		return
 	if user.get_parent() != null and user.get_parent() is Node2D:
