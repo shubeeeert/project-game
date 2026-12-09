@@ -1,112 +1,168 @@
 {
-  "duration_ms": 25170.098,
-  "executed": 15,
+  "duration_ms": 169686.224,
+  "executed": 23,
   "failed": 0,
   "status": "PASS",
   "tests": [
     {
-      "checks": 6770,
-      "duration_ms": 2304.416,
+      "checks": 30359,
+      "duration_ms": 14314.02,
       "failures": [],
       "name": "test_adapter",
       "passed": true
     },
     {
-      "checks": 3850,
-      "duration_ms": 826.73,
+      "checks": 9046,
+      "duration_ms": 5720.859,
       "failures": [],
       "name": "test_ai_models",
       "passed": true
     },
     {
+      "checks": 85,
+      "duration_ms": 5.612,
+      "failures": [],
+      "name": "test_bosses",
+      "passed": true
+    },
+    {
+      "checks": 75,
+      "duration_ms": 0.453,
+      "failures": [],
+      "name": "test_camera",
+      "passed": true
+    },
+    {
       "checks": 59,
-      "duration_ms": 2.936,
+      "duration_ms": 3.214,
       "failures": [],
       "name": "test_config",
       "passed": true
     },
     {
       "checks": 107,
-      "duration_ms": 3057.297,
+      "duration_ms": 14700.248,
       "failures": [],
       "name": "test_determinism",
       "passed": true
     },
     {
+      "checks": 44,
+      "duration_ms": 0.548,
+      "failures": [],
+      "name": "test_developer_tools",
+      "passed": true
+    },
+    {
+      "checks": 99,
+      "duration_ms": 1581.193,
+      "failures": [],
+      "name": "test_endless",
+      "passed": true
+    },
+    {
       "checks": 56,
-      "duration_ms": 2.551,
+      "duration_ms": 2.725,
       "failures": [],
       "name": "test_enemy_navigation",
       "passed": true
     },
     {
-      "checks": 5505,
-      "duration_ms": 627.474,
+      "checks": 33531,
+      "duration_ms": 7833.963,
       "failures": [],
       "name": "test_entities",
       "passed": true
     },
     {
-      "checks": 1653,
-      "duration_ms": 615.077,
+      "checks": 3661,
+      "duration_ms": 3910.416,
       "failures": [],
       "name": "test_graph_doors_locks",
       "passed": true
     },
     {
-      "checks": 17931,
-      "duration_ms": 780.781,
+      "checks": 148917,
+      "duration_ms": 6587.821,
       "failures": [],
       "name": "test_interiors",
       "passed": true
     },
     {
-      "checks": 1283,
-      "duration_ms": 2538.477,
+      "checks": 3485,
+      "duration_ms": 17001.356,
       "failures": [],
       "name": "test_items_stats",
       "passed": true
     },
     {
-      "checks": 90,
-      "duration_ms": 2690.052,
+      "checks": 187,
+      "duration_ms": 5.776,
+      "failures": [],
+      "name": "test_minimap",
+      "passed": true
+    },
+    {
+      "checks": 154,
+      "duration_ms": 18635.718,
       "failures": [],
       "name": "test_new_enemies",
       "passed": true
     },
     {
       "checks": 12,
-      "duration_ms": 8513.426,
+      "duration_ms": 58405.984,
       "failures": [],
       "name": "test_performance",
       "passed": true
     },
     {
       "checks": 17,
-      "duration_ms": 3.808,
+      "duration_ms": 3.927,
       "failures": [],
       "name": "test_rng",
       "passed": true
     },
     {
-      "checks": 8790,
-      "duration_ms": 2762.379,
+      "checks": 22947,
+      "duration_ms": 19450.32,
       "failures": [],
       "name": "test_room_adjacency",
       "passed": true
     },
     {
+      "checks": 3111,
+      "duration_ms": 166.083,
+      "failures": [],
+      "name": "test_room_shapes",
+      "passed": true
+    },
+    {
+      "checks": 33,
+      "duration_ms": 0.952,
+      "failures": [],
+      "name": "test_room_walls",
+      "passed": true
+    },
+    {
       "checks": 16,
-      "duration_ms": 69.278,
+      "duration_ms": 571.343,
       "failures": [],
       "name": "test_serialization",
       "passed": true
     },
     {
-      "checks": 38,
-      "duration_ms": 0.338,
+      "checks": 95,
+      "duration_ms": 1.237,
       "failures": [],
       "name": "test_skills",
+      "passed": true
+    },
+    {
+      "checks": 16,
+      "duration_ms": 0.05,
+      "failures": [],
+      "name": "test_xp_scaling",
       "passed": true
     }
   ]

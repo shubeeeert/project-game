@@ -1,0 +1,98 @@
+extends "res://scripts/enemy.gd"
+
+## Слайм-бомбер: подходит к игроку и взрывается после короткого запала.
+## Взрыв бьёт по площади; убить бомбера до взрыва безопаснее, чем ждать.
+## Запал замирает от оглушения и заморозки — у игрока есть окно на отход.
+
+const CELL: float = 64.0
+const TRIGGER_RANGE: float = 1.7 * CELL
+const FUSE_TIME: float = 0.9
+const EXPLOSION_RADIUS: float = 1.9 * CELL
+const EXPLOSION_DAMAGE: int = 24
+const EXPLOSION_COLOR: Color = Color(1.0, 0.45, 0.15)
+
+const SkillVisuals = preload("res://scripts/skill_visuals.gd")
+
+var _fuse_left: float = -1.0
+var _exploded: bool = false
+var _base_scale: Vector2 = Vector2.ONE
+var _pulse: float = 0.0
+
+func _ready() -> void:
+	super._ready()
+	_base_scale = sprite.scale
+
+func is_fuse_lit() -> bool:
+	return _fuse_left >= 0.0
+
+func _physics_process(delta: float) -> void:
+	if is_respawning:
+		return
+	_process_statuses(delta)
+	if is_action_delayed:
+		action_delay_timer -= action_delta(delta)
+		if action_delay_timer <= 0.0:
+			action_delay_timer = 0.0
+			is_action_delayed = false
+
+	var player := get_tree().get_first_node_in_group("player") as Node2D
+	velocity = Vector2.ZERO
+
+	if _fuse_left >= 0.0:
+		# Оглушение и заморозка ставят запал на паузу.
+		if not is_stunned() and not is_frozen():
+			_fuse_left -= action_delta(delta)
+			_pulse += delta
+		var t := 1.0 - clampf(_fuse_left / FUSE_TIME, 0.0, 1.0)
+		sprite.scale = _base_scale * (1.0 + 0.28 * t)
+		var blink := 0.5 + 0.5 * sin(_pulse * 26.0)
+		sprite.modulate = status_tint().lerp(Color(1.8, 0.35, 0.2), blink * 0.8 + 0.2)
+		if _fuse_left <= 0.0:
+			_explode()
+			return
+	elif can_act() and can_move and player != null and not is_stunned():
+		var dist := global_position.distance_to(player.global_position)
+		if dist <= TRIGGER_RANGE:
+			_light_fuse()
+		else:
+			velocity = _chase_velocity(player, delta)
+
+	velocity += knockback_velocity
+	if knockback_velocity.length() > 0.0:
+		knockback_velocity = knockback_velocity.lerp(Vector2.ZERO, 10.0 * delta)
+	move_and_slide()
+
+func _light_fuse() -> void:
+	if _fuse_left >= 0.0:
+		return
+	_fuse_left = FUSE_TIME
+	_pulse = 0.0
+	# Во время запала контактный урон выключен: угроза — сам взрыв.
+	if contact_hitbox != null:
+		contact_hitbox.damage = 0
+
+func _explode() -> void:
+	if _exploded:
+		return
+	_exploded = true
+	is_respawning = true
+	var room := get_parent() as Node2D
+	if room != null:
+		SkillVisuals.shockwave(room, global_position, EXPLOSION_COLOR, EXPLOSION_RADIUS)
+	var player := get_tree().get_first_node_in_group("player") as Node2D
+	if player != null and global_position.distance_to(player.global_position) <= EXPLOSION_RADIUS:
+		if player.has_method("take_environment_damage"):
+			player.take_environment_damage(scaled_damage(EXPLOSION_DAMAGE))
+	# Самоуничтожение засчитывается комнате, но наград за него не даём.
+	if persistent_death and room != null:
+		RoomManager.on_enemy_died()
+	queue_free()
+
+func _respawn() -> void:
+	super._respawn()
+	_fuse_left = -1.0
+	_exploded = false
+	_pulse = 0.0
+	sprite.scale = _base_scale
+	if contact_hitbox != null:
+		contact_hitbox.damage = contact_damage

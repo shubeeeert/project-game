@@ -53,6 +53,7 @@ const SUMMON_MAX: int = 2
 const SUMMON_WINDUP_TIME: float = 0.7
 const SUMMON_TYPES: Array[String] = [
 	"normal", "normal", "fast", "fast", "elite", "shooting", "jumping", "chaotic",
+	"bomber", "charger", "spinner",
 ]
 
 const COOLDOWN_MIN: float = 1.2

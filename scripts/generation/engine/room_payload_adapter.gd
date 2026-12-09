@@ -174,7 +174,7 @@ static func _enemies(room: Dictionary) -> Array:
 	var result: Array = []
 	for entry in room.get("entities", []):
 		var kind := String(entry.get("kind", ""))
-		if not kind in ["enemy", "elite", "fast", "miniboss", "boss", "normal", "shooting", "jumping", "chaotic"]:
+		if not kind in ["enemy", "elite", "fast", "miniboss", "boss", "normal", "shooting", "jumping", "chaotic", "bomber", "healer", "charger", "summoner", "spinner"]:
 			continue
 		var cell_value := _to_grid_cell(room, entry.get("cell", Types.cell(0, 0)))
 		if cell_value == Vector2i(-1, -1):
@@ -232,7 +232,7 @@ static func _enemy_type(entry: Dictionary) -> String:
 		return "boss"
 	if kind in ["miniboss", "elite"]:
 		return "elite"
-	if kind in ["shooting", "jumping", "chaotic"]:
+	if kind in ["shooting", "jumping", "chaotic", "bomber", "healer", "charger", "summoner", "spinner"]:
 		return kind
 	var tags: Array = entry.get("tags", [])
 	if tags.has("fast") or String(entry.get("type", "")) in ["bat", "charger"]:

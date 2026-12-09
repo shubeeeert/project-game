@@ -9,13 +9,22 @@ const Loader = preload("res://scripts/generation/engine/generation_data_loader.g
 const Adapter = preload("res://scripts/generation/engine/room_payload_adapter.gd")
 const EntityPools = preload("res://scripts/generation/entities/entity_pools.gd")
 const JumpingScript = preload("res://scripts/jumping_enemy.gd")
+const SummonerScript = preload("res://scripts/summoner_enemy.gd")
 const RoomGrid = preload("res://scripts/room_grid.gd")
 
-const NEW_KINDS: Array = ["shooting", "jumping", "chaotic"]
+const NEW_KINDS: Array = [
+	"shooting", "jumping", "chaotic",
+	"bomber", "healer", "charger", "summoner", "spinner",
+]
 const SCENES: Dictionary = {
 	"shooting": "res://scenes/enemies/ShootingEnemy.tscn",
 	"jumping": "res://scenes/enemies/JumpingEnemy.tscn",
 	"chaotic": "res://scenes/enemies/ChaoticEnemy.tscn",
+	"bomber": "res://scenes/enemies/BomberEnemy.tscn",
+	"healer": "res://scenes/enemies/HealerEnemy.tscn",
+	"charger": "res://scenes/enemies/ChargerEnemy.tscn",
+	"summoner": "res://scenes/enemies/SummonerEnemy.tscn",
+	"spinner": "res://scenes/enemies/SpinnerEnemy.tscn",
 }
 
 
@@ -27,6 +36,7 @@ func run() -> void:
 	_test_jump_distance()
 	_test_jump_over_obstacles()
 	_test_chaotic_wall_avoidance()
+	_test_unique_behaviors()
 	_test_generation_spawns_new_kinds()
 
 
@@ -50,15 +60,18 @@ func _test_adapter_mapping() -> void:
 		assert_eq(Adapter._enemy_type({"kind": kind}), kind,
 			"adapter must map kind %s to its own scene type" % kind)
 	# Фильтр _enemies пропускает новые виды.
-	var room := {
-		"entities": [
-			{"id": "e1", "kind": "shooting", "type": "shooting_enemy", "cell": {"x": 3, "y": 3}},
-			{"id": "e2", "kind": "jumping", "type": "jumping_enemy", "cell": {"x": 5, "y": 3}},
-			{"id": "e3", "kind": "chaotic", "type": "chaotic_enemy", "cell": {"x": 7, "y": 3}},
-		],
-	}
+	var entities: Array = []
+	for index in range(NEW_KINDS.size()):
+		entities.append({
+			"id": "e%d" % (index + 1),
+			"kind": NEW_KINDS[index],
+			"type": "%s_enemy" % NEW_KINDS[index],
+			"cell": {"x": index + 2, "y": 3},
+		})
+	var room := {"entities": entities}
 	var enemies: Array = Adapter._enemies(room)
-	assert_eq(enemies.size(), 3, "adapter must pass all three new kinds into payload")
+	assert_eq(enemies.size(), NEW_KINDS.size(),
+		"adapter must pass all new kinds into payload")
 
 
 func _test_scenes() -> void:
@@ -171,6 +184,36 @@ func _test_chaotic_wall_avoidance() -> void:
 	chaos.global_position = Vector2(-half_width + margin, -half_height + margin)
 	assert_eq(chaos.avoid_wall_direction(Vector2(-1.0, -1.0).normalized()), Vector2.ZERO,
 		"chaotic enemy in a corner must cancel a dash into both walls")
+	room.free()
+
+
+func _test_unique_behaviors() -> void:
+	var root := (Engine.get_main_loop() as SceneTree).root
+	var room := Node2D.new()
+	root.add_child(room)
+
+	# Бомбер зажигает запал после сближения.
+	var bomber = load(SCENES["bomber"]).instantiate()
+	room.add_child(bomber)
+	assert_false(bomber.is_fuse_lit(), "bomber must start with an unlit fuse")
+	bomber._light_fuse()
+	assert_true(bomber.is_fuse_lit(), "bomber must light its fuse on approach")
+
+	# Таран переходит в рывок с усиленным контактным уроном.
+	var charger = load(SCENES["charger"]).instantiate()
+	room.add_child(charger)
+	assert_false(charger.is_charging(), "charger must start in chase state")
+	charger._start_dash()
+	assert_true(charger.is_charging(), "charger must enter the dash state")
+	assert_eq(charger.contact_hitbox.damage, charger.scaled_damage(16),
+		"charger dash must use its dash contact damage")
+
+	# Призыватель начинает без миньонов.
+	var summoner = load(SCENES["summoner"]).instantiate()
+	room.add_child(summoner)
+	assert_eq(summoner.alive_minion_count(), 0,
+		"summoner must start without living minions")
+	assert_eq(SummonerScript.MAX_MINIONS, 4, "summoner must cap its minions at four")
 	room.free()
 
 

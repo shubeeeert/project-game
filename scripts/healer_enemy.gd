@@ -1,0 +1,118 @@
+extends "res://scripts/enemy.gd"
+
+## Слайм-лекарь: держится позади союзников и периодически лечит самого
+## раненого врага рядом. Сам не атакует на дистанции, поэтому его стоит
+## убивать первым, пока он поддерживает остальных.
+
+const CELL: float = 64.0
+const KEEP_MIN: float = 2.5 * CELL
+const KEEP_MAX: float = 4.5 * CELL
+const HEAL_RADIUS: float = 3.0 * CELL
+const HEAL_INTERVAL: float = 4.0
+const CAST_TIME: float = 0.5
+const HEAL_AMOUNT: int = 20
+const HEAL_COLOR: Color = Color(0.35, 1.0, 0.65, 0.9)
+
+const SkillVisuals = preload("res://scripts/skill_visuals.gd")
+
+var _heal_timer: float = 0.0
+var _cast_left: float = 0.0
+var _heal_target: Node2D = null
+var _base_scale: Vector2 = Vector2.ONE
+
+func _ready() -> void:
+	super._ready()
+	_base_scale = sprite.scale
+	_heal_timer = HEAL_INTERVAL * randf_range(0.6, 1.0)
+
+func _physics_process(delta: float) -> void:
+	if is_respawning:
+		return
+	_process_statuses(delta)
+	if is_action_delayed:
+		action_delay_timer -= action_delta(delta)
+		if action_delay_timer <= 0.0:
+			action_delay_timer = 0.0
+			is_action_delayed = false
+
+	var player := get_tree().get_first_node_in_group("player") as Node2D
+	velocity = Vector2.ZERO
+	if can_act() and player != null:
+		if _cast_left > 0.0:
+			if not is_stunned() and not is_frozen():
+				_cast_left -= action_delta(delta)
+			var t := 1.0 - clampf(_cast_left / CAST_TIME, 0.0, 1.0)
+			sprite.scale = _base_scale * (1.0 + 0.12 * sin(t * PI))
+			sprite.modulate = status_tint().lerp(Color(0.5, 1.4, 0.8), 0.55)
+			if _cast_left <= 0.0:
+				sprite.scale = _base_scale
+				sprite.modulate = status_tint()
+				_apply_heal()
+		else:
+			if can_move and not is_stunned():
+				var dist := global_position.distance_to(player.global_position)
+				if dist < KEEP_MIN:
+					var away := (global_position - player.global_position).normalized()
+					velocity = away * current_move_speed() * 0.9
+				elif dist > KEEP_MAX:
+					velocity = _chase_velocity(player, delta)
+			if not is_stunned() and not is_frozen():
+				_heal_timer -= action_delta(delta)
+				if _heal_timer <= 0.0:
+					var target := _find_heal_target()
+					if target != null:
+						_heal_target = target
+						_cast_left = CAST_TIME
+					else:
+						# Никого раненого рядом — проверим ещё раз чуть позже.
+						_heal_timer = 0.5
+
+	velocity += knockback_velocity
+	if knockback_velocity.length() > 0.0:
+		knockback_velocity = knockback_velocity.lerp(Vector2.ZERO, 10.0 * delta)
+	move_and_slide()
+
+## Ищет самого раненого союзника в радиусе лечения. Боссы и обычные враги
+## считаются союзниками, а сам лекарь себя не лечит.
+func _find_heal_target() -> Node2D:
+	var best: Node2D = null
+	var best_missing: int = 0
+	var room := get_parent()
+	for node in get_tree().get_nodes_in_group("enemy"):
+		if node == self or not (node is Node2D) or node.get_parent() != room:
+			continue
+		if node.is_respawning:
+			continue
+		var other_health = node.get("health")
+		if other_health == null or other_health.is_dead():
+			continue
+		var missing: int = int(other_health.max_health) - int(other_health.current_health)
+		if missing <= 0:
+			continue
+		if global_position.distance_to((node as Node2D).global_position) > HEAL_RADIUS:
+			continue
+		if missing > best_missing:
+			best_missing = missing
+			best = node as Node2D
+	return best
+
+func _apply_heal() -> void:
+	var target := _heal_target
+	_heal_target = null
+	_heal_timer = HEAL_INTERVAL
+	if not is_instance_valid(target):
+		return
+	var target_health = target.get("health")
+	if target_health == null or target_health.is_dead():
+		return
+	target_health.heal(HEAL_AMOUNT)
+	var room := get_parent() as Node2D
+	if room != null:
+		SkillVisuals.ring(room, target.global_position, HEAL_COLOR, 34.0, 0.45, 3.0)
+
+func _respawn() -> void:
+	super._respawn()
+	_cast_left = 0.0
+	_heal_target = null
+	sprite.scale = _base_scale
+	_heal_timer = HEAL_INTERVAL * randf_range(0.6, 1.0)

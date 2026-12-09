@@ -73,7 +73,12 @@ var enemy_scenes: Dictionary = {
 	"elite": preload("res://scenes/enemies/EliteEnemy.tscn"),
 	"shooting": preload("res://scenes/enemies/ShootingEnemy.tscn"),
 	"jumping": preload("res://scenes/enemies/JumpingEnemy.tscn"),
-	"chaotic": preload("res://scenes/enemies/ChaoticEnemy.tscn")
+	"chaotic": preload("res://scenes/enemies/ChaoticEnemy.tscn"),
+	"bomber": preload("res://scenes/enemies/BomberEnemy.tscn"),
+	"healer": preload("res://scenes/enemies/HealerEnemy.tscn"),
+	"charger": preload("res://scenes/enemies/ChargerEnemy.tscn"),
+	"summoner": preload("res://scenes/enemies/SummonerEnemy.tscn"),
+	"spinner": preload("res://scenes/enemies/SpinnerEnemy.tscn")
 }
 
 ## Босс выбирается по номеру этажа: 1 — Блёб, 2 — Раствор, 3 — Микросхема.

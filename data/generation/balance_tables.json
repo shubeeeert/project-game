@@ -10,6 +10,11 @@
     {"id": "shooting_enemy", "name": "Shooting Slime", "threat_cost": 4, "min_floor": 1, "max_floor": 3, "tags": ["ranged"], "spawn_weight": 0.8, "kind": "shooting"},
     {"id": "jumping_enemy", "name": "Jumping Slime", "threat_cost": 4, "min_floor": 1, "max_floor": 3, "tags": ["melee"], "spawn_weight": 0.8, "kind": "jumping"},
     {"id": "chaotic_enemy", "name": "Chaotic Slime", "threat_cost": 3, "min_floor": 1, "max_floor": 3, "tags": ["melee"], "spawn_weight": 0.9, "kind": "chaotic"},
+    {"id": "bomber_enemy", "name": "Bomber Slime", "threat_cost": 4, "min_floor": 1, "max_floor": 3, "tags": ["melee", "explosive"], "spawn_weight": 0.8, "kind": "bomber"},
+    {"id": "healer_enemy", "name": "Healer Slime", "threat_cost": 5, "min_floor": 1, "max_floor": 3, "tags": ["support"], "spawn_weight": 0.7, "kind": "healer"},
+    {"id": "charger_enemy", "name": "Charger Slime", "threat_cost": 5, "min_floor": 1, "max_floor": 3, "tags": ["fast", "melee"], "spawn_weight": 0.8, "kind": "charger"},
+    {"id": "summoner_enemy", "name": "Summoner Slime", "threat_cost": 6, "min_floor": 2, "max_floor": 3, "tags": ["ranged", "summoner"], "spawn_weight": 0.7, "kind": "summoner"},
+    {"id": "spinner_enemy", "name": "Spinner Slime", "threat_cost": 4, "min_floor": 1, "max_floor": 3, "tags": ["ranged"], "spawn_weight": 0.8, "kind": "spinner"},
     {"id": "miniboss_warden", "name": "Warden", "threat_cost": 16, "min_floor": 2, "max_floor": 3, "tags": ["miniboss", "elite"], "spawn_weight": 1.0, "kind": "miniboss"},
     {"id": "boss_basement", "name": "Basement Lord", "threat_cost": 30, "min_floor": 1, "max_floor": 3, "tags": ["boss"], "spawn_weight": 1.0, "kind": "boss"}
   ],

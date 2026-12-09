@@ -48,7 +48,7 @@ func _validate_endless_floor(generator: RefCounted, seed_value: int, floor_index
 			var kind := String(entity.get("kind", ""))
 			if kind == "boss":
 				boss_count += 1
-			elif kind in ["enemy", "elite", "fast", "normal", "shooting", "jumping", "chaotic", "miniboss"]:
+			elif kind in ["enemy", "elite", "fast", "normal", "shooting", "jumping", "chaotic", "miniboss", "bomber", "healer", "charger", "summoner", "spinner"]:
 				enemies += 1
 	assert_ge(float(treasures), 3.0, "%s must contain 3-4 TREASURE rooms" % label)
 	assert_le(float(treasures), 4.0, "%s must contain 3-4 TREASURE rooms" % label)

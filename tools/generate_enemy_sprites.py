@@ -45,7 +45,7 @@ def blob_points(rng, rx, ry, amp, spikes, squash_bottom):
     return pts
 
 
-def draw_slime(path, hue, rx, ry, amp, spikes, squash_bottom, eye_style, seed):
+def draw_slime(path, hue, rx, ry, amp, spikes, squash_bottom, eye_style, seed, accessory=""):
     rng = random.Random(seed)
     img = Image.new("RGBA", (SIZE, SIZE), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
@@ -99,8 +99,69 @@ def draw_slime(path, hue, rx, ry, amp, spikes, squash_bottom, eye_style, seed):
         r = rng.randint(8, 16)
         d.ellipse((CX + dx - r, CY + dy - r, CX + dx + r, CY + dy + r), fill=fill, outline=outline, width=4)
 
+    draw_accessory(d, rng, accessory, outline, fill, rx, ry)
+
     img.save(path)
     print("saved", path)
+
+
+def draw_accessory(d, rng, accessory, outline, fill, rx, ry):
+    """Уникальные детали поверх тела слайма: фитиль, крест, рога, глаз, шипы."""
+    if accessory == "fuse":
+        # Изогнутый фитиль с искрой на конце.
+        x0, y0 = CX + rx * 0.12, CY - ry * 0.92
+        pts = [(x0 + i * 7, y0 - i * 10 - (i % 2) * 5) for i in range(10)]
+        d.line(pts, fill=(38, 26, 20, 255), width=11, joint="curve")
+        sx, sy = pts[-1]
+        for r, color in ((26, (255, 170, 30, 70)), (16, (255, 210, 60, 150)), (8, (255, 250, 210, 255))):
+            d.ellipse((sx - r, sy - r, sx + r, sy + r), fill=color)
+    elif accessory == "cross":
+        # Белый медицинский крест на груди.
+        cx, cy = CX, CY + ry * 0.40
+        w, h = 18, 60
+        d.rounded_rectangle((cx - w, cy - h, cx + w, cy + h), radius=14,
+                            fill=(245, 255, 250, 235), outline=outline, width=5)
+        d.rounded_rectangle((cx - h, cy - w, cx + h, cy + w), radius=14,
+                            fill=(245, 255, 250, 235), outline=outline, width=5)
+    elif accessory == "horns":
+        # Два светлых рога, направленных вверх-наружу.
+        for sx in (-1, 1):
+            base_x = CX + sx * rx * 0.52
+            base_y = CY - ry * 0.72
+            tip_x = base_x + sx * 34
+            tip_y = CY - ry * 1.20
+            d.polygon([
+                (base_x - 24, base_y),
+                (base_x + 24, base_y),
+                (tip_x, tip_y),
+            ], fill=(225, 228, 255, 255), outline=outline, width=6)
+    elif accessory == "third_eye":
+        # Третий глаз на лбу и тонкое рунное кольцо вокруг тела.
+        ex, ey = CX, CY - ry * 0.38
+        d.ellipse((ex - 30, ey - 30, ex + 30, ey + 30),
+                  fill=(250, 245, 255, 255), outline=outline, width=6)
+        d.ellipse((ex - 13, ey - 13, ex + 13, ey + 13), fill=(120, 40, 210, 255))
+        d.ellipse((ex - 4, ey - 6, ex + 4, ey + 2), fill=(255, 255, 255, 230))
+        for i in range(0, 360, 30):
+            a = math.radians(i)
+            px = CX + math.cos(a) * rx * 1.14
+            py = CY + math.sin(a) * ry * 1.10
+            d.ellipse((px - 4, py - 4, px + 4, py + 4), fill=(220, 160, 255, 190))
+    elif accessory == "spikes":
+        # Металлические шипы по всему контуру.
+        for i in range(12):
+            a = math.tau * i / 12
+            bx = CX + math.cos(a) * rx * 0.92
+            by = CY + math.sin(a) * ry * 0.92
+            tx = CX + math.cos(a) * rx * 1.20
+            ty = CY + math.sin(a) * ry * 1.20
+            px = math.cos(a + math.pi * 0.5) * 15
+            py = math.sin(a + math.pi * 0.5) * 15
+            d.polygon([
+                (bx + px, by + py),
+                (bx - px, by - py),
+                (tx, ty),
+            ], fill=(205, 235, 255, 255), outline=outline, width=4)
 
 
 os.makedirs(OUT, exist_ok=True)
@@ -110,3 +171,20 @@ draw_slime(os.path.join(OUT, "jumping_enemy.png"), hue=0.33, rx=185, ry=140,
            amp=0.14, spikes=4, squash_bottom=0.70, eye_style="big", seed=22)
 draw_slime(os.path.join(OUT, "chaotic_enemy.png"), hue=0.05, rx=165, ry=160,
            amp=0.26, spikes=6, squash_bottom=0.88, eye_style="crazy", seed=33)
+
+# Пять новых видов: каждый получил свой цвет, силуэт и уникальную деталь.
+draw_slime(os.path.join(OUT, "bomber_enemy.png"), hue=0.01, rx=160, ry=150,
+           amp=0.10, spikes=4, squash_bottom=0.86, eye_style="angry", seed=44,
+           accessory="fuse")
+draw_slime(os.path.join(OUT, "healer_enemy.png"), hue=0.46, rx=150, ry=165,
+           amp=0.08, spikes=3, squash_bottom=0.90, eye_style="big", seed=55,
+           accessory="cross")
+draw_slime(os.path.join(OUT, "charger_enemy.png"), hue=0.62, rx=190, ry=130,
+           amp=0.12, spikes=4, squash_bottom=0.84, eye_style="angry", seed=66,
+           accessory="horns")
+draw_slime(os.path.join(OUT, "summoner_enemy.png"), hue=0.86, rx=150, ry=170,
+           amp=0.09, spikes=3, squash_bottom=0.90, eye_style="angry", seed=77,
+           accessory="third_eye")
+draw_slime(os.path.join(OUT, "spinner_enemy.png"), hue=0.13, rx=170, ry=170,
+           amp=0.22, spikes=8, squash_bottom=0.90, eye_style="crazy", seed=88,
+           accessory="spikes")

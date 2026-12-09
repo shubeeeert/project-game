@@ -22,8 +22,8 @@ func _test_sections() -> void:
 		"unknown section must fall back to its id")
 
 func _test_enemy_catalog() -> void:
-	assert_eq(DevTools.ENEMY_CATALOG.size(), 9, "nine enemy types must be spawnable")
-	assert_eq(DevTools.enemies(false).size(), 6, "six regular enemies must be listed")
+	assert_eq(DevTools.ENEMY_CATALOG.size(), 14, "fourteen enemy types must be spawnable")
+	assert_eq(DevTools.enemies(false).size(), 11, "eleven regular enemies must be listed")
 	assert_eq(DevTools.enemies(true).size(), 3, "three bosses must be listed")
 	assert_eq(DevTools.enemy_name("normal"), "Обычный", "normal enemy must have a name")
 	assert_eq(DevTools.enemy_name("boss2"), "Босс 2 — Раствор",

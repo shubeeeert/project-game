@@ -38,6 +38,14 @@ class NunchakuDummy extends Node2D:
 class InventoryProbe extends Node2D:
 	var items: Dictionary = {"fire": 2}
 
+## Приёмник урона от взрыва бомбера: заменяет настоящего игрока в проверке.
+class DamageProbe extends Node2D:
+	var environment_damage: int = 0
+
+	func take_environment_damage(amount: int) -> bool:
+		environment_damage += amount
+		return true
+
 var errors: Array[String] = []
 var checks: int = 0
 var _map = null
@@ -452,6 +460,11 @@ func _check_render_layers() -> void:
 		"res://scenes/enemies/ShootingEnemy.tscn",
 		"res://scenes/enemies/JumpingEnemy.tscn",
 		"res://scenes/enemies/ChaoticEnemy.tscn",
+		"res://scenes/enemies/BomberEnemy.tscn",
+		"res://scenes/enemies/HealerEnemy.tscn",
+		"res://scenes/enemies/ChargerEnemy.tscn",
+		"res://scenes/enemies/SummonerEnemy.tscn",
+		"res://scenes/enemies/SpinnerEnemy.tscn",
 	]
 	for path in enemy_paths:
 		var scene: PackedScene = load(path)
@@ -1387,6 +1400,96 @@ func _check_new_enemies() -> void:
 	chaos.global_position = Vector2(-RoomGrid.ROOM_WIDTH * 0.5 + wall_margin, player.global_position.y)
 	_check(chaos.avoid_wall_direction(Vector2.LEFT) == Vector2.ZERO,
 		"chaotic enemy near a wall must cancel a dash into it")
+
+	# Бомбер: зажигает запал рядом с целью и взрывается, нанося урон по площади.
+	# На время проверки подменяем игрока приёмником урона.
+	player.remove_from_group("player")
+	var probe := DamageProbe.new()
+	probe.add_to_group("player")
+	room.add_child(probe)
+	probe.global_position = player.global_position
+	var bomber = load("res://scenes/enemies/BomberEnemy.tscn").instantiate()
+	room.add_child(bomber)
+	bomber.global_position = probe.global_position + Vector2(80, 0)
+	bomber._physics_process(0.1)
+	_check(bomber.is_fuse_lit(), "bomber must light its fuse near the player")
+	var blast_damage: int = bomber.scaled_damage(24)
+	for i in range(12):
+		bomber._physics_process(0.1)
+		if bomber.is_queued_for_deletion():
+			break
+	_check(bomber.is_queued_for_deletion(), "bomber must self-destruct after its fuse")
+	_check(probe.environment_damage == blast_damage,
+		"bomber explosion must damage a nearby player (%d)" % probe.environment_damage)
+	probe.remove_from_group("player")
+	room.remove_child(probe)
+	probe.free()
+	player.add_to_group("player")
+
+	# Лекарь: лечит раненого союзника в радиусе трёх клеток.
+	var patient = load("res://scenes/enemies/Enemy.tscn").instantiate()
+	room.add_child(patient)
+	patient.global_position = player.global_position + Vector2(-250, 0)
+	patient.health.current_health = 40
+	var healer = load("res://scenes/enemies/HealerEnemy.tscn").instantiate()
+	room.add_child(healer)
+	healer.global_position = patient.global_position + Vector2(64, 0)
+	healer._heal_timer = 0.0
+	for i in range(10):
+		healer._physics_process(0.1)
+	_check(patient.health.current_health > 40,
+		"healer must heal a wounded ally within three cells")
+	_check(patient.health.current_health <= 60,
+		"healer must not overheal past its heal amount")
+
+	# Таран: после замаха переходит в рывок и быстро сокращает дистанцию.
+	var charger = load("res://scenes/enemies/ChargerEnemy.tscn").instantiate()
+	room.add_child(charger)
+	charger.global_position = player.global_position + Vector2(250, 0)
+	charger._physics_process(0.1)
+	_check(not charger.is_charging(), "charger must wind up before dashing")
+	for i in range(8):
+		charger._physics_process(0.1)
+		if charger.is_charging():
+			break
+	_check(charger.is_charging(), "charger must enter a dash after the windup")
+	if charger.is_charging():
+		_check(charger.contact_hitbox.damage == charger.scaled_damage(16),
+			"charger dash must use its stronger contact damage")
+	var dash_start: Vector2 = charger.global_position
+	for i in range(5):
+		charger._physics_process(0.1)
+	_check(charger.global_position.distance_to(dash_start) > 100.0,
+		"charger must cover distance during its dash")
+	_check(not charger.is_charging(), "charger dash must end in recovery")
+
+	# Призыватель: после замаха вызывает миньонов и не превышает лимит.
+	var summoner = load("res://scenes/enemies/SummonerEnemy.tscn").instantiate()
+	room.add_child(summoner)
+	summoner.global_position = player.global_position + Vector2(250, 0)
+	summoner._summon_timer = 0.0
+	var minions_before: int = tree.get_nodes_in_group("summoned_minion").size()
+	for i in range(12):
+		summoner._physics_process(0.1)
+	var minions_after: int = tree.get_nodes_in_group("summoned_minion").size()
+	_check(minions_after > minions_before,
+		"summoner must call minions after its windup")
+	_check(summoner.alive_minion_count() >= 1,
+		"summoner must track its living minions")
+	_check(summoner.alive_minion_count() <= 4,
+		"summoner must not exceed its minion cap")
+
+	# Вертушка: выпускает круговой залп ровно из восьми пуль.
+	var spinner = load("res://scenes/enemies/SpinnerEnemy.tscn").instantiate()
+	room.add_child(spinner)
+	spinner.global_position = player.global_position + Vector2(240, 0)
+	spinner._fire_timer = 0.0
+	var bullets_before: int = tree.get_nodes_in_group("enemy_bullet").size()
+	for i in range(10):
+		spinner._physics_process(0.1)
+	var bullets_after: int = tree.get_nodes_in_group("enemy_bullet").size()
+	_check(bullets_after - bullets_before == 8,
+		"spinner must fire an eight-bullet ring (got %d)" % (bullets_after - bullets_before))
 
 	room.free()
 

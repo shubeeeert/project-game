@@ -102,6 +102,16 @@ func _ready() -> void:
 			tint = Color(0.30, 1.00, 0.45, 0.28)
 		"ChaoticEnemy":
 			tint = Color(1.00, 0.45, 0.25, 0.28)
+		"BomberEnemy":
+			tint = Color(1.00, 0.30, 0.20, 0.30)
+		"HealerEnemy":
+			tint = Color(0.35, 1.00, 0.60, 0.28)
+		"ChargerEnemy":
+			tint = Color(0.35, 0.55, 1.00, 0.30)
+		"SummonerEnemy":
+			tint = Color(0.80, 0.40, 1.00, 0.30)
+		"SpinnerEnemy":
+			tint = Color(1.00, 0.92, 0.30, 0.28)
 	EntityVisuals.add_glow(self, sprite, tint)
 
 ## Применяет сложность забега к урону и здоровью врага.

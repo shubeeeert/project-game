@@ -235,5 +235,5 @@ func _validate_entry(entry: Dictionary, kind_name: String, room: Dictionary, til
 			var cy := y + dy
 			var tile := int(tiles[cy][cx])
 			assert_false(tile in [Types.TILE_WALL, Types.TILE_OBSTACLE], "%s/%s: %s %s stands on blocked tile %d at %d:%d" % [label, room_id, kind_name, entry_id, tile, cx, cy])
-			if kind_name == "entity" and kind in ["enemy", "elite", "miniboss", "boss", "normal", "fast", "shooting", "jumping", "chaotic"]:
+			if kind_name == "entity" and kind in ["enemy", "elite", "miniboss", "boss", "normal", "fast", "shooting", "jumping", "chaotic", "bomber", "healer", "charger", "summoner", "spinner"]:
 				assert_false(entrance_indices.has(cy * width + cx), "%s/%s: enemy %s must not stand in the entrance zone" % [label, room_id, entry_id])

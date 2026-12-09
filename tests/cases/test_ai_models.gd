@@ -110,7 +110,7 @@ func _test_floor_properties() -> void:
 					_validate_walkability(room, label)
 					total_obstacles += int(room["ai_interior"].get("obstacles", 0)) + int(room["ai_interior"].get("hazards", 0))
 				for entity in room.get("entities", []):
-					if String(entity.get("kind", "")) in ["enemy", "elite", "fast", "miniboss", "boss", "normal", "shooting", "jumping", "chaotic"]:
+					if String(entity.get("kind", "")) in ["enemy", "elite", "fast", "miniboss", "boss", "normal", "shooting", "jumping", "chaotic", "bomber", "healer", "charger", "summoner", "spinner"]:
 						total_enemies += 1
 	assert_gt(float(ai_rooms), 0.0, "AI interior generator must actually run on rooms")
 	assert_gt(float(total_obstacles), 0.0, "AI models must generate obstacles in rooms")
