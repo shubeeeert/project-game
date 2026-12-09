@@ -27,6 +27,17 @@ func _on_area_entered(area: Area2D) -> void:
 		if hitbox_owner and hurtbox_owner and \
 				hitbox_owner.is_in_group("enemy") and hurtbox_owner.is_in_group("enemy"):
 			return
+
+		# ⭐ ИГРОКИ НЕ НАНОСЯТ УРОН ДРУГ ДРУГУ В КООПЕРАТИВЕ
+		if hitbox_owner and hurtbox_owner and \
+				hitbox_owner.is_in_group("player") and hurtbox_owner.is_in_group("player"):
+			return
+
+		# Клиент только отображает игру: урон и смерти считает хост,
+		# поэтому локальная симуляция клиента не меняет здоровье.
+		var network := get_node_or_null("/root/NetworkManager")
+		if network != null and network.has_method("is_client") and network.is_client():
+			return
 		
 		# Применяем урон сразу при входе
 		_apply_damage(area)

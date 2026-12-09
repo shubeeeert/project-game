@@ -21,6 +21,9 @@ func _ready() -> void:
 func _input(event: InputEvent) -> void:
 	if get_tree() != null and get_tree().paused:
 		return
+	var user := get_parent()
+	if user != null and bool(user.get("network_remote")):
+		return
 	for i in range(mini(skill_slots.size(), skill_keys.size())):
 		if event.is_action_pressed(skill_keys[i]):
 			use_skill(i)
@@ -38,7 +41,33 @@ func use_skill(slot_index: int) -> void:
 		return
 	if user != null and user.has_method("can_act") and not user.can_act():
 		return
+	_sync_skill_cast(slot_index, user)
 	skill.use(user)
+	skills_changed.emit()
+
+## Кооператив: сообщаем второму игроку о применении навыка, чтобы у него
+## проигралась такая же визуальная способность.
+func _sync_skill_cast(slot_index: int, user: Node) -> void:
+	var network := get_node_or_null("/root/NetworkManager")
+	if network == null or not network.has_method("is_coop") or not network.is_coop():
+		return
+	if bool(user.get("network_remote")):
+		return
+	if network.is_host() and int(user.get("network_id")) == 1:
+		if network.has_method("host_broadcast_skill"):
+			network.host_broadcast_skill(1, slot_index)
+	elif network.is_client() and int(user.get("network_id")) == 2:
+		if network.has_method("client_send_skill"):
+			network.client_send_skill(slot_index)
+
+## Визуальное применение навыка удалённого игрока: кулдаун сбрасывается,
+## потому что настоящий кулдаун хранится у владельца.
+func network_use(slot_index: int) -> void:
+	var skill := get_skill(slot_index)
+	if skill == null:
+		return
+	skill.reset_cooldown()
+	skill.use(get_parent())
 	skills_changed.emit()
 
 func _physics_process(delta: float) -> void:
@@ -128,3 +157,41 @@ func get_skill_count() -> int:
 		if skill != null:
 			count += 1
 	return count
+
+# ============================================
+# СЕТЕВОЙ ОБМЕН НАБОРАМИ НАВЫКОВ
+# ============================================
+## Компактное описание слотов для отправки второму игроку.
+func export_loadout() -> Array:
+	var result: Array = []
+	for i in range(skill_slots.size()):
+		var skill: Skill = skill_slots[i]
+		if skill == null:
+			result.append({"slot": i, "skill_id": "", "level": 0})
+		else:
+			result.append({
+				"slot": i,
+				"skill_id": String(skill.skill_id),
+				"level": skill.level,
+			})
+	return result
+
+## Восстанавливает набор навыков из сетевого описания. Используется, когда
+## второй игрок выбирает улучшение: хост должен видеть его способности.
+func apply_loadout(loadout: Array) -> void:
+	for i in range(skill_slots.size()):
+		skill_slots[i] = null
+	for entry in loadout:
+		if not (entry is Dictionary):
+			continue
+		var slot := int(entry.get("slot", -1))
+		if slot < 0 or slot >= skill_slots.size():
+			continue
+		var skill_id := StringName(String(entry.get("skill_id", "")))
+		if skill_id == &"":
+			continue
+		var skill := SkillLibrary.create(skill_id)
+		skill.level = maxi(1, int(entry.get("level", 1)))
+		skill.reset_cooldown()
+		skill_slots[slot] = skill
+	skills_changed.emit()

@@ -16,6 +16,10 @@ func setup(radius: float, duration: float, color: Color) -> void:
 func _ready() -> void:
 	z_index = 4
 	add_to_group("boss_shockwave")
+	add_to_group("network_projectile")
+
+func network_visual() -> Dictionary:
+	return {"kind": "ring", "radius": _radius, "color": _color}
 
 func _process(delta: float) -> void:
 	_time += delta

@@ -44,7 +44,7 @@ func _physics_process(delta: float) -> void:
 			action_delay_timer = 0.0
 			is_action_delayed = false
 
-	var player := get_tree().get_first_node_in_group("player") as Node2D
+	var player := CombatTargets.nearest_player(get_tree(), global_position)
 	velocity = Vector2.ZERO
 	if can_act() and player != null:
 		if _cast_left > 0.0:
@@ -121,7 +121,7 @@ func _minion_cell(room) -> Vector2i:
 	if not (room is Node2D) or not room.has_method("world_to_grid") or not room.has_method("is_valid_grid_pos"):
 		return Vector2i(-1, -1)
 	var self_cell: Vector2i = room.world_to_grid(room.to_local(global_position))
-	var player := get_tree().get_first_node_in_group("player") as Node2D
+	var player := CombatTargets.nearest_player(get_tree(), global_position)
 	var player_cell := Vector2i(-9, -9)
 	if player != null:
 		player_cell = room.world_to_grid(room.to_local(player.global_position))

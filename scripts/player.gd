@@ -22,6 +22,20 @@ var knockback_velocity: Vector2 = Vector2.ZERO
 var is_dead: bool = false
 var is_falling: bool = false
 
+# ============================================
+# СЕТЕВОЙ РЕЖИМ
+# ============================================
+## 1 — хост, 2 — клиент (в одиночной игре остаётся 0).
+var network_id: int = 0
+## Узел не читает локальную мышь/клавиатуру: на хосте так управляется
+## второй игрок, на клиенте — персонаж хоста.
+var network_remote: bool = false
+## Клиентское зеркало: позиция и состояние приходят из снапшотов.
+var network_follow_snapshot: bool = false
+## Последний ввод удалённого игрока (движение и прицел).
+var network_input: Dictionary = {"x": 0.0, "y": 0.0, "aim": Vector2.RIGHT}
+var _network_items_snapshot: Dictionary = {}
+
 
 var is_attacking: bool = false
 
@@ -226,6 +240,9 @@ func _physics_process(delta: float) -> void:
 		return
 	if is_dead or is_falling:
 		return
+	if network_follow_snapshot:
+		# Позицию зеркала задаёт снапшот хоста.
+		return
 
 	# Р”РІРёР¶РµРЅРёРµ
 	# Рывок ветра управляет позицией сам и не реагирует на обычное движение.
@@ -233,8 +250,17 @@ func _physics_process(delta: float) -> void:
 		_update_dash(delta)
 		return
 
-	var direction_x := Input.get_axis('a', 'd')
-	var direction_y := Input.get_axis('w', 's')
+	var network := get_node_or_null("/root/NetworkManager")
+	var remote_controlled: bool = network_remote and network != null \
+		and network.has_method("is_host") and network.is_host()
+	var direction_x := 0.0
+	var direction_y := 0.0
+	if remote_controlled:
+		direction_x = float(network_input.get("x", 0.0))
+		direction_y = float(network_input.get("y", 0.0))
+	else:
+		direction_x = Input.get_axis('a', 'd')
+		direction_y = Input.get_axis('w', 's')
 	var speed: float = SPEED * stats.move_speed
 	
 	if direction_x:
@@ -278,11 +304,14 @@ func _process(delta: float) -> void:
 	_update_combo(delta)
 	# РџСЂРёС†РµР» РїРѕ РєСѓСЂСЃРѕСЂСѓ вЂ” С‚РѕР»СЊРєРѕ РєРѕРіРґР° РѕРєРЅРѕ РёРіСЂС‹ РІ С„РѕРєСѓСЃРµ.
 	# РЎРІС‘СЂРЅСѓС‚Р°СЏ РёРіСЂР° РЅРµ РґРѕР»Р¶РЅР° СЃР»РµРґРёС‚СЊ Р·Р° РјС‹С€СЊСЋ РІ РґСЂСѓРіРёС… РѕРєРЅР°С….
-	if _window_focused:
+	if network_remote or network_follow_snapshot:
+		var network_aim: Vector2 = network_input.get("aim", aim_direction)
+		if network_aim.length_squared() > 0.0001:
+			aim_direction = network_aim.normalized()
+	elif _window_focused:
 		var mouse_direction: Vector2 = (get_global_mouse_position() - global_position).normalized()
 		if mouse_direction != Vector2.ZERO:
 			aim_direction = mouse_direction
-
 	if aim_direction.x > 0 and animated_sprite.flip_h:
 		animated_sprite.flip_h = false
 	elif aim_direction.x < 0 and not animated_sprite.flip_h:
@@ -301,13 +330,130 @@ func _process(delta: float) -> void:
 		sword_scabbard_pose()
 
 	if _window_focused and Input.is_action_just_pressed("attack") \
-		and not _is_paused():
+		and not _is_paused() and not network_remote and not network_follow_snapshot:
 		start_attack()
 		
 
 func _is_paused() -> bool:
 	var tree := get_tree()
 	return tree == null or tree.paused
+
+# ============================================
+# СЕТЕВОЕ СОСТОЯНИЕ ИГРОКА
+# ============================================
+## Сообщает второму игроку о начале взмаха: у него проигрывается только
+## визуальная атака без собственного урона.
+func _sync_attack_start() -> void:
+	var network := get_node_or_null("/root/NetworkManager")
+	if network == null or not network.has_method("is_coop") or not network.is_coop():
+		return
+	if network.is_host() and network_id == 1:
+		if network.has_method("host_broadcast_attack"):
+			network.host_broadcast_attack(network_id, aim_direction)
+	elif network.is_client() and network_id == 2:
+		if network.has_method("client_send_attack"):
+			network.client_send_attack(aim_direction)
+
+## Применяет снапшот игрока от хоста (только клиент).
+func network_apply_state(state: Dictionary) -> void:
+	if state.is_empty():
+		return
+	var target: Vector2 = state.get("pos", global_position)
+	var distance := global_position.distance_to(target)
+	if network_follow_snapshot or network_remote:
+		global_position = global_position.lerp(target, 0.55)
+	elif distance > 120.0:
+		# Локальное предсказание сильно разошлось — жёстко возвращаемся.
+		global_position = target
+	elif distance > 8.0:
+		global_position = global_position.lerp(target, 0.18)
+
+	var aim: Vector2 = state.get("aim", aim_direction)
+	if aim.length_squared() > 0.0001:
+		aim_direction = aim.normalized()
+	network_input["aim"] = aim_direction
+	var moving := bool(state.get("moving", false))
+	if animated_sprite != null:
+		if aim_direction.x > 0:
+			animated_sprite.flip_h = false
+		elif aim_direction.x < 0:
+			animated_sprite.flip_h = true
+		if not is_dead and not is_falling:
+			var want_animation := "walk" if moving else "idle"
+			if animated_sprite.animation != want_animation:
+				animated_sprite.play(want_animation)
+
+	if health != null:
+		health.set_network_state(
+			int(state.get("hp", health.current_health)),
+			int(state.get("max_hp", health.max_health)),
+			bool(state.get("dead", false))
+		)
+	if xp_component() != null:
+		xp_component().set_network_state(
+			int(state.get("level", 1)),
+			float(state.get("xp", 0.0))
+		)
+	var new_items: Dictionary = state.get("items", {})
+	if new_items != _network_items_snapshot:
+		_network_items_snapshot = new_items.duplicate(true)
+		items = _network_items_snapshot.duplicate(true)
+		var item_stats: Dictionary = state.get("stats", {})
+		if stats != null and not item_stats.is_empty():
+			stats.damage = float(item_stats.get("damage", stats.damage))
+			stats.attack_speed = float(item_stats.get("attack_speed", stats.attack_speed))
+			stats.move_speed = float(item_stats.get("move_speed", stats.move_speed))
+			stats.attack_range = float(item_stats.get("attack_range", stats.attack_range))
+			stats.stats_changed.emit()
+		item_added.emit("", 0)
+
+	var dead := bool(state.get("dead", false))
+	if dead and not is_dead:
+		_on_player_died()
+	elif not dead and is_dead:
+		network_revive()
+
+## Возрождение после победы над боссом или по команде хоста.
+func network_revive() -> void:
+	if health != null:
+		health.reset_health()
+	is_dead = false
+	is_falling = false
+	if animated_sprite != null:
+		animated_sprite.visible = true
+		animated_sprite.modulate = Color.WHITE
+	sword_sprite.visible = true
+	sword_scabbard_pose()
+	hurtbox.set_deferred("monitoring", true)
+	hurtbox.set_deferred("monitorable", true)
+	set_physics_process(true)
+	set_process(true)
+	set_process_input(true)
+
+func xp_component() -> XPComponent:
+	return get_node_or_null("XPComponent") as XPComponent
+
+## Состояние игрока для снапшота хоста.
+func network_state() -> Dictionary:
+	var xp := xp_component()
+	return {
+		"id": network_id,
+		"pos": global_position,
+		"aim": aim_direction,
+		"moving": velocity.length_squared() > 100.0,
+		"hp": int(health.current_health) if health != null else 1,
+		"max_hp": int(health.max_health) if health != null else 1,
+		"dead": is_dead or (health != null and health.is_dead()),
+		"level": int(xp.current_level) if xp != null else 1,
+		"xp": float(xp.current_xp) if xp != null else 0.0,
+		"items": items.duplicate(true),
+		"stats": {
+			"damage": float(stats.damage) if stats != null else 0.0,
+			"attack_speed": float(stats.attack_speed) if stats != null else 1.0,
+			"move_speed": float(stats.move_speed) if stats != null else 1.0,
+			"attack_range": float(stats.attack_range) if stats != null else 1.0,
+		},
+	}
 
 # ============================================
 # РђРўРђРљРђ РњР•Р§РћРњ
@@ -386,6 +532,7 @@ func _combo_hit_interval() -> float:
 func _start_combo_swing(next_hit: int) -> void:
 	_combo_hits_done = clampi(next_hit, 1, COMBO_LENGTH)
 	_attack_buffered = false
+	_sync_attack_start()
 	_kill_attack_tweens()
 	_attack_hit_targets.clear()
 
@@ -994,6 +1141,10 @@ func _delayed_apple_heal(amount: int) -> void:
 ## «Интерлюдия»: при входе в комнату шанс 25% за копию, каждая копия даёт
 ## один случайный эффект.
 func _on_room_changed(_pos: Vector2i, _room_type: String) -> void:
+	var network := get_node_or_null("/root/NetworkManager")
+	if network != null and network.has_method("is_client") and network.is_client():
+		# Случайные эффекты предметов команды считает хост.
+		return
 	var count := item_count("interlude")
 	if count <= 0:
 		return
@@ -1007,6 +1158,9 @@ func _on_room_changed(_pos: Vector2i, _room_type: String) -> void:
 ## РЈСЂРѕРЅ РѕС‚ РїСЂРµРїСЏС‚СЃС‚РІРёСЏ. РРіРЅРѕСЂРёСЂСѓРµС‚ РєСЂР°С‚РєРѕРІСЂРµРјРµРЅРЅСѓСЋ РЅРµСѓСЏР·РІРёРјРѕСЃС‚СЊ,
 ## РЅРѕ РЅРµ СЃСЂР°Р±Р°С‚С‹РІР°РµС‚ РІРѕ РІСЂРµРјСЏ РїР°РґРµРЅРёСЏ РІ СЏРјСѓ.
 func take_environment_damage(amount: int) -> bool:
+	var network := get_node_or_null("/root/NetworkManager")
+	if network != null and network.has_method("is_client") and network.is_client():
+		return false
 	if is_dead or is_falling or is_dashing:
 		return false
 	health.take_damage(amount, true)
@@ -1016,6 +1170,10 @@ func take_environment_damage(amount: int) -> bool:
 ## Рё РІРѕР·РІСЂР°С‚ РІ РїСЂРµРґС‹РґСѓС‰СѓСЋ РєРѕРјРЅР°С‚Сѓ Рє РґРІРµСЂРё, С‡РµСЂРµР· РєРѕС‚РѕСЂСѓСЋ РёРіСЂРѕРє РІРѕС€С‘Р».
 func fall_into_pit(pit_position: Vector2, damage: int) -> void:
 	if is_dead or is_falling or is_dashing:
+		return
+	var network := get_node_or_null("/root/NetworkManager")
+	if network != null and network.has_method("is_client") and network.is_client():
+		# Падение и возврат в предыдущую комнату выполняет хост.
 		return
 
 	is_falling = true

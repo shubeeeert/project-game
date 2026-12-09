@@ -56,6 +56,14 @@ func heal(amount: int) -> void:
 func is_dead() -> bool:
 	return _is_dead
 
+## Клиентское зеркало: значения приходят от хоста без сигнала смерти.
+func set_network_state(value: int, max_value: int, dead: bool) -> void:
+	if max_value > 0:
+		max_health = max_value
+	current_health = clampi(value, 0, max_health)
+	_is_dead = dead
+	health_changed.emit(current_health)
+
 func reset_health() -> void:
 	_is_dead = false
 	current_health = max_health

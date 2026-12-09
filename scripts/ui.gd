@@ -1,13 +1,8 @@
 extends CanvasLayer
 
 # ⭐ ССЫЛКИ НА УЗЛЫ
-@onready var health_bar = $TopLeftPanel/VBoxContainer/HealthBar
-@onready var health_fill = $TopLeftPanel/VBoxContainer/HealthBar/Fill
-@onready var health_label = $TopLeftPanel/VBoxContainer/HealthBar/Label
-
-@onready var xp_bar = $TopLeftPanel/VBoxContainer/XPBar
-@onready var xp_fill = $TopLeftPanel/VBoxContainer/XPBar/Fill
-@onready var xp_label = $TopLeftPanel/VBoxContainer/XPBar/Label
+@onready var health_bar: HudBar = $TopLeftPanel/VBoxContainer/HealthBar
+@onready var xp_bar: HudBar = $TopLeftPanel/VBoxContainer/XPBar
 
 # ⭐ КОМПОНЕНТЫ
 var health_component: HealthComponent
@@ -18,8 +13,8 @@ var _player: Node2D = null
 var _pending_level_ups: int = 0
 
 # ⭐ РАЗМЕРЫ
-const BAR_WIDTH: float = 200.0
-const BAR_HEIGHT: float = 20.0
+const BAR_WIDTH: float = 380.0
+const BAR_HEIGHT: float = 44.0
 
 # ⭐ HUD ЗАБЕГА
 var _floor_label: Label = null
@@ -52,6 +47,15 @@ func _ready() -> void:
 
 	# ⭐ ОТКЛАДЫВАЕМ поиск игрока
 	call_deferred("_initialize_components")
+
+	# Кооператив: меню уровня открывается у обоих, пауза снимается только
+	# после выбора каждого игрока.
+	var network := get_node_or_null("/root/NetworkManager")
+	if network != null:
+		if network.has_signal("level_up_requested"):
+			network.level_up_requested.connect(_on_network_level_up_requested)
+		if network.has_signal("level_up_round_finished"):
+			network.level_up_round_finished.connect(_on_network_level_round_finished)
 
 # ============================================
 # HUD ЗАБЕГА: ЭТАЖ / МОНЕТЫ / КЛЮЧИ / ТАЙМЕР / СООБЩЕНИЯ
@@ -107,10 +111,10 @@ func _build_stats_panel() -> void:
 	var panel := VBoxContainer.new()
 	panel.name = "StatsPanel"
 	panel.set_anchors_preset(Control.PRESET_TOP_LEFT)
-	panel.offset_left = 16
-	panel.offset_top = 72
-	panel.offset_right = 340
-	panel.offset_bottom = 260
+	panel.offset_left = 20
+	panel.offset_top = 132
+	panel.offset_right = 344
+	panel.offset_bottom = 320
 	panel.add_theme_constant_override("separation", 2)
 	add_child(panel)
 
@@ -274,41 +278,38 @@ func _update_health_bar(current_health: int) -> void:
 		return
 	
 	var max_health = health_component.max_health
-	var percent = float(current_health) / float(max_health)
-	percent = clamp(percent, 0.0, 1.0)
-	
-	# ⭐ Используем scale.x вместо изменения size
-	health_fill.scale.x = percent
-	
-	# Обновляем текст
-	health_label.text = "%d/%d" % [current_health, max_health]
-	
-	print("🔴 Health updated: ", current_health, "/", max_health, " (", percent * 100, "%)")
+	health_bar.set_values(float(current_health), float(max_health))
+	health_bar.set_title("ЗДОРОВЬЕ")
+	print("🔴 Health updated: ", current_health, "/", max_health)
 
 func _update_xp_bar(current_xp: float, xp_to_next: int) -> void:
 	if not xp_component:
 		print("⚠️ _update_xp_bar: xp_component is null")
 		return
-	
-	var percent = float(current_xp) / float(xp_to_next)
-	percent = clamp(percent, 0.0, 1.0)
-	
-	# ⭐ Используем scale.x вместо изменения size
-	xp_fill.scale.x = percent
-	
-	# Обновляем текст
-	xp_label.text = "LVL %d" % xp_component.get_level()
-	
-	print("🔵 XP updated: ", current_xp, "/", xp_to_next, " (", percent * 100, "%) | Level: ", xp_component.get_level())
+	xp_bar.set_values(current_xp, float(xp_to_next), "LVL %d" % xp_component.get_level())
+	print("🔵 XP updated: ", current_xp, "/", xp_to_next, " | Level: ", xp_component.get_level())
 
 func _on_level_up(new_level: int) -> void:
-	xp_label.text = "LVL %d" % new_level
+	if xp_component != null:
+		xp_bar.set_values(xp_component.current_xp,
+			float(xp_component.get_xp_to_next_level()), "LVL %d" % new_level)
 	print("🎉 UI: Level up to ", new_level)
 
 	# ⭐ Визуальный эффект повышения уровня (мигание полоски)
 	var tween = create_tween()
-	tween.tween_property(xp_fill, "modulate", Color.YELLOW, 0.1)
-	tween.tween_property(xp_fill, "modulate", Color.WHITE, 0.2)
+	tween.tween_property(xp_bar, "modulate", Color.YELLOW, 0.1)
+	tween.tween_property(xp_bar, "modulate", Color.WHITE, 0.2)
+
+	var network := get_node_or_null("/root/NetworkManager")
+	if network != null and network.is_coop():
+		# Уровень общий: меню выбора получают оба игрока.
+		if network.is_client():
+			return
+		_pending_level_ups += 1
+		if not network.is_level_round_active():
+			network.host_begin_level_round()
+		call_deferred("_try_show_level_up_menu")
+		return
 
 	# Один вызов add_xp может дать несколько уровней — показываем меню по очереди.
 	_pending_level_ups += 1
@@ -317,6 +318,9 @@ func _on_level_up(new_level: int) -> void:
 
 func _try_show_level_up_menu() -> void:
 	if _pending_level_ups <= 0 or level_up_menu == null or level_up_menu.visible:
+		return
+	var network := get_node_or_null("/root/NetworkManager")
+	if network != null and network.is_coop() and not network.is_level_round_active():
 		return
 	if _skill_manager == null or _player == null:
 		var player = get_tree().get_first_node_in_group("player")
@@ -330,6 +334,41 @@ func _try_show_level_up_menu() -> void:
 
 
 func _on_level_up_menu_closed() -> void:
+	var network := get_node_or_null("/root/NetworkManager")
+	if network != null and network.is_coop():
+		if network.is_client() and _skill_manager != null:
+			network.submit_loadout(_skill_manager.export_loadout())
+		network.notify_level_up_menu_closed()
+		return
 	if _pending_level_ups > 0:
 		_pending_level_ups -= 1
 	call_deferred("_try_show_level_up_menu")
+
+## Хост прислал событие «новый уровень»: клиент открывает своё меню.
+func _on_network_level_up_requested(new_level: int) -> void:
+	_pending_level_ups += 1
+	if xp_component != null:
+		xp_bar.set_values(xp_component.current_xp,
+			float(xp_component.get_xp_to_next_level()), "LVL %d" % new_level)
+	call_deferred("_refresh_player_components")
+	call_deferred("_try_show_level_up_menu")
+
+## Оба игрока выбрали навыки: закрываем раунд и, если остались уровни,
+## хост запускает следующий.
+func _on_network_level_round_finished() -> void:
+	if _pending_level_ups > 0:
+		_pending_level_ups -= 1
+	var network := get_node_or_null("/root/NetworkManager")
+	if network != null and network.is_host() and _pending_level_ups > 0 \
+			and not network.is_level_round_active():
+		network.host_begin_level_round()
+	call_deferred("_try_show_level_up_menu")
+
+## После сетевого события скиллов/уровня перечитываем компоненты локального
+## игрока: на клиенте смена сцены могла произойти раньше UI.
+func _refresh_player_components() -> void:
+	var player := get_tree().get_first_node_in_group("player")
+	if player == null or player == _player:
+		return
+	_player = player as Node2D
+	_skill_manager = player.get_node_or_null("SkillManager") as SkillManager

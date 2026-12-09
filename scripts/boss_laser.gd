@@ -52,7 +52,11 @@ func _ready() -> void:
 	shape.shape = circle
 	add_child(shape)
 	area_entered.connect(_on_area_entered)
+	add_to_group("network_projectile")
 	queue_redraw()
+
+func network_visual() -> Dictionary:
+	return {"kind": "laser", "radius": HEAD_RADIUS, "color": _color}
 
 func _physics_process(delta: float) -> void:
 	if _distance_left <= 0.0:

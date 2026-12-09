@@ -44,8 +44,25 @@ var locked_doors: Dictionary = {}
 ## Интерактивные объекты комнаты (ключи, сундуки, товары, NPC, портал).
 var features: Array = []
 var _stairs_spawned: bool = false
+var _stairs_cell: Vector2i = Vector2i(-1, -1)
 var _room_had_enemies: bool = false
 var _clear_reward_granted: bool = false
+
+## Боссовый дроп: предметы лежат по центру комнаты ниже портала.
+## Флаг хранится в room_data, чтобы при повторном входе дроп не создавался заново.
+var _boss_loot_spawned: bool = false
+const BOSS_LOOT_OFFSET_Y: float = 110.0
+const BOSS_LOOT_SPACING: float = 56.0
+
+## Клиент не симулирует комнату: двери и состояние объектов приходят от хоста.
+var _network_doors_open: bool = true
+var _network_state_received: bool = false
+## Сквозная нумерация врагов комнаты. Оба участника создают врагов в одном
+## и том же порядке, поэтому id совпадают и по ним можно синхронизировать
+## позиции, здоровье и смерти.
+var _next_enemy_network_id: int = 1
+## Визуальные копии снарядов/эффектов, которыми управляет хост.
+var _network_projectiles: Dictionary = {}
 
 # ⭐ СИСТЕМА СЕТКИ
 var grid_size: Vector2i = Vector2i.ZERO
@@ -95,6 +112,14 @@ var boss_scenes: Dictionary = {
 func _ready() -> void:
 	add_to_group("current_room")
 
+func _is_network_client() -> bool:
+	var network := get_node_or_null("/root/NetworkManager")
+	return network != null and network.has_method("is_client") and network.is_client()
+
+func _is_network_host() -> bool:
+	var network := get_node_or_null("/root/NetworkManager")
+	return network != null and network.has_method("is_host") and network.is_host()
+
 ## Сцена босса для этажа. Этажи выше третьего используют boss3.
 func boss_scene_for_floor(value: int) -> PackedScene:
 	return boss_scenes[clampi(value, 1, 3)]
@@ -103,6 +128,11 @@ func setup(data: Dictionary) -> void:
 	room_data = data
 	locked_doors = (data.get("door_locks", {}) as Dictionary).duplicate()
 	_stairs_spawned = false
+	_boss_loot_spawned = bool(data.get("boss_loot_spawned", false))
+	_network_state_received = false
+	_network_doors_open = true
+	_next_enemy_network_id = 1
+	_network_projectiles.clear()
 	var door_config = data["doors"]
 	
 	_setup_grid()
@@ -130,6 +160,10 @@ func _open_doors_delayed() -> void:
 	await get_tree().create_timer(0.3).timeout
 	if not is_inside_tree():
 		return
+	# Клиент не решает, когда открывать двери: ждём состояние от хоста.
+	if _is_network_client():
+		if not _network_state_received or not _network_doors_open:
+			return
 	open_doors()
 
 # ============================================
@@ -685,6 +719,8 @@ func unlock_lock(lock_id: String) -> void:
 		print("🔓 Lock opened: ", lock_id)
 
 func _on_lock_sensor_entered(body: Node2D, direction: String) -> void:
+	if _is_network_client():
+		return
 	if body.is_in_group("player") and _is_door_locked(direction):
 		try_unlock_door(direction)
 
@@ -700,6 +736,9 @@ func try_unlock_door(direction: String) -> bool:
 		return false
 	MapGenerator.unlock_lock(lock_id)
 	unlock_lock(lock_id)
+	var network := get_node_or_null("/root/NetworkManager")
+	if network != null and network.has_method("host_unlock_lock"):
+		network.host_unlock_lock(lock_id)
 	GameManager.show_message("Ключ использован: дверь открыта.")
 	return true
 
@@ -786,6 +825,7 @@ func _spawn_enemies() -> void:
 			enemy.set_action_delay(0.5)
 			
 			add_child(enemy)
+			_register_enemy_network(enemy)
 			active_enemies += 1
 			
 			print("  Spawned ", enemy_type, " enemy with 0.5s delay")
@@ -803,6 +843,7 @@ func _spawn_enemies() -> void:
 					enemy.set_action_delay(0.5)
 					
 					add_child(enemy)
+					_register_enemy_network(enemy)
 					active_enemies += 1
 			else:
 				var enemy_count = 3
@@ -820,6 +861,7 @@ func _spawn_enemies() -> void:
 					enemy.set_action_delay(0.5)
 					
 					add_child(enemy)
+					_register_enemy_network(enemy)
 					active_enemies += 1
 					
 					used_positions.append(grid_pos)
@@ -832,6 +874,16 @@ func _spawn_enemies() -> void:
 		doors_opened = false
 		for direction in doors:
 			_set_door_state(direction, false)
+
+## Присваивает врагу сетевой id и на клиенте сразу переводит его в режим
+## зеркала: позиции и здоровье придут от хоста.
+func _register_enemy_network(enemy: Node) -> void:
+	if enemy == null:
+		return
+	enemy.set("network_id", _next_enemy_network_id)
+	_next_enemy_network_id += 1
+	if _is_network_client() and enemy.has_method("set_network_mirror"):
+		enemy.set_network_mirror(true)
 
 ## Динамический призыв врага (атака босса). Враг сразу учитывается в
 ## active_enemies, поэтому комната не откроется, пока его не убьют.
@@ -846,6 +898,7 @@ func summon_enemy(enemy_type: String, cell: Vector2i) -> Node2D:
 	enemy.persistent_death = true
 	enemy.set_action_delay(0.5)
 	add_child(enemy)
+	_register_enemy_network(enemy)
 	active_enemies += 1
 	_room_had_enemies = true
 	return enemy
@@ -863,6 +916,7 @@ func spawn_debug_enemy(enemy_type: String, cell: Vector2i = Vector2i(-1, -1)) ->
 	enemy.persistent_death = true
 	enemy.set_action_delay(0.5)
 	add_child(enemy)
+	_register_enemy_network(enemy)
 	active_enemies += 1
 	_room_had_enemies = true
 	return enemy
@@ -972,6 +1026,11 @@ func _spawn_feature(kind: String, data: Dictionary, cell: Vector2i) -> Node2D:
 	feature.name = "Feature_%s_%d_%d" % [kind, cell.x, cell.y]
 	feature.position = grid_to_world(cell)
 	feature.setup(kind, data)
+	# id строится из позиции комнаты и порядкового номера: хост и клиент
+	# генерируют одинаковый набор объектов, поэтому id совпадают.
+	feature.uid = "f%d_%d_%d_%s_%d" % [
+		MapGenerator.floor_index, room_position.x, room_position.y, kind, features.size(),
+	]
 	add_child(feature)
 	features.append(feature)
 	return feature
@@ -1015,9 +1074,68 @@ func _spawn_stairs() -> void:
 		return
 	_stairs_spawned = true
 	var cell := nearest_floor_cell(Vector2i(grid_size.x / 2, grid_size.y / 2))
+	_stairs_cell = cell
 	var feature := _spawn_feature("stairs", {"stairs": "next_floor"}, cell)
 	if feature != null:
 		print("🌀 Stairs spawned in boss room at ", cell)
+		var network := get_node_or_null("/root/NetworkManager")
+		if network != null and network.has_method("is_host") and network.is_host() \
+				and network.has_method("host_feature_spawned"):
+			network.host_feature_spawned("stairs", {"stairs": "next_floor"}, cell, feature.uid)
+
+## После победы над боссом на пол падает предмет (в кооперативе — два).
+## Дроп лежит по центру комнаты ниже портала и сохраняется в room_data,
+## поэтому не пропадает при выходе из комнаты и возвращении.
+func _spawn_boss_loot() -> void:
+	if _boss_loot_spawned:
+		return
+	if String(room_data.get("domain_type", "")) != "BOSS":
+		return
+	# Клиент получает дроп отдельным событием от хоста.
+	if _is_network_client():
+		return
+	_boss_loot_spawned = true
+	room_data["boss_loot_spawned"] = true
+	var network := get_node_or_null("/root/NetworkManager")
+	var count := 2 if network != null and network.has_method("is_coop") and network.is_coop() else 1
+	var center := nearest_floor_cell(Vector2i(grid_size.x / 2, grid_size.y / 2))
+	# Ориентируемся на фактическую клетку портала: в комнате с препятствиями
+	# «центр» мог сместиться, а лут должен лежать именно под порталом.
+	var anchor := _stairs_cell if _stairs_cell != Vector2i(-1, -1) else center
+	var cells: Array[Vector2i] = []
+	if count <= 1:
+		cells.append(nearest_floor_cell(anchor + Vector2i(0, 2)))
+	else:
+		cells.append(nearest_floor_cell(anchor + Vector2i(-1, 2)))
+		cells.append(nearest_floor_cell(anchor + Vector2i(1, 2)))
+	if not room_data.has("items") or not (room_data["items"] is Array):
+		room_data["items"] = []
+	var items_data: Array = room_data["items"]
+	for i in range(cells.size()):
+		var cell: Vector2i = cells[i]
+		var item_id := Items.random_item_id()
+		var claim_id := "boss_loot_%d_%d_%d_%d" % [
+			MapGenerator.floor_index, room_position.x, room_position.y, i,
+		]
+		var payload := {
+			"item_id": claim_id,
+			"kind": "pickup",
+			"reward_item_id": item_id,
+			"grid_x": cell.x,
+			"grid_y": cell.y,
+		}
+		items_data.append(payload)
+		var feature := _spawn_feature("pickup", payload, cell)
+		if feature != null and network != null and network.has_method("is_host") \
+				and network.is_host() and network.has_method("host_feature_spawned"):
+			network.host_feature_spawned("pickup", payload, cell, feature.uid)
+
+## Возрождение погибших к победе над боссом (кооператив).
+func _revive_fallen_players() -> void:
+	var network := get_node_or_null("/root/NetworkManager")
+	if network != null and network.has_method("is_coop") and network.is_coop():
+		if network.has_method("revive_players"):
+			network.revive_players()
 
 # ============================================
 # СМЕРТЬ ВРАГА
@@ -1030,6 +1148,8 @@ func on_enemy_died() -> void:
 		MapGenerator.mark_room_cleared(room_position)
 		open_doors()
 		_ensure_boss_stairs()
+		_spawn_boss_loot()
+		_revive_fallen_players()
 		if _room_had_enemies and not _clear_reward_granted:
 			_clear_reward_granted = true
 			RoomManager.grant_room_clear_reward(room_position)
@@ -1067,3 +1187,262 @@ func get_door_spawn_position(side: String) -> Vector2:
 ## Совместимость со старым кодом: аргумент — сторона появления.
 func get_spawn_position(side: String) -> Vector2:
 	return get_door_spawn_position(side)
+
+# ============================================
+# СЕТЕВАЯ СИНХРОНИЗАЦИЯ КОМНАТЫ
+# ============================================
+## Враги, появившиеся во время боя (призыв summoner'а, добавки босса),
+## получают сетевой id при первом снапшоте: клиент создаёт их зеркалами.
+func _ensure_enemy_network_ids() -> void:
+	for child in get_children():
+		if not (child is Node2D) or not child.is_in_group("enemy"):
+			continue
+		if int(child.get("network_id")) > 0:
+			continue
+		child.set("network_id", _next_enemy_network_id)
+		_next_enemy_network_id += 1
+
+## Враги текущей комнаты в стабильном порядке сетевых id.
+func network_enemy_states() -> Array:
+	_ensure_enemy_network_ids()
+	var result: Array = []
+	for child in get_children():
+		if not (child is Node2D) or not child.is_in_group("enemy"):
+			continue
+		if int(child.get("network_id")) <= 0:
+			continue
+		var health = child.get("health")
+		if health == null:
+			continue
+		result.append({
+			"id": int(child.get("network_id")),
+			"scene": String(child.scene_file_path),
+			"pos": (child as Node2D).global_position,
+			"rot": (child as Node2D).rotation,
+			"hp": int(health.current_health),
+			"max_hp": int(health.max_health),
+			"respawning": bool(child.get("is_respawning")),
+		})
+	result.sort_custom(func(a, b): return int(a["id"]) < int(b["id"]))
+	return result
+
+## Хост собирает состояния снарядов и эффектов для клиента.
+func network_projectile_states() -> Array:
+	var result: Array = []
+	for child in get_tree().get_nodes_in_group("network_projectile"):
+		if not (child is Node2D):
+			continue
+		if not is_ancestor_of(child):
+			continue
+		var visual: Dictionary = {}
+		if child.has_method("network_visual"):
+			visual = child.network_visual()
+		result.append({
+			"id": child.get_instance_id(),
+			"pos": (child as Node2D).global_position,
+			"rot": (child as Node2D).rotation,
+			"kind": String(visual.get("kind", "bullet")),
+			"radius": float(visual.get("radius", 6.0)),
+			"color": visual.get("color", Color(0.8, 0.4, 1.0)),
+		})
+	return result
+
+## Клиент применяет снапшот врагов: недостающих создаёт, лишних убирает.
+func network_apply_enemies(entries: Array) -> void:
+	var alive: Dictionary = {}
+	for entry in entries:
+		if not (entry is Dictionary):
+			continue
+		var nid := int(entry.get("id", 0))
+		if nid <= 0:
+			continue
+		_next_enemy_network_id = maxi(_next_enemy_network_id, nid + 1)
+		var enemy := _enemy_by_network_id(nid)
+		if enemy == null:
+			var path := String(entry.get("scene", ""))
+			if path == "":
+				continue
+			var scene := load(path) as PackedScene
+			if scene == null:
+				continue
+			enemy = scene.instantiate()
+			enemy.set("network_id", nid)
+			add_child(enemy)
+			if enemy.has_method("set_network_mirror"):
+				enemy.set_network_mirror(true)
+		if enemy.has_method("network_apply_state"):
+			enemy.network_apply_state(entry)
+		alive[nid] = true
+	for child in get_children():
+		if not (child is Node2D) or not child.is_in_group("enemy"):
+			continue
+		var nid := int(child.get("network_id"))
+		if nid > 0 and not alive.has(nid):
+			child.queue_free()
+	active_enemies = alive.size()
+	if active_enemies == 0:
+		_room_had_enemies = false
+
+func _enemy_by_network_id(nid: int) -> Node2D:
+	for child in get_children():
+		if child is Node2D and child.is_in_group("enemy") and int(child.get("network_id")) == nid:
+			return child
+	return null
+
+## Клиент применяет снапшот снарядов. Для них создаются лёгкие визуальные
+## копии: урон и столкновения считает только хост.
+func network_apply_projectiles(entries: Array) -> void:
+	var seen: Dictionary = {}
+	for entry in entries:
+		if not (entry is Dictionary):
+			continue
+		var pid := int(entry.get("id", 0))
+		if pid == 0:
+			continue
+		seen[pid] = true
+		var visual: Node2D = _network_projectiles.get(pid)
+		if visual == null or not is_instance_valid(visual):
+			visual = preload("res://scripts/network_projectile_visual.gd").new()
+			add_child(visual)
+			_network_projectiles[pid] = visual
+		visual.global_position = entry.get("pos", Vector2.ZERO)
+		visual.rotation = float(entry.get("rot", 0.0))
+		visual.setup(
+			String(entry.get("kind", "bullet")),
+			float(entry.get("radius", 6.0)),
+			entry.get("color", Color(0.8, 0.4, 1.0))
+		)
+	for pid in _network_projectiles.keys():
+		if seen.has(pid):
+			continue
+		var visual = _network_projectiles[pid]
+		if is_instance_valid(visual):
+			visual.queue_free()
+		_network_projectiles.erase(pid)
+
+func network_set_doors(open: bool) -> void:
+	_network_state_received = true
+	_network_doors_open = open
+	if open:
+		if not doors_opened:
+			open_doors()
+	elif doors_opened:
+		close_doors()
+
+func network_find_feature(uid: String) -> Node:
+	if uid == "":
+		return null
+	for feature in features:
+		if is_instance_valid(feature) and String(feature.uid) == uid:
+			return feature
+	return null
+
+func network_feature_opened(uid: String, item_id: String) -> void:
+	var feature := network_find_feature(uid)
+	if feature != null and feature.has_method("network_open"):
+		feature.network_open(item_id)
+
+func network_feature_loot_taken(uid: String) -> void:
+	var feature := network_find_feature(uid)
+	if feature != null and feature.has_method("network_take_loot"):
+		feature.network_take_loot()
+
+func network_feature_removed(uid: String) -> void:
+	var feature := network_find_feature(uid)
+	if feature != null:
+		# Повторяем локальные пометки, чтобы при возвращении в комнату
+		# забранный предмет или ключ не появился снова.
+		var item_id := String(feature.data.get("item_id", ""))
+		if String(feature.feature_kind) == "key":
+			var key_id := String(feature.data.get("key_id", ""))
+			var lock_id := String(feature.data.get("lock_id", ""))
+			if key_id != "":
+				MapGenerator.collect_key(key_id, lock_id)
+			RoomManager.on_key_collected(lock_id)
+		else:
+			MapGenerator.mark_item_claimed(item_id)
+		features.erase(feature)
+		feature.queue_free()
+
+## Полное состояние интерактивных объектов комнаты для клиента.
+## Host-authoritative: клиент не решает, что открыто и что уже забрано.
+func network_feature_states() -> Array:
+	var result: Array = []
+	for feature in features:
+		if not is_instance_valid(feature):
+			continue
+		var grid := world_to_grid(feature.position)
+		var opened := false
+		var loot_available := false
+		var loot_item := ""
+		if feature.has_method("is_opened"):
+			opened = bool(feature.is_opened())
+		if feature.has_method("is_loot_available"):
+			loot_available = bool(feature.is_loot_available())
+		if feature.has_method("loot_item_id"):
+			loot_item = String(feature.loot_item_id())
+		result.append({
+			"uid": String(feature.uid),
+			"kind": String(feature.feature_kind),
+			"data": feature.data.duplicate(true),
+			"grid_x": grid.x,
+			"grid_y": grid.y,
+			"opened": opened,
+			"loot_available": loot_available,
+			"loot_item_id": loot_item,
+			"used": bool(feature.get("_used")),
+		})
+	return result
+
+## Клиент применяет список объектов: недостающие создаёт, лишние убирает,
+## открытые сундуки и забранный лут приводит к состоянию хоста.
+func network_apply_feature_states(entries: Array) -> void:
+	var seen: Dictionary = {}
+	for entry in entries:
+		if not (entry is Dictionary):
+			continue
+		var uid := String(entry.get("uid", ""))
+		if uid == "":
+			continue
+		seen[uid] = true
+		var feature := network_find_feature(uid)
+		if feature == null:
+			var cell := Vector2i(int(entry.get("grid_x", -1)), int(entry.get("grid_y", -1)))
+			var data: Dictionary = entry.get("data", {})
+			feature = _spawn_feature(String(entry.get("kind", "pickup")), data, cell)
+			if feature != null:
+				feature.uid = uid
+		if feature == null:
+			continue
+		if bool(entry.get("opened", false)) and feature.has_method("network_open"):
+			feature.network_open(String(entry.get("loot_item_id", "")))
+		if not bool(entry.get("loot_available", true)) and feature.has_method("network_take_loot"):
+			feature.network_take_loot()
+	for feature in features.duplicate():
+		if not is_instance_valid(feature):
+			continue
+		if not seen.has(String(feature.uid)):
+			features.erase(feature)
+			feature.queue_free()
+
+## Динамический объект, созданный хостом (боссовый дроп, награда).
+func network_spawn_feature(kind: String, data: Dictionary, cell: Vector2i,
+		uid: String = "") -> Node2D:
+	var feature := _spawn_feature(kind, data, cell)
+	if feature != null:
+		if uid != "":
+			# Uid хоста должен совпадать: по нему приходят открытие/подбор.
+			feature.uid = uid
+		# Портал не хранится в списке предметов: при повторном входе хост
+		# пришлёт его заново вместе с полным списком объектов комнаты.
+		if kind == "pickup" or kind == "chest":
+			var items_data = room_data.get("items", null)
+			if items_data is Array and not items_data.has(data):
+				items_data.append(data)
+	return feature
+
+func network_open_lock(lock_id: String) -> void:
+	if lock_id == "":
+		return
+	MapGenerator.unlock_lock(lock_id)
+	unlock_lock(lock_id)

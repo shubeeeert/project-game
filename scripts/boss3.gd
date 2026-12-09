@@ -155,7 +155,7 @@ func _physics_process(delta: float) -> void:
 func _player() -> Node2D:
 	if not is_inside_tree():
 		return null
-	var p := get_tree().get_first_node_in_group("player")
+	var p := CombatTargets.nearest_player(get_tree(), global_position)
 	return p as Node2D if p is Node2D else null
 
 func _room() -> Node2D:

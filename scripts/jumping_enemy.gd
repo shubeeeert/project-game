@@ -42,7 +42,7 @@ func _physics_process(delta: float) -> void:
 			action_delay_timer = 0.0
 			is_action_delayed = false
 
-	var player = get_tree().get_first_node_in_group("player")
+	var player = CombatTargets.nearest_player(get_tree(), global_position)
 	velocity = Vector2.ZERO
 	# Начатый прыжок доводим до конца, но оглушение ставит его на паузу:
 	# враг не должен двигаться, пока действует стан от атаки.

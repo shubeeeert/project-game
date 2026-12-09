@@ -35,6 +35,7 @@ func _ready() -> void:
 	# Пули видны поверх врагов, но под эффектами навыков.
 	z_index = 7
 	add_to_group("enemy_bullet")
+	add_to_group("network_projectile")
 	_shape = CollisionShape2D.new()
 	var circle := CircleShape2D.new()
 	circle.radius = _radius
@@ -54,6 +55,9 @@ func _draw() -> void:
 	draw_circle(Vector2.ZERO, _radius + 2.0, Color(_color.r, _color.g, _color.b, 0.35))
 	draw_circle(Vector2.ZERO, _radius, _color)
 	draw_circle(Vector2.ZERO, _radius * 0.45, Color(1, 1, 1, 0.9))
+
+func network_visual() -> Dictionary:
+	return {"kind": "bullet", "radius": _radius, "color": _color}
 
 func _on_area_entered(area: Area2D) -> void:
 	var owner_node := area.get_owner()

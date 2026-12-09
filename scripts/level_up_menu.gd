@@ -400,5 +400,11 @@ func _assign_selected_to_slot(index: int) -> bool:
 func close() -> void:
 	visible = false
 	if get_tree() != null:
-		get_tree().paused = false
+		# В кооперативе пауза держится, пока кнопку выбора не подтвердят оба.
+		# Хост снимет её в NetworkManager после второго выбора.
+		var network := get_node_or_null("/root/NetworkManager")
+		if network != null and network.has_method("is_coop") and network.is_coop():
+			get_tree().paused = true
+		else:
+			get_tree().paused = false
 	closed.emit()

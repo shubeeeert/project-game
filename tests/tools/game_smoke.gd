@@ -46,6 +46,11 @@ class DamageProbe extends Node2D:
 		environment_damage += amount
 		return true
 
+## Лёгкая цель для проверки выбора ближайшего игрока врагами.
+class TargetProbe extends Node2D:
+	var is_dead: bool = false
+	var is_falling: bool = false
+
 var errors: Array[String] = []
 var checks: int = 0
 var _map = null
@@ -68,6 +73,7 @@ func _on_first_frame() -> void:
 		return
 	_check_scenes_load()
 	_check_player()
+	_check_network_foundation()
 	_check_collision_layers()
 	_check_render_layers()
 	_check_ui_layout()
@@ -383,6 +389,100 @@ func _check_player() -> void:
 	var sword_offset: Vector2 = player.sword.global_position - player.global_position
 	_check(sword_offset.y > 0.0, "idle sword must stay below the player at any aim angle")
 	player.free()
+
+## Сетевой фундамент: ближайшая цель врагов, дружественный огонь и
+## сетевые экраны главного меню. Настоящее соединение не поднимается.
+func _check_network_foundation() -> void:
+	var network = root.get_node_or_null("/root/NetworkManager")
+	_check(network != null, "NetworkManager autoload must be available")
+	if network != null:
+		_check(not network.is_coop(), "single player must not report a coop session")
+		_check(not network.is_host() and not network.is_client(),
+			"network mode must be empty before hosting or joining")
+		network.reset_session()
+		_check(not network.is_coop(), "reset_session must leave an empty session")
+
+	# Враги выбирают ближайшего живого игрока, мёртвых пропускают.
+	var near := TargetProbe.new()
+	var far := TargetProbe.new()
+	root.add_child(near)
+	root.add_child(far)
+	near.global_position = Vector2(10, 0)
+	far.global_position = Vector2(100, 0)
+	near.add_to_group("player")
+	far.add_to_group("player")
+	_check(CombatTargets.nearest_player(self, Vector2.ZERO) == near,
+		"enemies must target the nearest player")
+	near.is_dead = true
+	_check(CombatTargets.nearest_player(self, Vector2.ZERO) == far,
+		"enemies must skip dead players when choosing a target")
+	far.is_falling = true
+	_check(CombatTargets.nearest_player(self, Vector2.ZERO) != null,
+		"enemies must still pick a fallback target")
+	near.free()
+	far.free()
+
+	# Игроки не ранят друг друга, но урон врага по игроку работает.
+	var player_scene: PackedScene = load("res://scenes/player.tscn")
+	if player_scene == null:
+		_check(false, "player.tscn must load for friendly fire check")
+		return
+	var first = player_scene.instantiate()
+	var second = player_scene.instantiate()
+	root.add_child(first)
+	root.add_child(second)
+	var hurtbox = first.get_node_or_null("HurtboxComponent")
+	_check(hurtbox != null, "player must expose HurtboxComponent")
+	if hurtbox != null:
+		var hp_before: int = first.health.current_health
+		var friendly_hitbox = HitboxComponent.new()
+		friendly_hitbox.damage = 10
+		second.add_child(friendly_hitbox)
+		friendly_hitbox.owner = second
+		hurtbox._on_area_entered(friendly_hitbox)
+		_check(first.health.current_health == hp_before,
+			"coop players must not damage each other")
+
+		var enemy_probe := Node2D.new()
+		enemy_probe.add_to_group("enemy")
+		root.add_child(enemy_probe)
+		var enemy_hitbox = HitboxComponent.new()
+		enemy_hitbox.damage = 7
+		enemy_probe.add_child(enemy_hitbox)
+		enemy_hitbox.owner = enemy_probe
+		hurtbox._on_area_entered(enemy_hitbox)
+		_check(first.health.current_health == hp_before - 7,
+			"enemy hitbox must still damage the player")
+		enemy_probe.free()
+	first.free()
+	second.free()
+
+	# Главное меню должно содержать одиночную игру и сетевые экраны.
+	var menu_scene: PackedScene = load("res://scenes/main_menu.tscn")
+	if menu_scene == null:
+		_check(false, "main_menu.tscn must load for network menu check")
+		return
+	var menu_root = menu_scene.instantiate()
+	root.add_child(menu_root)
+	var menu = menu_root.get_node_or_null("Control")
+	_check(menu != null, "main menu scene must contain the Control with MainMenu script")
+	if menu != null:
+		var texts := _collect_button_texts(menu)
+		_check(texts.has("Одиночная игра"), "main menu must offer a single player game")
+		_check(texts.has("Игра по сети"), "main menu must offer a network game")
+		_check(texts.has("Создать"), "network menu must offer hosting a lobby")
+		_check(texts.has("Присоединиться"), "network menu must offer joining a lobby")
+		_check(texts.has("Начать игру"), "host lobby must offer starting the game")
+		_check(menu._panels.size() >= 7, "main menu must build all network panels")
+	menu_root.free()
+
+func _collect_button_texts(node: Node) -> Array[String]:
+	var texts: Array[String] = []
+	if node is Button:
+		texts.append((node as Button).text)
+	for child in node.get_children():
+		texts.append_array(_collect_button_texts(child))
+	return texts
 
 ## Игрок и враги не должны быть твёрдыми друг для друга: именно это
 ## заставляло врага «застревать» между игроком и мечом. Стены остаются
@@ -1250,6 +1350,14 @@ func _check_chest_always_gives_item() -> void:
 		var feature = feature_script.new()
 		feature.setup("chest", {"item_id": "smoke_chest_%d" % i, "value": 1, "rarity": "common"})
 		_check(feature._try_open_chest(player), "chest must open when a key is available")
+		_check(feature.is_opened(), "opened chest must stay opened")
+		# Первые 0.5 секунды левитирующий предмет нельзя забрать случайно.
+		feature._collect_chest_loot(player)
+		_check(feature.is_loot_available(), "chest loot must stay locked for 0.5s")
+		feature._loot_ready_at_ms = 0
+		feature._collect_chest_loot(player)
+		_check(not feature.is_loot_available(), "opened chest loot must be taken on contact")
+		_check(feature.is_opened(), "chest must remain opened after loot is taken")
 		feature.free()
 	_check(game_manager.gold > gold_before, "chest must grant coins")
 	_check(game_manager.get_key_count() == keys_before,
@@ -1258,6 +1366,18 @@ func _check_chest_always_gives_item() -> void:
 	for item_id in player.items:
 		total += int(player.items[item_id])
 	_check(total == 5, "every chest must grant an item (5 chests -> 5 items, got %d)" % total)
+
+	# Клиент видит открытый сундук и левитирующий предмет, а после подбора
+	# хоста предмет исчезает, но сам сундук остаётся открытым.
+	var mirror = feature_script.new()
+	mirror.setup("chest", {"item_id": "smoke_chest_mirror", "value": 1, "rarity": "common"})
+	mirror.network_open("smoke_mirror_item")
+	_check(mirror.is_opened(), "client chest must show the host opened state")
+	_check(mirror.is_loot_available(), "client chest must show levitating loot")
+	mirror.network_take_loot()
+	_check(not mirror.is_loot_available(), "client loot must disappear after host pickup")
+	_check(mirror.is_opened(), "client chest must stay opened after loot pickup")
+	mirror.free()
 	player.free()
 
 
@@ -2004,10 +2124,10 @@ func _check_run_economy() -> void:
 	enemy.configure_difficulty(1.0)
 	_check(is_equal_approx(enemy.damage_multiplier, 1.2),
 		"one difficulty unit must add 20% enemy damage")
-	_check(is_equal_approx(enemy.health_multiplier, 1.1),
-		"one difficulty unit must add 10% enemy health")
+	_check(is_equal_approx(enemy.health_multiplier, 1.2),
+		"one difficulty unit must add 20% enemy health")
 	_check(enemy.contact_damage == 12, "base contact damage 10 must scale to 12")
-	_check(enemy.health.max_health == 110, "base enemy health 100 must scale to 110")
+	_check(enemy.health.max_health == 120, "base enemy health 100 must scale to 120")
 	_check(enemy.scaled_damage(8) == 10, "bullet damage must scale with the same multiplier")
 	enemy.free()
 

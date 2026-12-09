@@ -39,11 +39,15 @@ var knockback_velocity: Vector2 = Vector2.ZERO
 var is_respawning: bool = false
 var persistent_death: bool = false
 
+## Сетевая идентификация врага внутри комнаты и режим зеркала клиента.
+var network_id: int = 0
+var network_mirror: bool = false
+
 # ⭐ ЗАДЕРЖКА ДЕЙСТВИЙ
 var action_delay_timer: float = 0.0
 var is_action_delayed: bool = false
 
-# Масштабирование от сложности забега: +20% урона и +10% HP за единицу сложности.
+# Масштабирование от сложности забега: +20% урона и +20% HP за единицу сложности.
 # Базовые значения запоминаются один раз, чтобы множители не накапливались.
 var difficulty_value: float = 0.0
 var damage_multiplier: float = 1.0
@@ -120,7 +124,9 @@ func _ready() -> void:
 func configure_difficulty(value: float) -> void:
 	difficulty_value = maxf(0.0, float(value))
 	damage_multiplier = 1.0 + 0.2 * difficulty_value
-	health_multiplier = 1.0 + 0.1 * difficulty_value
+	# Здоровье растёт в 2 раза быстрее прежних +10%: +20% HP за единицу
+	# сложности (урон тоже +20%).
+	health_multiplier = 1.0 + 0.2 * difficulty_value
 	if _base_contact_damage >= 0:
 		contact_damage = scaled_damage(_base_contact_damage)
 	if contact_hitbox != null:
@@ -143,6 +149,41 @@ func scaled_health(base_health: int) -> int:
 		return 1
 	return maxi(1, int(round(float(base_health) * health_multiplier)))
 
+## Клиент не запускает ИИ врага: только рисует присланное состояние.
+func set_network_mirror(value: bool) -> void:
+	network_mirror = value
+	if not value:
+		return
+	set_physics_process(false)
+	set_process(false)
+	if hurtbox != null:
+		hurtbox.monitoring = false
+		hurtbox.monitorable = false
+	if contact_hitbox != null:
+		contact_hitbox.monitoring = false
+		contact_hitbox.monitorable = false
+	if body_shape != null:
+		body_shape.set_deferred("disabled", true)
+
+## Применяет состояние врага из снапшота хоста.
+func network_apply_state(entry: Dictionary) -> void:
+	if not network_mirror:
+		return
+	var target: Vector2 = entry.get("pos", global_position)
+	global_position = global_position.lerp(target, 0.55)
+	rotation = float(entry.get("rot", rotation))
+	var max_hp := int(entry.get("max_hp", health.max_health))
+	if max_hp > 0:
+		health.max_health = max_hp
+	var hp := int(entry.get("hp", health.current_health))
+	health.current_health = clampi(hp, 0, max_hp)
+	health.health_changed.emit(health.current_health)
+	var respawning := bool(entry.get("respawning", false))
+	if respawning != is_respawning:
+		is_respawning = respawning
+		if sprite != null:
+			sprite.visible = not respawning
+
 func _physics_process(delta: float) -> void:
 	if is_respawning:
 		return
@@ -159,7 +200,7 @@ func _physics_process(delta: float) -> void:
 	
 	# ⭐ ДВИЖЕНИЕ (только если нет задержки и can_move = true)
 	if can_act() and can_move:
-		var player = get_tree().get_first_node_in_group("player")
+		var player = CombatTargets.nearest_player(get_tree(), global_position)
 		if player is Node2D:
 			velocity = _chase_velocity(player as Node2D, delta)
 		else:
@@ -486,6 +527,12 @@ func _process_burn(delta: float) -> void:
 ## Урон от эффектов (молния, поджог): игнорирует неуязвимость и не даёт её,
 ## чтобы периодический урон не блокировал обычные атаки игрока.
 func take_effect_damage(amount: int) -> void:
+	# Клиент только отображает бой: урон и смерти считает хост. Навыки
+	# клиента попадают в зеркала врагов напрямую, минуя hurtbox, поэтому
+	# проверка нужна и здесь.
+	var network := get_node_or_null("/root/NetworkManager")
+	if network != null and network.has_method("is_client") and network.is_client():
+		return
 	if amount <= 0 or is_respawning or health.is_dead():
 		return
 	var fatal: bool = health.take_damage(amount, true, false)
@@ -493,6 +540,17 @@ func take_effect_damage(amount: int) -> void:
 		_die()
 
 func _give_xp_to_player() -> void:
+	var network := get_node_or_null("/root/NetworkManager")
+	if network != null and network.has_method("grant_shared_xp") and network.is_coop():
+		# Общий опыт команды: начисление и меню уровня запускает хост.
+		var first_xp = get_tree().get_first_node_in_group("player")
+		var per_enemy := 1
+		if first_xp != null:
+			var xp_component = first_xp.get_node_or_null("XPComponent")
+			if xp_component != null:
+				per_enemy = int(xp_component.xp_per_enemy)
+		network.grant_shared_xp(per_enemy)
+		return
 	var player = get_tree().get_first_node_in_group("player")
 	if player:
 		var xp_component = player.get_node_or_null("XPComponent")

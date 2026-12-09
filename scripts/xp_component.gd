@@ -90,3 +90,10 @@ func get_current_xp() -> float:
 func get_xp_progress() -> float:
 	# Прогресс от 0.0 до 1.0 для полоски
 	return current_xp / float(get_xp_to_next_level())
+
+## Клиентское зеркало общего опыта. Меню уровня открывает хост отдельным
+## событием, поэтому сигнал level_up здесь намеренно не испускается.
+func set_network_state(level: int, xp: float) -> void:
+	current_level = maxi(1, level)
+	current_xp = maxf(0.0, xp)
+	xp_gained.emit(current_xp, get_xp_to_next_level())

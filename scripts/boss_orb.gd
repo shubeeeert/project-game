@@ -59,14 +59,18 @@ func _ready() -> void:
 	add_child(_shape)
 	area_entered.connect(_on_area_entered)
 	body_entered.connect(_on_body_entered)
+	add_to_group("network_projectile")
 	queue_redraw()
+
+func network_visual() -> Dictionary:
+	return {"kind": "orb", "radius": _radius, "color": _color}
 
 func _physics_process(delta: float) -> void:
 	var player: Node2D = null
 	if is_instance_valid(homing_target):
 		player = homing_target
 	elif is_inside_tree():
-		player = get_tree().get_first_node_in_group("player") as Node2D
+		player = CombatTargets.nearest_alive_player(get_tree(), global_position)
 	if player != null and velocity.length_squared() > 0.0001:
 		var desired := player.global_position - global_position
 		if desired.length_squared() > 0.01:

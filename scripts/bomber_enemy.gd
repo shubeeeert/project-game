@@ -35,7 +35,7 @@ func _physics_process(delta: float) -> void:
 			action_delay_timer = 0.0
 			is_action_delayed = false
 
-	var player := get_tree().get_first_node_in_group("player") as Node2D
+	var player := CombatTargets.nearest_player(get_tree(), global_position)
 	velocity = Vector2.ZERO
 
 	if _fuse_left >= 0.0:
@@ -79,7 +79,7 @@ func _explode() -> void:
 	var room := get_parent() as Node2D
 	if room != null:
 		SkillVisuals.shockwave(room, global_position, EXPLOSION_COLOR, EXPLOSION_RADIUS)
-	var player := get_tree().get_first_node_in_group("player") as Node2D
+	var player := CombatTargets.nearest_alive_player(get_tree(), global_position)
 	if player != null and global_position.distance_to(player.global_position) <= EXPLOSION_RADIUS:
 		if player.has_method("take_environment_damage"):
 			player.take_environment_damage(scaled_damage(EXPLOSION_DAMAGE))

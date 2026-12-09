@@ -31,6 +31,12 @@ var room_history: Array[Vector2i] = []
 ## Экран выбора после третьего босса (создаётся по требованию).
 var _end_choice_screen: CanvasLayer = null
 
+## Защита от двойного перехода: дверь может сработать у обоих игроков,
+## а клиент дополнительно присылает запрос хосту.
+var _last_transition_ms: int = 0
+## Клиент применяет присланную комнату и не должен отправлять её обратно.
+var _network_applying_room: bool = false
+
 func _ready() -> void:
 	MapGenerator.generate_map()
 
@@ -75,8 +81,7 @@ func load_floor(value: int) -> void:
 	GameManager.show_message("ЭТАЖ %d" % GameManager.current_floor)
 
 func _heal_player_after_floor() -> void:
-	var player = get_tree().get_first_node_in_group("player")
-	if player:
+	for player in get_tree().get_nodes_in_group("player"):
 		var health = player.get_node_or_null("HealthComponent")
 		if health:
 			health.heal(int(ceil(float(health.max_health) * 0.25)))
@@ -93,6 +98,16 @@ func show_end_choice() -> void:
 	_end_choice_screen.menu_chosen.connect(_on_floor_three_menu)
 	get_tree().root.add_child(_end_choice_screen)
 	get_tree().paused = true
+	var network := get_node_or_null("/root/NetworkManager")
+	# В кооперативе решение принимает хост; клиент лишь ждёт его выбора.
+	if network != null and network.has_method("is_client") and network.is_client() \
+			and network.is_coop():
+		_end_choice_screen.set_waiting_for_host()
+	elif network != null and network.has_method("is_host") and network.is_host() \
+			and network.is_coop():
+		# Клиент тоже должен увидеть экран и встать на паузу.
+		if network.has_method("host_show_end_choice"):
+			network.host_show_end_choice()
 
 func _clear_end_choice_screen() -> void:
 	if _end_choice_screen != null and is_instance_valid(_end_choice_screen):
@@ -102,7 +117,23 @@ func _clear_end_choice_screen() -> void:
 func _on_floor_three_continue() -> void:
 	get_tree().paused = false
 	_clear_end_choice_screen()
+	# В кооперативе клиент должен снять паузу и убрать свой экран выбора,
+	# прежде чем хост пришлёт комнату четвёртого этажа.
+	var network := get_node_or_null("/root/NetworkManager")
+	if network != null and network.has_method("host_end_choice_continue"):
+		network.host_end_choice_continue()
 	continue_run()
+
+## Клиент получил выбор хоста «продолжить»: снимаем паузу и закрываем
+## экран, дальше хост пришлёт состояние комнаты 4 этажа.
+func network_end_choice_continue() -> void:
+	network_clear_end_choice()
+
+## Сетевое завершение забега: убираем экран выбора после третьего босса
+## и снимаем паузу (клиент мог стоять на нём, когда хост вышел в меню).
+func network_clear_end_choice() -> void:
+	get_tree().paused = false
+	_clear_end_choice_screen()
 
 ## Бесконечный режим: после третьего босса начинается этаж 4 на 60 комнат,
 ## затем этажи 5, 6 и дальше. Состояние забега не сбрасывается.
@@ -112,12 +143,18 @@ func continue_run() -> void:
 func _on_floor_three_new_run() -> void:
 	get_tree().paused = false
 	_clear_end_choice_screen()
+	var network := get_node_or_null("/root/NetworkManager")
+	if network != null and network.has_method("reset_session"):
+		network.reset_session()
 	reset_run()
 	get_tree().change_scene_to_file(MAIN_SCENE)
 
 func _on_floor_three_menu() -> void:
 	get_tree().paused = false
 	_clear_end_choice_screen()
+	var network := get_node_or_null("/root/NetworkManager")
+	if network != null and network.has_method("reset_session"):
+		network.reset_session()
 	reset_run()
 	get_tree().change_scene_to_file(MAIN_MENU_SCENE)
 
@@ -135,7 +172,12 @@ func spawn_reward_chest(global_pos: Vector2) -> void:
 	if not current_room.has_method("spawn_reward_chest_at"):
 		return
 	var local_pos := current_room.to_local(global_pos)
-	current_room.spawn_reward_chest_at(local_pos)
+	var feature = current_room.spawn_reward_chest_at(local_pos)
+	var network := get_node_or_null("/root/NetworkManager")
+	if feature != null and network != null and network.has_method("is_host") \
+			and network.is_host() and network.has_method("host_feature_spawned"):
+		var cell: Vector2i = current_room.world_to_grid(feature.position)
+		network.host_feature_spawned("chest", feature.data, cell, feature.uid)
 
 ## Единая награда за комнату, в которой были враги. roll позволяет тестам
 ## задавать результат детерминированно; в игре используется randf().
@@ -235,6 +277,11 @@ func _load_room_internal(pos: Vector2i, spawn_side: String) -> void:
 	print("=== LOADED ROOM: ", room_type, " at ", pos, " | Spawn side: ", spawn_side,
 		" | domain=", domain_type)
 
+	if not _network_applying_room:
+		var network := get_node_or_null("/root/NetworkManager")
+		if network != null and network.has_method("is_host") and network.is_host():
+			network.host_room_loaded(pos, spawn_side)
+
 ## Переносит контейнер с текущей комнатой в точку на карте.
 ## Камера привязана к контейнеру и «переезжает» вместе с ним.
 func _place_room(pos: Vector2i) -> void:
@@ -243,20 +290,45 @@ func _place_room(pos: Vector2i) -> void:
 	room_container.global_position = Vector2(pos) * room_spacing
 	current_room.global_position = room_container.global_position
 
-## Ставит игрока в центр комнаты или к двери с указанной стороны.
+## Ставит всех игроков к двери с указанной стороны. В кооперативе оба
+## участника всегда оказываются в одной комнате: второй встаёт чуть ближе
+## к центру, чтобы персонажи не сливались в одну точку.
 func _place_player(side: String) -> void:
-	var player = get_tree().get_first_node_in_group("player")
-	if player == null or current_room == null:
+	if current_room == null:
+		return
+	var players := get_tree().get_nodes_in_group("player")
+	if players.is_empty():
 		return
 	var spawn_pos: Vector2 = room_container.global_position
 	if side != "":
 		spawn_pos = current_room.get_door_spawn_position(side)
-	player.global_position = spawn_pos
-	player.velocity = Vector2.ZERO
-	if player.has_method("apply_knockback"):
-		player.apply_knockback(Vector2.ZERO)
+	# Порядок по сетевому id одинаков на хосте и клиенте, поэтому первый
+	# игрок на обоих экранах оказывается в одной и той же точке.
+	players.sort_custom(func(a, b):
+		return int(a.get("network_id")) < int(b.get("network_id")))
+	var toward_center := (room_container.global_position - spawn_pos).normalized()
+	for i in range(players.size()):
+		var player = players[i]
+		if player == null or not is_instance_valid(player):
+			continue
+		player.global_position = spawn_pos + toward_center * (48.0 * i)
+		if "velocity" in player:
+			player.velocity = Vector2.ZERO
+		if player.has_method("apply_knockback"):
+			player.apply_knockback(Vector2.ZERO)
 
 func transition_to_room(direction: String) -> void:
+	# Клиент не решает, какую комнату загружать: он лишь просит хост.
+	var network := get_node_or_null("/root/NetworkManager")
+	if network != null and network.has_method("is_client") and network.is_client():
+		var now := Time.get_ticks_msec()
+		if now - _last_transition_ms < 300:
+			return
+		_last_transition_ms = now
+		if network.has_method("client_request_transition"):
+			network.client_request_transition(direction)
+		return
+
 	var new_pos = MapGenerator.get_adjacent_room(current_room_pos, direction)
 	if new_pos == current_room_pos:
 		return
@@ -264,10 +336,39 @@ func transition_to_room(direction: String) -> void:
 	if not MapGenerator.rooms.has(new_pos):
 		print("WARNING: no room at ", new_pos, " (", direction, ")")
 		return
+	var now_ms := Time.get_ticks_msec()
+	if now_ms - _last_transition_ms < 300:
+		return
+	_last_transition_ms = now_ms
 	# Текущую комнату в историю — без дубликатов.
 	if room_history.is_empty() or room_history[-1] != current_room_pos:
 		room_history.append(current_room_pos)
 	_load_room_internal(new_pos, RoomGrid.opposite_side(direction))
+
+## Клиент загружает присланную хостом комнату и применяет состояние объектов.
+func network_load_room(room_pos: Vector2i, spawn_side: String, floor_index: int,
+		run_time: float, features: Array, doors_open: bool) -> void:
+	if room_container == null:
+		return
+	if floor_index != GameManager.current_floor:
+		GameManager.set_floor(floor_index)
+	# Время выравниваем до генерации: от него зависит бюджет врагов этажа.
+	GameManager.set_run_time(run_time)
+	if MapGenerator.floor_index != floor_index:
+		MapGenerator.go_to_floor(floor_index)
+	if not MapGenerator.rooms.has(room_pos):
+		print("WARNING: network room not found: ", room_pos)
+		return
+	_network_applying_room = true
+	_load_room_internal(room_pos, spawn_side)
+	_network_applying_room = false
+	_last_transition_ms = Time.get_ticks_msec()
+	if current_room == null or not is_instance_valid(current_room):
+		return
+	if current_room.has_method("network_apply_feature_states"):
+		current_room.network_apply_feature_states(features)
+	if current_room.has_method("network_set_doors"):
+		current_room.network_set_doors(doors_open)
 
 ## Полный сброс текущего забега (рестарт или выход в главное меню).
 func reset_run() -> void:

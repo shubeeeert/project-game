@@ -40,7 +40,7 @@ func _physics_process(delta: float) -> void:
 			action_delay_timer = 0.0
 			is_action_delayed = false
 
-	var player := get_tree().get_first_node_in_group("player") as Node2D
+	var player := CombatTargets.nearest_player(get_tree(), global_position)
 	velocity = Vector2.ZERO
 	match _state:
 		State.CHASE:

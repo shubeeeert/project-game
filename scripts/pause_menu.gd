@@ -212,6 +212,9 @@ func _on_resume_pressed() -> void:
 func _on_confirm_menu_pressed() -> void:
 	visible = false
 	get_tree().paused = false
+	var network := get_node_or_null("/root/NetworkManager")
+	if network != null and network.has_method("reset_session"):
+		network.reset_session()
 	RoomManager.reset_run()
 	get_tree().change_scene_to_file(MAIN_MENU_SCENE)
 

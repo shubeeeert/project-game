@@ -21,6 +21,7 @@ var menu_button: Button = null
 var _choice_box: VBoxContainer = null
 var _end_box: VBoxContainer = null
 var _stats_label: Label = null
+var _subtitle_label: Label = null
 
 func _ready() -> void:
 	layer = 60
@@ -74,6 +75,7 @@ func _build_ui() -> void:
 		"Продолжить бесконечный забег с 4 этажа (60 комнат), сохранив предметы,\n" +
 		"уровень, монеты и сложность? Или завершить забег и посмотреть итоги?"
 	)
+	_subtitle_label = subtitle
 	_choice_box.add_child(subtitle)
 
 	continue_button = _make_button("ПРОДОЛЖИТЬ")
@@ -146,6 +148,16 @@ func show_choice() -> void:
 		continue_button.disabled = false
 	if end_button != null:
 		end_button.disabled = false
+
+## Кооператив: решение принимает хост. Клиент видит экран, но кнопки
+## недоступны, чтобы выборы участников не разошлись.
+func set_waiting_for_host() -> void:
+	if _subtitle_label != null:
+		_subtitle_label.text = "Выбор делает хост.\nИгра продолжится автоматически."
+	if continue_button != null:
+		continue_button.disabled = true
+	if end_button != null:
+		end_button.disabled = true
 
 func show_end_page() -> void:
 	if _choice_box != null:

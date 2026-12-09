@@ -6,6 +6,7 @@ const RESTART_SCENE := "res://scenes/main.tscn"
 const MAIN_MENU_SCENE := "res://scenes/main_menu.tscn"
 
 var _player_connected: bool = false
+var _wipe_check_timer: float = 0.0
 
 func _ready() -> void:
 	layer = 50
@@ -13,6 +14,40 @@ func _ready() -> void:
 	visible = false
 	_build_ui()
 	call_deferred("_connect_player")
+
+## В кооперативе смерть одного игрока не завершает забег, но если погибли
+## оба — продолжать невозможно. Проверяем это опросом: клиентское зеркало
+## здоровья приходит снапшотом и не испускает died.
+func _process(delta: float) -> void:
+	var network := get_node_or_null("/root/NetworkManager")
+	var coop: bool = network != null and network.has_method("is_coop") and network.is_coop()
+	if visible:
+		# Гонка с возрождением после босса: если кто-то снова жив, экран
+		# поражения больше не нужен.
+		if coop and _any_player_alive():
+			hide()
+			get_tree().paused = false
+		return
+	if not coop:
+		return
+	_wipe_check_timer -= delta
+	if _wipe_check_timer > 0.0:
+		return
+	_wipe_check_timer = 0.2
+	if _any_player_alive():
+		return
+	var players := get_tree().get_nodes_in_group("player")
+	if players.is_empty():
+		return
+	GameManager.stop_run_timer()
+	show()
+	get_tree().paused = true
+
+func _any_player_alive() -> bool:
+	for player in get_tree().get_nodes_in_group("player"):
+		if not bool(player.get("is_dead")):
+			return true
+	return false
 
 # ============================================
 # ИНТЕРФЕЙС
@@ -76,6 +111,11 @@ func _connect_player() -> void:
 	_player_connected = true
 
 func _on_player_died() -> void:
+	# В кооперативе смерть не завершает забег: погибший ждёт победы над
+	# боссом, после которой возрождается с сохранёнными предметами.
+	var network := get_node_or_null("/root/NetworkManager")
+	if network != null and network.has_method("is_coop") and network.is_coop():
+		return
 	GameManager.stop_run_timer()
 	show()
 	get_tree().paused = true
@@ -85,11 +125,17 @@ func _on_player_died() -> void:
 # ============================================
 func _on_restart_pressed() -> void:
 	get_tree().paused = false
+	var network := get_node_or_null("/root/NetworkManager")
+	if network != null and network.has_method("reset_session"):
+		network.reset_session()
 	# Новый забег стартует в main.gd после смены сцены.
 	RoomManager.reset_run()
 	get_tree().change_scene_to_file(RESTART_SCENE)
 
 func _on_menu_pressed() -> void:
 	get_tree().paused = false
+	var network := get_node_or_null("/root/NetworkManager")
+	if network != null and network.has_method("reset_session"):
+		network.reset_session()
 	RoomManager.reset_run()
 	get_tree().change_scene_to_file(MAIN_MENU_SCENE)
