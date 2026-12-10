@@ -171,6 +171,21 @@ func _check_player() -> void:
 	_check(glow != null and blade != null and glow.texture == blade.texture,
 		"sword glow must use the blade texture")
 
+	# Подключившийся второй игрок отличается красным фильтром спрайта.
+	var sprite := player.get_node_or_null("AnimatedSprite2D") as AnimatedSprite2D
+	_check(sprite != null, "player must have AnimatedSprite2D")
+	if sprite != null:
+		player.network_id = 2
+		player.apply_network_tint()
+		_check(sprite.self_modulate.is_equal_approx(Color(1.0, 0.38, 0.38, 1.0)),
+			"joined player sprite must be tinted red")
+		player.network_id = 1
+		player.apply_network_tint()
+		_check(sprite.self_modulate.is_equal_approx(Color.WHITE),
+			"host player sprite must stay white")
+		player.network_id = 0
+		player.apply_network_tint()
+
 	# Базовая атака: одно нажатие — один взмах. Серию продолжает только
 	# следующий клик в окне 0.75 с, а между ударами выдерживается 0.3 с.
 	player.aim_direction = Vector2.RIGHT
@@ -837,7 +852,8 @@ func _check_skills_and_elements() -> void:
 	_check(player.health._invincibility_timer >= 0.99, "dash must grant 1s invincibility")
 	player.start_dash(Vector2.RIGHT, 256.0, 0.24)
 	_check(player.is_dashing, "dash must start")
-	_check(player.collision_mask == 0, "dash must ignore enemies (solids stop it separately)")
+	_check(player.collision_mask == (16 | 128),
+		"dash must keep solids in the mask and ignore the enemy layer")
 	_check(not player.take_environment_damage(10), "dash must ignore obstacle damage")
 	for i in range(3):
 		player._update_dash(0.1)
@@ -1167,6 +1183,23 @@ func _check_dash_stops_at_solids() -> void:
 		"dash must restore collision mask after hitting an obstacle")
 	_check(absf(user.global_position.y + 3000.0) < 0.5,
 		"wind dash must not drift sideways when stopped by an obstacle")
+
+	# Страховка от просачивания: если тело оказалось внутри камня (сетевой
+	# снапшот, смена комнаты), физический кадр возвращает его на безопасную
+	# сторону, а не оставляет внутри препятствия.
+	user.global_position = Vector2(3000, -3000)
+	for i in range(12):
+		user.velocity = Vector2(1200, 0)
+		user.move_and_slide()
+		user._guard_solid_overlap()
+	var safe_x: float = user.global_position.x
+	_check(safe_x <= rock_limit + 1.0,
+		"safe point before the rock must stay outside it (x %.1f)" % safe_x)
+	user.global_position = Vector2(3130, -3000)
+	user._guard_solid_overlap()
+	_check(user.global_position.x <= rock_limit + 1.0,
+		"embedded player must return to the safe side of the rock (x %.1f)"
+		% user.global_position.x)
 
 	# В свободном пространстве рывок не должен сдвигать игрока вбок.
 	user.global_position = Vector2(3000, -2000)

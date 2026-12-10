@@ -37,9 +37,11 @@ func _ready() -> void:
 func _setup_coop_players(network: Node) -> void:
 	if network.is_host():
 		$Player.network_id = 1
+		$Player.apply_network_tint()
 		_spawn_network_player(2, false, true, "Player2")
 	else:
 		$Player.network_id = 2
+		$Player.apply_network_tint()
 		_spawn_network_player(1, true, true, "Player1Remote")
 
 func _spawn_network_player(network_id: int, follow_snapshot: bool,

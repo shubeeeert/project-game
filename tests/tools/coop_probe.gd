@@ -79,6 +79,17 @@ func _run() -> void:
 	_ok(ids == [1, 2], "network ids are 1 and 2 (got %s)" % str(ids))
 	_ok(network.is_coop(), "session reports co-op mode")
 
+	# Подключившийся игрок (id 2) красный на обоих экранах, хост — обычный.
+	var joined := _player_by_id(2)
+	var joined_sprite = joined.get_node_or_null("AnimatedSprite2D") if joined != null else null
+	_ok(joined_sprite != null
+			and joined_sprite.self_modulate.is_equal_approx(Color(1.0, 0.38, 0.38, 1.0)),
+		"joined player sprite is tinted red")
+	var host_player := _player_by_id(1)
+	var host_sprite = host_player.get_node_or_null("AnimatedSprite2D") if host_player != null else null
+	_ok(host_sprite != null and host_sprite.self_modulate.is_equal_approx(Color.WHITE),
+		"host player sprite keeps its normal color")
+
 	if not await _wait_until(func(): return network.is_coop(), 3000):
 		_finish("co-op mode is not active")
 		return

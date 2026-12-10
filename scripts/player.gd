@@ -46,6 +46,11 @@ const DASH_HIT_RADIUS: float = 34.0
 ## Камни, стены комнаты и невидимые блоки за её границей. Рывок проходит
 ## сквозь врагов, но упирается в эти твёрдые слои.
 const DASH_SOLID_LAYER: int = 16 | 128
+## Допустимое заглубление в стену/камень (px). Если игрок оказался внутри
+## твёрдого препятствия глубже, он возвращается в последнюю безопасную точку.
+const SOLID_OVERLAP_TOLERANCE: float = 1.5
+## Цвет подключившегося второго игрока: красный фильтр поверх спрайта.
+const JOINED_PLAYER_TINT: Color = Color(1.0, 0.38, 0.38, 1.0)
 ## Цвет следа рывка по умолчанию (ветер). Навык может передать свой цвет.
 const DEFAULT_DASH_TRAIL_COLOR: Color = Color(0.45, 1.0, 0.72, 1.0)
 
@@ -57,6 +62,9 @@ var _dash_mask_before: int = 0
 var _dash_hits: Dictionary = {}
 var _dash_trail_timer: float = 0.0
 var _dash_trail_color: Color = DEFAULT_DASH_TRAIL_COLOR
+## Последняя позиция, где тело игрока не пересекалось со стенами/камнями.
+## Нужна как страховка после рывка, сетевого снапшота или смены комнаты.
+var _last_safe_position: Vector2 = Vector2.ZERO
 var _invisibility_tween: Tween = null
 
 
@@ -193,6 +201,12 @@ func _ready() -> void:
 	sword_scabbard_pose()
 	sword_trail.reset()
 	sword_glow.modulate = Color(1.0, 0.82, 0.42, 0.35)
+	_last_safe_position = global_position
+	# У подключившегося игрока (network_id = 2) спрайт красный. Для
+	# заспавненного зеркала id уже выставлен до add_child, поэтому _ready
+	# успевает применить фильтр; локальному игроку main.gd вызовет метод
+	# повторно после назначения network_id.
+	apply_network_tint()
 
 	# Тень и неоновая подсветка: игрок остаётся заметным на тёмном полу.
 	EntityVisuals.add_shadow(self, animated_sprite, Color(0.0, 0.0, 0.0, 0.60), Vector2(64, 64))
@@ -248,6 +262,7 @@ func _physics_process(delta: float) -> void:
 	# Рывок ветра управляет позицией сам и не реагирует на обычное движение.
 	if is_dashing:
 		_update_dash(delta)
+		_guard_solid_overlap()
 		return
 
 	var network := get_node_or_null("/root/NetworkManager")
@@ -285,6 +300,7 @@ func _physics_process(delta: float) -> void:
 	
 	
 	move_and_slide()
+	_guard_solid_overlap()
 
 
 	if velocity.length() > 0:
@@ -429,6 +445,13 @@ func network_revive() -> void:
 	set_physics_process(true)
 	set_process(true)
 	set_process_input(true)
+
+## Красный фильтр подключившегося игрока (network_id = 2). Используется
+## self_modulate, чтобы вспышка урона и возрождение не сбрасывали цвет.
+func apply_network_tint() -> void:
+	if animated_sprite == null:
+		return
+	animated_sprite.self_modulate = JOINED_PLAYER_TINT if network_id == 2 else Color.WHITE
 
 func xp_component() -> XPComponent:
 	return get_node_or_null("XPComponent") as XPComponent
@@ -899,9 +922,12 @@ func start_dash(direction: Vector2, distance: float, duration: float,
 	_dash_trail_color = trail_color
 	velocity = Vector2.ZERO
 	knockback_velocity = Vector2.ZERO
-	# На время рывка тело не сталкивается с врагами. Камни и стены
-	# проверяются отдельно через cast_motion и останавливают рывок.
-	collision_mask = 0
+	# Перед рывком выталкиваем тело из препятствия, если оно оказалось там
+	# после сетевого снапшота или смены комнаты.
+	push_out_of_obstacles(dir)
+	# На время рывка игнорируем только врагов: их слоя нет в маске. Стены и
+	# камни остаются твёрдыми, а движение выполняет move_and_collide.
+	collision_mask = DASH_SOLID_LAYER
 	if animated_sprite.animation != "walk":
 		animated_sprite.play("walk")
 	return true
@@ -915,9 +941,9 @@ func cancel_dash() -> void:
 
 func _update_dash(delta: float) -> void:
 	var motion := _dash_direction * _dash_speed * delta
-	# Камни, стены комнаты и невидимые блоки за её границей останавливают рывок.
-	var wall_fraction := _solid_safe_fraction(motion)
-	global_position += motion * wall_fraction
+	# Непрерывное движение: стены, камни и невидимые блоки останавливают
+	# рывок, а враги пропускаются, потому что их слоя нет в маске.
+	var collision := move_and_collide(motion)
 	_dash_time_left -= delta
 	_collect_dash_hits()
 
@@ -928,28 +954,48 @@ func _update_dash(delta: float) -> void:
 		if parent != null and parent is Node2D:
 			SkillVisuals.trail(parent as Node2D, global_position, _dash_trail_color)
 
-	if wall_fraction < 0.999:
+	if collision != null:
 		_dash_time_left = 0.0
 	if _dash_time_left <= 0.0:
 		_finish_dash()
 
 
-## Какая доля пути свободна до камня/стены/блока. 1.0 — путь полностью свободен.
-func _solid_safe_fraction(motion: Vector2) -> float:
-	if motion.length_squared() <= 0.000001:
-		return 1.0
+## Страховка от «просачивания» сквозь стены и камни. Пока тело стоит свободно,
+## запоминаем позицию; если оно оказалось внутри препятствия (рывок, сетевой
+## снапшот, смена комнаты), возвращаем его в последнюю безопасную точку.
+func _guard_solid_overlap() -> void:
 	var space := get_world_2d().direct_space_state
 	if space == null or body_shape == null or body_shape.shape == null:
-		return 1.0
+		return
 	var params := PhysicsShapeQueryParameters2D.new()
 	params.shape = body_shape.shape
-	params.transform = Transform2D(0.0, global_position)
-	params.motion = motion
 	params.collision_mask = DASH_SOLID_LAYER
-	var result := space.cast_motion(params)
-	if result.size() < 2:
-		return 1.0
-	return clampf(result[0], 0.0, 1.0)
+	# Небольшой отрицательный запас: касание стены не считается пересечением.
+	params.margin = -SOLID_OVERLAP_TOLERANCE
+	if _is_position_free(space, params, global_position):
+		_last_safe_position = global_position
+		return
+	if not _is_position_free(space, params, _last_safe_position):
+		return
+	global_position = _last_safe_position
+	velocity = Vector2.ZERO
+	knockback_velocity = Vector2.ZERO
+	if is_dashing:
+		_finish_dash()
+
+
+## Свободен ли путь от from до to для тела игрока. Проверяем частые точки, а не
+## cast_motion: если старт уже пересекается с камнем, cast_motion может его
+## «не заметить» и разрешить телепорт сквозь тонкую стену.
+func _path_is_free(space: PhysicsDirectSpaceState2D,
+		params: PhysicsShapeQueryParameters2D, from: Vector2, to: Vector2) -> bool:
+	var distance := from.distance_to(to)
+	var steps := maxi(1, int(ceil(distance / 8.0)))
+	for i in range(1, steps + 1):
+		var point := from.lerp(to, float(i) / float(steps))
+		if not _is_position_free(space, params, point):
+			return false
+	return true
 
 
 func _collect_dash_hits() -> void:
@@ -997,6 +1043,14 @@ func push_out_of_obstacles(direction: Vector2 = Vector2.ZERO) -> void:
 	if _is_position_free(space, params, global_position):
 		return
 
+	# Глубокое пересечение надёжнее исправлять возвратом в безопасную точку:
+	# пошаговое выталкивание могло бы протащить тело сквозь тонкую стену.
+	if _is_position_free(space, params, _last_safe_position):
+		global_position = _last_safe_position
+		velocity = Vector2.ZERO
+		knockback_velocity = Vector2.ZERO
+		return
+
 	var forward := direction.normalized() if direction.length_squared() > 0.0001 else Vector2.ZERO
 	var candidates: Array = []
 	if forward != Vector2.ZERO:
@@ -1021,12 +1075,13 @@ func push_out_of_obstacles(direction: Vector2 = Vector2.ZERO) -> void:
 			candidates.append(offset)
 
 	for offset in candidates:
+		var target: Vector2 = global_position + offset
 		# Нельзя выталкивать игрока сквозь камень или стену: путь до точки
 		# должен быть свободен от обоих слоёв, даже если сама точка уже за ними.
-		if _solid_safe_fraction(offset) < 0.999:
+		if not _path_is_free(space, params, global_position, target):
 			continue
-		if _is_position_free(space, params, global_position + offset):
-			global_position += offset
+		if _is_position_free(space, params, target):
+			global_position = target
 			return
 
 
@@ -1141,6 +1196,11 @@ func _delayed_apple_heal(amount: int) -> void:
 ## «Интерлюдия»: при входе в комнату шанс 25% за копию, каждая копия даёт
 ## один случайный эффект.
 func _on_room_changed(_pos: Vector2i, _room_type: String) -> void:
+	# После загрузки комнаты игрок уже стоит у двери: это новая безопасная точка.
+	_last_safe_position = global_position
+	# Рывок не должен пережить смену комнаты с выключенной маской.
+	if is_dashing:
+		_finish_dash()
 	var network := get_node_or_null("/root/NetworkManager")
 	if network != null and network.has_method("is_client") and network.is_client():
 		# Случайные эффекты предметов команды считает хост.
