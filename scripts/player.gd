@@ -470,12 +470,37 @@ func network_revive() -> void:
 	set_process(true)
 	set_process_input(true)
 
-## Красный фильтр подключившегося игрока (network_id = 2). Используется
-## self_modulate, чтобы вспышка урона и возрождение не сбрасывали цвет.
+const PLAYER2_SHEET: Texture2D = preload("res://sprites/GlavGeroi2.png")
+const PLAYER2_AXE: Texture2D = preload("res://sprites/Axe.png")
+
+## Уникальный спрайт-лист (красный квадрат со светящимся ядром) и топор для
+## второго игрока (network_id = 2).
 func apply_network_tint() -> void:
 	if animated_sprite == null:
 		return
-	animated_sprite.self_modulate = JOINED_PLAYER_TINT if network_id == 2 else Color.WHITE
+	if network_id == 2:
+		animated_sprite.self_modulate = Color.WHITE
+		if animated_sprite.sprite_frames != null:
+			var frames := animated_sprite.sprite_frames.duplicate(true) as SpriteFrames
+			for anim_name in frames.get_animation_names():
+				var count := frames.get_frame_count(anim_name)
+				for i in range(count):
+					var tex := frames.get_frame_texture(anim_name, i)
+					if tex is AtlasTexture:
+						var atlas := (tex as AtlasTexture).duplicate() as AtlasTexture
+						atlas.atlas = PLAYER2_SHEET
+						frames.set_frame(anim_name, i, atlas, frames.get_frame_duration(anim_name, i))
+			var cur_anim := animated_sprite.animation
+			animated_sprite.sprite_frames = frames
+			if frames.has_animation(cur_anim):
+				animated_sprite.play(cur_anim)
+		if sword_sprite != null:
+			sword_sprite.texture = PLAYER2_AXE
+		var glow := sword_pivot.get_node_or_null("SwordGlow") as Sprite2D if sword_pivot != null else null
+		if glow != null:
+			glow.texture = PLAYER2_AXE
+	else:
+		animated_sprite.self_modulate = Color.WHITE
 
 func xp_component() -> XPComponent:
 	return get_node_or_null("XPComponent") as XPComponent
