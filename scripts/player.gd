@@ -490,7 +490,7 @@ func apply_network_tint() -> void:
 						var atlas := (tex as AtlasTexture).duplicate() as AtlasTexture
 						atlas.atlas = PLAYER2_SHEET
 						frames.set_frame(anim_name, i, atlas, frames.get_frame_duration(anim_name, i))
-			var cur_anim := animated_sprite.animation
+			var cur_anim: StringName = animated_sprite.animation
 			animated_sprite.sprite_frames = frames
 			if frames.has_animation(cur_anim):
 				animated_sprite.play(cur_anim)
