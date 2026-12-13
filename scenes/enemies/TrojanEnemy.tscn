@@ -1,0 +1,103 @@
+[gd_scene format=3 uid="uid://di4yl6i4k3ym1"]
+
+[ext_resource type="Script" uid="uid://ejm32sft6ixf" path="res://scripts/trojan_enemy.gd" id="1_yagjn"]
+[ext_resource type="Texture2D" uid="uid://bdukej7dl85ap" path="res://sprites/trojan_enemy.png" id="2_4at40"]
+[ext_resource type="Script" uid="uid://ddjw7nvxtwnlj" path="res://scripts/health_component.gd" id="3_sigrc"]
+[ext_resource type="Script" uid="uid://c7hm4pvppxsbc" path="res://scripts/hurtbox_component.gd" id="4_fa7u8"]
+[ext_resource type="Script" uid="uid://3u7fi4sjs8no" path="res://scripts/hitbox_component.gd" id="5_ojama"]
+[ext_resource type="Script" uid="uid://dyepgpufkexs2" path="res://scripts/health_bar_component.gd" id="6_rgkcq"]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_yagjn"]
+size = Vector2(58, 57)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_4at40"]
+size = Vector2(58, 57)
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_sigrc"]
+radius = 15.0
+
+[sub_resource type="Animation" id="Animation_fa7u8"]
+length = 0.6000000000000001
+loop_mode = 1
+tracks/0/type = "value"
+tracks/0/imported = false
+tracks/0/enabled = true
+tracks/0/path = NodePath("Sprite2D:frame")
+tracks/0/interp = 1
+tracks/0/loop_wrap = true
+tracks/0/keys = {
+"times": PackedFloat32Array(0, 0.1, 0.2, 0.3, 0.4, 0.5),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1),
+"update": 1,
+"values": [0, 1, 2, 3, 4, 5]
+}
+
+[sub_resource type="AnimationLibrary" id="AnimationLibrary_ojama"]
+_data = {
+&"move": SubResource("Animation_fa7u8")
+}
+
+[node name="TrojanEnemy" type="CharacterBody2D" unique_id=697084763]
+visibility_layer = 3
+z_index = 5
+collision_layer = 8
+collision_mask = 0
+script = ExtResource("1_yagjn")
+move_speed = 104.0
+contact_damage = 12
+gold_reward = 7
+
+[node name="Sprite2D" type="Sprite2D" parent="." unique_id=388097743]
+unique_name_in_owner = true
+texture_filter = 1
+texture = ExtResource("2_4at40")
+hframes = 6
+
+[node name="HealthComponent" type="Node" parent="." unique_id=880936045]
+unique_name_in_owner = true
+script = ExtResource("3_sigrc")
+max_health = 105
+invincibility_duration = 0.0
+
+[node name="HurtboxComponent" type="Area2D" parent="." unique_id=1183364446 node_paths=PackedStringArray("health_component")]
+unique_name_in_owner = true
+collision_layer = 2
+script = ExtResource("4_fa7u8")
+health_component = NodePath("../HealthComponent")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="HurtboxComponent" unique_id=2109295372]
+shape = SubResource("RectangleShape2D_yagjn")
+
+[node name="ContactHitbox" type="Area2D" parent="." unique_id=2008947131]
+unique_name_in_owner = true
+collision_mask = 2
+script = ExtResource("5_ojama")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="ContactHitbox" unique_id=1665805214]
+position = Vector2(0, -0.5)
+shape = SubResource("RectangleShape2D_4at40")
+
+[node name="BodyShape" type="CollisionShape2D" parent="." unique_id=2009781802]
+unique_name_in_owner = true
+shape = SubResource("CircleShape2D_sigrc")
+
+[node name="HealthBar" type="Node2D" parent="." unique_id=879624504 node_paths=PackedStringArray("health_component")]
+unique_name_in_owner = true
+script = ExtResource("6_rgkcq")
+health_component = NodePath("../HealthComponent")
+
+[node name="Background" type="ColorRect" parent="HealthBar" unique_id=1155709251]
+offset_left = -21.0
+offset_top = -40.0
+offset_right = 19.0
+offset_bottom = -32.0
+
+[node name="Fill" type="ColorRect" parent="HealthBar" unique_id=1338912620]
+offset_left = -21.0
+offset_top = -40.0
+offset_right = 19.0
+offset_bottom = -32.0
+
+[node name="SpriteAnim" type="AnimationPlayer" parent="." unique_id=1016620018]
+libraries/ = SubResource("AnimationLibrary_ojama")
+autoplay = &"move"

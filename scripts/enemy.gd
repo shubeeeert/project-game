@@ -122,6 +122,26 @@ func _ready() -> void:
 			tint = Color(0.80, 0.40, 1.00, 0.30)
 		"SpinnerEnemy":
 			tint = Color(1.00, 0.92, 0.30, 0.28)
+		"CapacitorEnemy":
+			tint = Color(0.28, 0.96, 1.00, 0.34)
+		"ResistorEnemy":
+			tint = Color(1.00, 0.80, 0.28, 0.32)
+		"DiodeEnemy":
+			tint = Color(0.30, 1.00, 0.56, 0.32)
+		"TransistorEnemy":
+			tint = Color(1.00, 0.72, 0.24, 0.30)
+		"OverclockEnemy":
+			tint = Color(1.00, 0.38, 0.16, 0.36)
+		"CursorEnemy":
+			tint = Color(0.55, 0.94, 1.00, 0.34)
+		"PopupEnemy":
+			tint = Color(1.00, 0.34, 0.42, 0.34)
+		"FolderEnemy":
+			tint = Color(1.00, 0.82, 0.26, 0.32)
+		"AntivirusEnemy":
+			tint = Color(0.26, 1.00, 0.78, 0.34)
+		"TrojanEnemy":
+			tint = Color(0.92, 0.30, 1.00, 0.36)
 	EntityVisuals.add_glow(self, sprite, tint)
 	_death_vfx_color = Color(tint.r, tint.g, tint.b, 1.0)
 	_sprite_anim = get_node_or_null("SpriteAnim") as AnimationPlayer
