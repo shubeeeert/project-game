@@ -1,28 +1,98 @@
 class_name SkillVisuals
 extends RefCounted
 
-## Временные эффекты навыков. Все эффекты живут в комнате и сами удаляются
-## после завершения tween, поэтому не требуют отдельной системы частиц.
+## Временные 32-битные пиксельные VFX навыков, ударов и смертей.
+## Все эффекты живут в комнате и сами удаляются после завершения анимации.
+
+const TEX_HIT_SPARK: Texture2D = preload("res://sprites/vfx/hit_spark.png")
+const TEX_BURST_RING: Texture2D = preload("res://sprites/vfx/burst_ring.png")
+const TEX_SLASH_ARC: Texture2D = preload("res://sprites/vfx/slash_arc.png")
+const TEX_DEATH_POOF: Texture2D = preload("res://sprites/vfx/death_poof.png")
+const TEX_PICKUP_GLINT: Texture2D = preload("res://sprites/vfx/pickup_glint.png")
+
+
+static func _spawn_sheet_fx(parent: Node2D, center: Vector2, tex: Texture2D,
+		frames: int, color: Color, target_diameter: float, duration: float,
+		angle: float = 0.0, additive: bool = true) -> void:
+	if parent == null or parent.get_tree() == null or tex == null or frames <= 0:
+		return
+	var sp := Sprite2D.new()
+	sp.name = "PixelVFX"
+	sp.texture = tex
+	sp.hframes = frames
+	sp.vframes = 1
+	sp.frame = 0
+	sp.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	sp.modulate = color
+	sp.rotation = angle
+	sp.z_index = 22
+	if additive:
+		var mat := CanvasItemMaterial.new()
+		mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+		sp.material = mat
+	var frame_w := maxf(1.0, tex.get_size().x / float(frames))
+	var s := maxf(0.45, target_diameter / frame_w)
+	sp.scale = Vector2(s, s)
+	parent.add_child(sp)
+	sp.global_position = center
+
+	var tw := sp.create_tween()
+	var step := maxf(0.025, duration / float(frames))
+	for i in range(frames):
+		tw.tween_callback(sp.set.bind("frame", i))
+		tw.tween_interval(step)
+	tw.tween_callback(sp.queue_free)
+
+
+static func _spawn_pixel_bits(parent: Node2D, center: Vector2, color: Color,
+		count: int, spread: float, duration: float = 0.32) -> void:
+	if parent == null or parent.get_tree() == null or count <= 0:
+		return
+	for i in range(count):
+		var bit := Polygon2D.new()
+		var sz := randf_range(2.5, 5.0)
+		bit.polygon = PackedVector2Array([
+			Vector2(-sz, -sz), Vector2(sz, -sz),
+			Vector2(sz, sz), Vector2(-sz, sz),
+		])
+		bit.color = color if i % 2 == 0 else color.lightened(0.45)
+		bit.z_index = 21
+		var mat := CanvasItemMaterial.new()
+		mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+		bit.material = mat
+		parent.add_child(bit)
+		bit.global_position = center
+		var ang := randf() * TAU
+		var dist := randf_range(spread * 0.45, spread)
+		var dest := center + Vector2(cos(ang), sin(ang)) * dist
+		var tw := bit.create_tween().set_parallel(true)
+		tw.tween_property(bit, "global_position", dest, duration) \
+			.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		tw.tween_property(bit, "scale", Vector2(0.15, 0.15), duration)
+		tw.tween_property(bit, "modulate:a", 0.0, duration)
+		tw.chain().tween_callback(bit.queue_free)
+
 
 static func ring(parent: Node2D, center: Vector2, color: Color,
 		radius: float, duration: float = 0.4, width: float = 4.0) -> void:
 	if parent == null or parent.get_tree() == null or radius <= 0.0:
 		return
+	_spawn_sheet_fx(parent, center, TEX_BURST_RING, 5, color, radius * 2.15, duration, randf() * TAU, true)
 	var line := Line2D.new()
 	line.name = "SkillRing"
 	line.width = width
-	line.default_color = color
+	line.default_color = Color(color.r, color.g, color.b, color.a * 0.65)
 	line.z_index = 20
 	var material := CanvasItemMaterial.new()
 	material.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
 	line.material = material
-	var sides: int = maxi(12, int(radius * 0.6))
+	var sides: int = clampi(int(radius * 0.4), 10, 24)
 	for i in range(sides + 1):
 		var angle := TAU * float(i) / float(sides)
 		line.add_point(Vector2(cos(angle), sin(angle)) * radius)
 	parent.add_child(line)
 	line.global_position = center
-	line.scale = Vector2(0.15, 0.15)
+	line.scale = Vector2(0.22, 0.22)
 	var tween := line.create_tween()
 	tween.set_parallel(true)
 	tween.tween_property(line, "scale", Vector2.ONE, duration).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
@@ -32,7 +102,8 @@ static func ring(parent: Node2D, center: Vector2, color: Color,
 
 static func burst(parent: Node2D, center: Vector2, color: Color,
 		radius: float, duration: float = 0.25) -> void:
-	ring(parent, center, color, radius, duration, 3.0)
+	_spawn_sheet_fx(parent, center, TEX_HIT_SPARK, 4, color, maxf(36.0, radius * 2.2), duration, randf() * TAU, true)
+	_spawn_pixel_bits(parent, center, color, 6, maxf(18.0, radius * 1.15), duration + 0.08)
 
 
 static func slash(parent: Node2D, center: Vector2, direction: Vector2,
@@ -40,40 +111,59 @@ static func slash(parent: Node2D, center: Vector2, direction: Vector2,
 		duration: float = 0.35) -> void:
 	if parent == null or parent.get_tree() == null or reach <= 0.0:
 		return
-	var dir := direction
-	if dir == Vector2.ZERO:
-		dir = Vector2.RIGHT
+	var dir := direction if direction != Vector2.ZERO else Vector2.RIGHT
 	var base_angle := dir.angle()
-	var line := Line2D.new()
-	line.name = "SkillSlash"
-	line.width = 14.0
-	line.default_color = color
-	line.z_index = 20
-	var material := CanvasItemMaterial.new()
-	material.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
-	line.material = material
-	var points: int = 18
-	for i in range(points + 1):
-		var t := float(i) / float(points)
-		var angle := base_angle - arc * 0.5 + arc * t
-		# Лёгкая волна по радиусу делает взмах похожим на дугу меча.
-		var r := reach * (0.82 + 0.18 * sin(t * PI))
-		line.add_point(Vector2(cos(angle), sin(angle)) * r)
-	parent.add_child(line)
-	line.global_position = center
-	line.scale = Vector2(0.35, 0.35)
-	var tween := line.create_tween()
-	tween.set_parallel(true)
-	tween.tween_property(line, "scale", Vector2.ONE, 0.18).set_trans(Tween.TRANS_QUART).set_ease(Tween.EASE_OUT)
-	tween.tween_property(line, "modulate:a", 0.0, duration)
-	tween.chain().tween_callback(line.queue_free)
+	_spawn_sheet_fx(parent, center + dir.normalized() * (reach * 0.22),
+		TEX_SLASH_ARC, 5, color, reach * 2.1, maxf(0.22, duration * 0.8), base_angle, true)
+	_spawn_pixel_bits(parent, center + dir.normalized() * (reach * 0.65), color, 6, reach * 0.45, 0.26)
 
 
 static func trail(parent: Node2D, center: Vector2, color: Color) -> void:
-	ring(parent, center, color, 18.0, 0.3, 5.0)
+	_spawn_sheet_fx(parent, center, TEX_BURST_RING, 5, Color(color.r, color.g, color.b, 0.8), 34.0, 0.22, randf() * TAU, true)
+	_spawn_pixel_bits(parent, center, color, 2, 16.0, 0.22)
 
 
 static func shockwave(parent: Node2D, center: Vector2, color: Color,
 		radius: float) -> void:
-	ring(parent, center, color, radius, 0.55, 8.0)
-	ring(parent, center, Color(color.r, color.g, color.b, 0.45), radius * 0.65, 0.4, 4.0)
+	ring(parent, center, color, radius, 0.48, 7.0)
+	_spawn_sheet_fx(parent, center, TEX_BURST_RING, 5, color.lightened(0.35), radius * 1.45, 0.34, 0.0, true)
+	_spawn_pixel_bits(parent, center, color, 12, radius * 0.9, 0.42)
+
+
+static func hit_spark(parent: Node2D, center: Vector2,
+		color: Color = Color(1.0, 0.92, 0.48, 1.0), scale_px: float = 48.0) -> void:
+	_spawn_sheet_fx(parent, center, TEX_HIT_SPARK, 4, color, scale_px, 0.20, randf() * TAU, true)
+	_spawn_pixel_bits(parent, center, color, 5, scale_px * 0.55, 0.24)
+
+
+static func death_poof(parent: Node2D, center: Vector2,
+		color: Color = Color(1.0, 0.45, 0.55, 1.0), scale_px: float = 76.0) -> void:
+	_spawn_sheet_fx(parent, center, TEX_DEATH_POOF, 6, color, scale_px, 0.34, randf() * TAU, false)
+	_spawn_pixel_bits(parent, center, color.lightened(0.25), 10, scale_px * 0.72, 0.38)
+
+
+static func pickup_glint(parent: Node2D, center: Vector2,
+		color: Color = Color(1.0, 0.92, 0.42, 1.0)) -> void:
+	_spawn_sheet_fx(parent, center, TEX_PICKUP_GLINT, 4, color, 38.0, 0.28, 0.0, true)
+
+
+static func damage_popup(parent: Node2D, center: Vector2, amount: int,
+		is_crit: bool = false, color: Color = Color(1.0, 0.96, 0.88, 1.0)) -> void:
+	if parent == null or parent.get_tree() == null or amount <= 0:
+		return
+	var lbl := Label.new()
+	lbl.name = "DamagePopup"
+	lbl.text = ("%d!" % amount) if is_crit else str(amount)
+	lbl.z_index = 30
+	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lbl.add_theme_font_size_override("font_size", 22 if is_crit else 16)
+	lbl.add_theme_color_override("font_color", Color(1.0, 0.86, 0.24, 1.0) if is_crit else color)
+	lbl.add_theme_color_override("font_outline_color", Color(0.04, 0.02, 0.08, 1.0))
+	lbl.add_theme_constant_override("outline_size", 4)
+	parent.add_child(lbl)
+	lbl.global_position = center + Vector2(randf_range(-14.0, 14.0), -26.0)
+	var tw := lbl.create_tween().set_parallel(true)
+	tw.tween_property(lbl, "global_position:y", lbl.global_position.y - (34.0 if is_crit else 24.0), 0.45) \
+		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(lbl, "modulate:a", 0.0, 0.45).set_delay(0.12)
+	tw.chain().tween_callback(lbl.queue_free)

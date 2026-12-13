@@ -64,7 +64,12 @@ static func try_critical(enemy: Node2D, base_damage: float, count: int,
 		return false
 	if not roll_critical(count, rng):
 		return false
-	_damage_enemy(enemy, critical_extra_damage(base_damage))
+	var extra := critical_extra_damage(base_damage)
+	_damage_enemy(enemy, extra)
+	var parent := enemy.get_parent()
+	if parent is Node2D and enemy.get_tree() != null:
+		SkillVisuals.hit_spark(parent as Node2D, enemy.global_position, Color(1.0, 0.86, 0.25, 1.0), 64.0)
+		SkillVisuals.damage_popup(parent as Node2D, enemy.global_position, int(round(extra)), true)
 	return true
 
 
@@ -195,31 +200,49 @@ static func _damage_enemy(enemy: Node2D, amount: float) -> void:
 	if whole > 0 and enemy.has_method("take_effect_damage"):
 		enemy.take_effect_damage(whole)
 
-## Зигзаг молнии между двумя врагами; исчезает через 0.25 с.
+## Ретро 32-битный зигзаг цепной молнии с неоновой обводкой и искрами.
 static func _draw_lightning(from: Node2D, to: Node2D) -> void:
 	var room := from.get_parent()
 	if room == null or not (room is Node2D):
 		return
-	# В headless-тестах дерево ещё не запущено — визуал пропускаем.
 	if from.get_tree() == null:
 		return
-	var line := Line2D.new()
-	line.width = 3.0
-	line.default_color = LIGHTNING_COLOR
-	line.z_index = 10
 	var a: Vector2 = room.to_local(from.global_position)
 	var b: Vector2 = room.to_local(to.global_position)
-	var segments := 6
+	var points := PackedVector2Array()
+	var segments := 7
 	for i in range(segments + 1):
 		var t := float(i) / float(segments)
 		var point := a.lerp(b, t)
 		if i > 0 and i < segments:
 			var perpendicular := (b - a).normalized().orthogonal()
-			point += perpendicular * randf_range(-10.0, 10.0)
-		line.add_point(point)
-	room.add_child(line)
-	var tween := line.create_tween()
-	tween.tween_property(line, "modulate:a", 0.0, 0.25)
-	tween.tween_callback(line.queue_free)
+			point += perpendicular * randf_range(-13.0, 13.0)
+		points.append(point.snapped(Vector2(2.0, 2.0)))
+
+	var glow_line := Line2D.new()
+	glow_line.width = 7.0
+	glow_line.default_color = Color(0.25, 0.82, 1.0, 0.42)
+	glow_line.z_index = 18
+	glow_line.points = points
+	var mat := CanvasItemMaterial.new()
+	mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+	glow_line.material = mat
+	room.add_child(glow_line)
+
+	var core_line := Line2D.new()
+	core_line.width = 2.5
+	core_line.default_color = Color(0.92, 0.99, 1.0, 0.98)
+	core_line.z_index = 19
+	core_line.points = points
+	room.add_child(core_line)
+
+	SkillVisuals.hit_spark(room as Node2D, to.global_position, Color(0.52, 0.94, 1.0, 1.0), 46.0)
+
+	var tw1 := glow_line.create_tween()
+	tw1.tween_property(glow_line, "modulate:a", 0.0, 0.24)
+	tw1.tween_callback(glow_line.queue_free)
+	var tw2 := core_line.create_tween()
+	tw2.tween_property(core_line, "modulate:a", 0.0, 0.20)
+	tw2.tween_callback(core_line.queue_free)
 
 

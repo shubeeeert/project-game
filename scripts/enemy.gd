@@ -18,6 +18,7 @@ const WALL_LAYER: int = 128
 
 const EnemyNavigation = preload("res://scripts/enemy_navigation.gd")
 const RoomGrid = preload("res://scripts/room_grid.gd")
+const RETRO_FX_SHADER: Shader = preload("res://shaders/retro_entity_fx.gdshader")
 
 # ⭐ НОВЫЕ СВОЙСТВА
 @export var move_speed: float = 100.0
@@ -33,6 +34,11 @@ const RoomGrid = preload("res://scripts/room_grid.gd")
 @onready var contact_hitbox = %ContactHitbox
 @onready var sprite = %Sprite2D
 @onready var body_shape = %BodyShape
+
+var _fx_material: ShaderMaterial = null
+var _hit_flash_tween: Tween = null
+var _sprite_anim: AnimationPlayer = null
+var _death_vfx_color: Color = Color(0.95, 0.38, 0.48, 1.0)
 
 var spawn_position: Vector2
 var knockback_velocity: Vector2 = Vector2.ZERO
@@ -117,6 +123,12 @@ func _ready() -> void:
 		"SpinnerEnemy":
 			tint = Color(1.00, 0.92, 0.30, 0.28)
 	EntityVisuals.add_glow(self, sprite, tint)
+	_death_vfx_color = Color(tint.r, tint.g, tint.b, 1.0)
+	_sprite_anim = get_node_or_null("SpriteAnim") as AnimationPlayer
+	if sprite != null and RETRO_FX_SHADER != null:
+		_fx_material = ShaderMaterial.new()
+		_fx_material.shader = RETRO_FX_SHADER
+		sprite.material = _fx_material
 
 ## Применяет сложность забега к урону и здоровью врага.
 ## Метод можно вызвать до _ready(): тогда множители сохранятся и будут
@@ -297,6 +309,7 @@ func current_move_speed() -> float:
 	return move_speed * action_speed()
 
 func _on_damage_taken(damage: int, hitbox: HitboxComponent, was_fatal: bool) -> void:
+	_trigger_hit_vfx(damage)
 	if was_fatal:
 		_die()
 	else:
@@ -304,6 +317,24 @@ func _on_damage_taken(damage: int, hitbox: HitboxComponent, was_fatal: bool) -> 
 		# нанёсший успешный удар, не должен пострадать от этой же цели.
 		apply_stun(HIT_STUN_TIME)
 		_apply_knockback(hitbox)
+
+func _trigger_hit_vfx(damage: int) -> void:
+	if _fx_material != null and is_inside_tree():
+		if _hit_flash_tween != null and _hit_flash_tween.is_valid():
+			_hit_flash_tween.kill()
+		_fx_material.set_shader_parameter("flash_amount", 1.0)
+		_hit_flash_tween = create_tween()
+		_hit_flash_tween.tween_method(
+			func(v: float):
+				if _fx_material != null:
+					_fx_material.set_shader_parameter("flash_amount", v),
+			1.0, 0.0, 0.14
+		)
+	var parent := get_parent()
+	if parent is Node2D and get_tree() != null:
+		SkillVisuals.hit_spark(parent as Node2D, global_position, Color(1.0, 0.94, 0.62, 1.0), 46.0)
+		if damage > 0:
+			SkillVisuals.damage_popup(parent as Node2D, global_position, damage)
 
 ## Инструменты разработчика: гарантированно убрать врага из комнаты и
 ## засчитать его смерть, даже если он не был помечен как persistent.
@@ -318,6 +349,10 @@ func _die() -> void:
 		return
 	is_respawning = true
 	_stun_time_left = 0.0
+	var parent_node := get_parent()
+	if parent_node is Node2D and get_tree() != null:
+		var poof_scale := 128.0 if stun_immune else 76.0
+		SkillVisuals.death_poof(parent_node as Node2D, global_position, _death_vfx_color, poof_scale)
 	if persistent_death:
 		_give_xp_to_player()
 		_give_gold_to_player()
@@ -494,6 +529,12 @@ func status_tint() -> Color:
 func _refresh_status_tint() -> void:
 	if sprite != null:
 		sprite.modulate = status_tint()
+	if _fx_material != null:
+		_fx_material.set_shader_parameter("burn_amount", 1.0 if is_burning() else 0.0)
+		_fx_material.set_shader_parameter("chill_amount", 1.0 if is_chilled() else 0.0)
+		_fx_material.set_shader_parameter("freeze_amount", 1.0 if is_frozen() else 0.0)
+	if _sprite_anim != null:
+		_sprite_anim.speed_scale = 0.0 if is_frozen() else (CHILL_SPEED_MULTIPLIER if is_chilled() else 1.0)
 	# Заморозка и оглушение полностью выключают контактный урон.
 	if contact_hitbox != null:
 		contact_hitbox.monitorable = not is_frozen() and not is_stunned()
