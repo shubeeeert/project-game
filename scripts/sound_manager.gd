@@ -21,8 +21,8 @@ const SFX_MAP: Dictionary = {
 		"db": -3.0, "pitch_min": 1.02, "pitch_max": 1.16, "gap": 0.06,
 	},
 	"player_hurt": {
-		"files": ["NPC/ogre/ogre1.wav"],
-		"db": -3.0, "pitch_min": 1.20, "pitch_max": 1.35, "gap": 0.12,
+		"files": ["res://sfx/impact_metal_000.ogg", "res://sfx/impact_metal_001.ogg", "inventory/armor-light.wav"],
+		"db": -2.0, "pitch_min": 0.68, "pitch_max": 0.82, "gap": 0.12,
 	},
 	"player_death": {
 		"files": ["NPC/shade/shade1.wav"],
