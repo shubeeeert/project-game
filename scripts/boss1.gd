@@ -251,6 +251,7 @@ func _process_prep_jump(delta: float) -> void:
 		_start_jump_air()
 
 func _start_jump_air() -> void:
+	SoundManager.sfx(self, "dash")
 	_state = State.JUMP_AIR
 	_jump_start = global_position
 	_jump_end = _target_global
@@ -280,6 +281,7 @@ func _process_jump_air(delta: float) -> void:
 		_land_jump()
 
 func _land_jump() -> void:
+	SoundManager.sfx(self, "explosion")
 	if _jump_landed:
 		return
 	_jump_landed = true
@@ -343,6 +345,7 @@ func _process_prep_dash(delta: float) -> void:
 		_start_dash()
 
 func _start_dash() -> void:
+	SoundManager.sfx(self, "skill_wind")
 	_state = State.DASHING
 	_dash_travelled = 0.0
 	_dash_bounces = 0
@@ -439,6 +442,7 @@ func _process_prep_spit(delta: float) -> void:
 		_fire_spit()
 
 func _fire_spit() -> void:
+	SoundManager.sfx(self, "enemy_shoot")
 	var room := _room()
 	var p := _player()
 	if room == null:

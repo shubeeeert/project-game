@@ -256,6 +256,7 @@ func _choose_attack() -> void:
 # ============================================
 
 func _start_vanish() -> void:
+	SoundManager.sfx(self, "fire_shield")
 	_state = State.VANISH_OUT
 	_state_timer = VANISH_OUT_TIME
 	_vanish_target = _pick_vanish_target()
@@ -289,6 +290,7 @@ func _process_vanish_hidden(delta: float) -> void:
 		_start_reappear()
 
 func _start_reappear() -> void:
+	SoundManager.sfx(self, "glitch")
 	collision_mask = _base_collision_mask
 	if body_shape != null:
 		body_shape.set_deferred("disabled", false)
@@ -363,6 +365,7 @@ func _process_orbs(delta: float) -> void:
 		_random_cooldown()
 
 func _fire_orb() -> void:
+	SoundManager.sfx(self, "enemy_shoot")
 	var room := _room()
 	if room == null:
 		return
@@ -402,6 +405,7 @@ func _process_spin_windup(delta: float) -> void:
 		_start_spin_flight()
 
 func _start_spin_flight() -> void:
+	SoundManager.sfx(self, "skill_wind")
 	_state = State.SPIN_FLIGHT
 	_spin_time_left = SPIN_FLIGHT_DURATION
 	var player := _player()
@@ -449,6 +453,7 @@ func _end_spin() -> void:
 # ============================================
 
 func _start_summon() -> void:
+	SoundManager.sfx(self, "skill_ice")
 	_state = State.SUMMON
 	_state_timer = SUMMON_WINDUP_TIME
 	_summon_count = randi_range(SUMMON_MIN, SUMMON_MAX)

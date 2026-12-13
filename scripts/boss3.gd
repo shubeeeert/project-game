@@ -247,6 +247,7 @@ func _shuffle_attack_bag() -> void:
 # ============================================
 
 func _start_roar() -> void:
+	SoundManager.sfx(self, "boss_death")
 	_state = State.ROAR
 	_state_timer = ROAR_DURATION
 	_debris_timer = 0.25
@@ -330,6 +331,7 @@ func _fire_laser_at_player() -> void:
 	_fire_laser(dir, LASER_DAMAGE, LASER_COLOR)
 
 func _fire_laser(direction: Vector2, base_damage: int, color: Color) -> void:
+	SoundManager.sfx(self, "skill_ice")
 	var room := _room()
 	if room == null:
 		return
@@ -366,6 +368,7 @@ func _process_jump_prep(delta: float) -> void:
 		_start_jump_air()
 
 func _start_jump_air() -> void:
+	SoundManager.sfx(self, "dash")
 	_state = State.JUMP_AIR
 	_jump_start = global_position
 	_jump_end = _pick_jump_target()
@@ -389,6 +392,7 @@ func _process_jump_air(delta: float) -> void:
 		_land_jump()
 
 func _land_jump() -> void:
+	SoundManager.sfx(self, "explosion")
 	if _jump_landed:
 		return
 	_jump_landed = true
