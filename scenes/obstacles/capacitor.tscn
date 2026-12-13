@@ -1,0 +1,25 @@
+[gd_scene format=3 uid="uid://bnl3nmpd3jyi1"]
+
+[ext_resource type="Script" uid="uid://ddhs3cpe7q577" path="res://scripts/obstacles/capacitor_obstacle.gd" id="1_ed2to"]
+[ext_resource type="Texture2D" uid="uid://bmqt0io7hxrrx" path="res://sprites/capacitor_f2.png" id="2_q0f87"]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_oxa66"]
+size = Vector2(64, 64)
+
+[node name="Capacitor" type="StaticBody2D" unique_id=743643534]
+z_index = 2
+collision_layer = 16
+collision_mask = 0
+script = ExtResource("1_ed2to")
+obstacle_type = "capacitor"
+health = 0
+damage = 14
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="." unique_id=114353796]
+shape = SubResource("RectangleShape2D_oxa66")
+
+[node name="Sprite2D" type="Sprite2D" parent="." unique_id=762555237]
+texture_filter = 1
+scale = Vector2(0.5, 0.5)
+texture = ExtResource("2_q0f87")
+hframes = 4

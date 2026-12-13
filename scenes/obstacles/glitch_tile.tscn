@@ -1,0 +1,56 @@
+[gd_scene format=3 uid="uid://c1kawvg2qc0ya"]
+
+[ext_resource type="Script" uid="uid://gyysjxaoirnp" path="res://scripts/obstacles/glitch_tile_obstacle.gd" id="1_i2xko"]
+[ext_resource type="Texture2D" uid="uid://c862plb10oncb" path="res://sprites/glitch_tile_f3.png" id="2_qipx1"]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_ho5gg"]
+size = Vector2(56, 56)
+
+[sub_resource type="Animation" id="Animation_8fadt"]
+length = 0.48
+loop_mode = 1
+tracks/0/type = "value"
+tracks/0/imported = false
+tracks/0/enabled = true
+tracks/0/path = NodePath("Sprite2D:frame")
+tracks/0/interp = 1
+tracks/0/loop_wrap = true
+tracks/0/keys = {
+"times": PackedFloat32Array(0, 0.12, 0.24, 0.36),
+"transitions": PackedFloat32Array(1, 1, 1, 1),
+"update": 1,
+"values": [0, 1, 2, 3]
+}
+
+[sub_resource type="AnimationLibrary" id="AnimationLibrary_5gnfh"]
+_data = {
+&"pulse": SubResource("Animation_8fadt")
+}
+
+[node name="GlitchTile" type="StaticBody2D" unique_id=585212802]
+z_index = 2
+collision_layer = 0
+collision_mask = 0
+script = ExtResource("1_i2xko")
+obstacle_type = "glitch_tile"
+health = 0
+solid = false
+damage = 10
+
+[node name="DamageArea" type="Area2D" parent="." unique_id=1107144120]
+collision_layer = 0
+collision_mask = 4
+monitorable = false
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="DamageArea" unique_id=1216717533]
+shape = SubResource("RectangleShape2D_ho5gg")
+
+[node name="Sprite2D" type="Sprite2D" parent="." unique_id=1202690078]
+texture_filter = 1
+scale = Vector2(0.5, 0.5)
+texture = ExtResource("2_qipx1")
+hframes = 4
+
+[node name="SpriteAnim" type="AnimationPlayer" parent="." unique_id=1119067974]
+libraries/ = SubResource("AnimationLibrary_5gnfh")
+autoplay = &"pulse"

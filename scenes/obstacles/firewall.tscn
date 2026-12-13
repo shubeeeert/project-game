@@ -1,0 +1,50 @@
+[gd_scene format=3 uid="uid://xl5ogibvv2fd"]
+
+[ext_resource type="Script" uid="uid://nv7kevv6anqq" path="res://scripts/obstacles/firewall_obstacle.gd" id="1_a54w2"]
+[ext_resource type="Texture2D" uid="uid://5rsgbapid4w" path="res://sprites/firewall_f3.png" id="2_igs27"]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_27bys"]
+size = Vector2(64, 64)
+
+[sub_resource type="Animation" id="Animation_djbgd"]
+length = 0.8
+loop_mode = 1
+tracks/0/type = "value"
+tracks/0/imported = false
+tracks/0/enabled = true
+tracks/0/path = NodePath("Sprite2D:frame")
+tracks/0/interp = 1
+tracks/0/loop_wrap = true
+tracks/0/keys = {
+"times": PackedFloat32Array(0, 0.2, 0.4, 0.6),
+"transitions": PackedFloat32Array(1, 1, 1, 1),
+"update": 1,
+"values": [0, 1, 2, 3]
+}
+
+[sub_resource type="AnimationLibrary" id="AnimationLibrary_rk6ol"]
+_data = {
+&"pulse": SubResource("Animation_djbgd")
+}
+
+[node name="Firewall" type="StaticBody2D" unique_id=1288651]
+z_index = 2
+collision_layer = 16
+collision_mask = 0
+script = ExtResource("1_a54w2")
+obstacle_type = "firewall"
+health = 0
+damage = 12
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="." unique_id=1551714404]
+shape = SubResource("RectangleShape2D_27bys")
+
+[node name="Sprite2D" type="Sprite2D" parent="." unique_id=166743483]
+texture_filter = 1
+scale = Vector2(0.5, 0.5)
+texture = ExtResource("2_igs27")
+hframes = 4
+
+[node name="SpriteAnim" type="AnimationPlayer" parent="." unique_id=1029170588]
+libraries/ = SubResource("AnimationLibrary_rk6ol")
+autoplay = &"pulse"
