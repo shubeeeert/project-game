@@ -52,7 +52,7 @@ const SFX_MAP: Dictionary = {
 		"db": -3.0, "pitch_min": 1.02, "pitch_max": 1.16, "gap": 0.06,
 	},
 	"player_hurt": {
-		"files": ["inventory/armor-light.wav"],
+		"files": ["res://sfx/impact_metal_001.ogg"],
 		"db": -2.0, "pitch_min": 0.72, "pitch_max": 0.78, "gap": 0.12,
 	},
 	"player_death": {
