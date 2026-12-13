@@ -6,8 +6,8 @@ class_name MainMenu
 
 @export var title_text: String = "Аппараты обеспечены"
 @export var about_text: String = "Аппараты обеспечены\nВерсия 0.1\n\nНеоновое подземелье с процедурными комнатами, стихиями и опасными аппаратами.\nУправление: WASD — движение, ЛКМ — атака, 1/2/3/4 — навыки, TAB — карта."
-@export var button_size: Vector2 = Vector2(280, 54)
-@export var font_size: int = 22
+@export var button_size: Vector2 = Vector2(360, 52)
+@export var font_size: int = 16
 
 const MENU_BACKGROUND: Texture2D = preload("res://sprites/menu_background.png")
 
@@ -108,7 +108,7 @@ func _build_main_box() -> PanelContainer:
 	box.add_theme_constant_override("separation", 14)
 	panel.add_child(box)
 
-	box.add_child(_make_title(title_text, 46))
+	box.add_child(_make_title(title_text, 30))
 
 	var spacer := Control.new()
 	spacer.custom_minimum_size = Vector2(0, 34)

@@ -101,7 +101,7 @@ func _build_status_hud() -> void:
 	plaque.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	plaque.offset_left = 14
 	plaque.offset_top = -124
-	plaque.offset_right = 232
+	plaque.offset_right = 270
 	plaque.offset_bottom = -14
 	add_child(plaque)
 
@@ -154,7 +154,7 @@ func _build_stats_panel() -> void:
 	plaque.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	plaque.offset_left = 16
 	plaque.offset_top = 128
-	plaque.offset_right = 338
+	plaque.offset_right = 416
 	plaque.offset_bottom = 264
 	add_child(plaque)
 
@@ -165,7 +165,7 @@ func _build_stats_panel() -> void:
 
 	for key in ["damage", "attack_speed", "move_speed", "attack_range"]:
 		var label := _make_status_label("")
-		label.add_theme_font_size_override("font_size", 16)
+		label.add_theme_font_size_override("font_size", 13)
 		panel.add_child(label)
 		_stat_labels[key] = label
 
@@ -229,7 +229,7 @@ func _on_inventory_item_unhovered(icon: Control) -> void:
 func _make_status_label(text: String) -> Label:
 	var label := Label.new()
 	label.text = text
-	label.add_theme_font_size_override("font_size", 18)
+	label.add_theme_font_size_override("font_size", 15)
 	label.add_theme_color_override("font_color", Color(0.94, 0.98, 1.0, 0.98))
 	label.add_theme_color_override("font_outline_color", Color(0.01, 0.03, 0.06, 1.0))
 	label.add_theme_constant_override("outline_size", 3)

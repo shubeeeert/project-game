@@ -38,6 +38,7 @@ enabled=PackedStringArray("res://addons/godot_mcp/plugin.cfg", "res://addons/ski
 [gui]
 
 theme/custom="res://themes/retro_cyber_theme.tres"
+theme/custom_font="res://themes/retro_pixel_font.tres"
 
 [input]
 

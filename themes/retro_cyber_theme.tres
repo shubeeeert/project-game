@@ -1,5 +1,7 @@
 [gd_resource type="Theme" format=3 uid="uid://ckbvtibw4i2rb"]
 
+[ext_resource type="FontVariation" uid="uid://dnxu8mhk4fkya" path="res://themes/retro_pixel_font.tres" id="1_k0ccx"]
+
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_60400"]
 content_margin_left = 10.0
 content_margin_top = 10.0
@@ -76,21 +78,33 @@ shadow_size = 4
 shadow_offset = Vector2(3, 3)
 
 [resource]
+default_font = ExtResource("1_k0ccx")
+default_font_size = 14
 Button/colors/font_color = Color(0.9, 0.98, 1, 1)
 Button/colors/font_hover_color = Color(1, 1, 1, 1)
 Button/colors/font_outline_color = Color(0.02, 0.05, 0.09, 1)
 Button/colors/font_pressed_color = Color(1, 0.92, 0.45, 1)
 Button/constants/outline_size = 2
+Button/fonts/font = ExtResource("1_k0ccx")
 Button/styles/disabled = SubResource("StyleBoxFlat_60400")
 Button/styles/focus = SubResource("StyleBoxFlat_k0ccx")
 Button/styles/hover = SubResource("StyleBoxFlat_k0ccx")
 Button/styles/normal = SubResource("StyleBoxFlat_16gnv")
 Button/styles/pressed = SubResource("StyleBoxFlat_o0sfu")
+CheckBox/fonts/font = ExtResource("1_k0ccx")
 Label/colors/font_color = Color(0.92, 0.98, 1, 1)
 Label/colors/font_shadow_color = Color(0.01, 0.03, 0.06, 0.92)
 Label/constants/shadow_offset_x = 2
 Label/constants/shadow_offset_y = 2
+Label/fonts/font = ExtResource("1_k0ccx")
+LineEdit/fonts/font = ExtResource("1_k0ccx")
 LineEdit/styles/focus = SubResource("StyleBoxFlat_k0ccx")
 LineEdit/styles/normal = SubResource("StyleBoxFlat_jw6dv")
+OptionButton/fonts/font = ExtResource("1_k0ccx")
 Panel/styles/panel = SubResource("StyleBoxFlat_k2gkm")
 PanelContainer/styles/panel = SubResource("StyleBoxFlat_k2gkm")
+PopupMenu/fonts/font = ExtResource("1_k0ccx")
+RichTextLabel/fonts/bold_font = ExtResource("1_k0ccx")
+RichTextLabel/fonts/font = ExtResource("1_k0ccx")
+RichTextLabel/fonts/normal_font = ExtResource("1_k0ccx")
+TooltipLabel/fonts/font = ExtResource("1_k0ccx")
