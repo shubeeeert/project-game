@@ -58,7 +58,7 @@ func run() -> void:
 
 func _test_base_stats() -> void:
 	var stats := PlayerStats.new()
-	assert_eq(stats.damage, 10.0, "base damage must be 10.00")
+	assert_eq(stats.damage, 15.0, "base damage must be 15.00")
 	assert_eq(stats.attack_speed, 1.0, "base attack speed must be 1.00")
 	assert_eq(stats.move_speed, 1.0, "base move speed must be 1.00")
 	assert_eq(stats.attack_range, 1.0, "base attack range must be 1.00 of a cell")
@@ -71,14 +71,14 @@ func _test_item_stacking() -> void:
 	Items.apply(player, "gamepad")
 	Items.apply(player, "gamepad")
 	assert_lt(absf(player.stats.move_speed - 1.2), 0.0001, "two gamepads must give move speed 1.20")
-	assert_eq(player.stats.damage, 20.0, "two gamepads must give +10 damage")
+	assert_eq(player.stats.damage, 25.0, "two gamepads must give +10 damage")
 	# Огонь!: урон складывается.
 	Items.apply(player, "fire")
 	Items.apply(player, "fire")
-	assert_eq(player.stats.damage, 30.0, "two Fire! items must give +10 damage")
+	assert_eq(player.stats.damage, 35.0, "two Fire! items must give +10 damage")
 	# Точилка и копыто: характеристики складываются.
 	Items.apply(player, "sharpener")
-	assert_eq(player.stats.damage, 35.0, "sharpener must give +5 damage")
+	assert_eq(player.stats.damage, 40.0, "sharpener must give +5 damage")
 	assert_lt(absf(player.stats.attack_speed - 1.2), 0.0001, "sharpener must give +0.2 attack speed")
 	Items.apply(player, "hoof")
 	assert_lt(absf(player.stats.move_speed - 1.5), 0.0001, "hoof must give +0.3 move speed")

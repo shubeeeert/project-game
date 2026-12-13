@@ -7,7 +7,7 @@ extends Node
 
 signal stats_changed
 
-const BASE_DAMAGE: float = 10.0
+const BASE_DAMAGE: float = 15.0
 const BASE_ATTACK_SPEED: float = 1.0
 const BASE_MOVE_SPEED: float = 1.0
 ## Предел скорости передвижения: предметы складываются, но не могут
