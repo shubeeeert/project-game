@@ -288,6 +288,9 @@ func _land_jump() -> void:
 	sprite.position = _base_sprite_pos
 	_end_invulnerability()
 	_deal_jump_damage()
+	var room := _room()
+	if room != null:
+		SkillVisuals.earth_quake(room, global_position, 118.0)
 	# Ударная приземлённая анимация.
 	var tween := create_tween()
 	tween.tween_property(sprite, "scale", _base_scale * Vector2(1.28, 0.72), 0.06)

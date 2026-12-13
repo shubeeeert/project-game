@@ -1,13 +1,14 @@
 extends "res://scripts/enemy.gd"
 
-## Слайм-таран: телеграфирует рывок дрожью и красным свечением, затем
-## летит в игрока по прямой. После рывка замирает на восстановление —
-## это лучшее окно для ответной атаки. Камни и стены останавливают рывок.
+## Слайм-таран: телеграфирует рывок дрожью, красным свечением и лазерным
+## курсом, затем летит в игрока по прямой. Камни и стены останавливают рывок
+## с ударными искрами, после чего таран замирает на восстановление.
 
 const CELL: float = 64.0
 const CHARGE_MIN: float = 2.0 * CELL
 const CHARGE_MAX: float = 5.0 * CELL
 const WINDUP_TIME: float = 0.7
+const LOCK_AIM_REMAINING: float = 0.18
 const DASH_TIME: float = 0.35
 const DASH_SPEED: float = 620.0
 const RECOVERY_TIME: float = 0.8
@@ -21,6 +22,7 @@ var _state_timer: float = 0.0
 var _dash_dir: Vector2 = Vector2.ZERO
 var _base_scale: Vector2 = Vector2.ONE
 var _base_sprite_pos: Vector2 = Vector2.ZERO
+var _trail_timer: float = 0.0
 
 func _ready() -> void:
 	super._ready()
@@ -59,6 +61,25 @@ func _physics_process(delta: float) -> void:
 		knockback_velocity = knockback_velocity.lerp(Vector2.ZERO, 10.0 * delta)
 	move_and_slide()
 
+	if sprite != null and absf(velocity.x) > 8.0:
+		sprite.flip_h = (velocity.x < 0.0)
+
+	# Камни и стены останавливают рывок с ударной вспышкой и встряской.
+	if _state == State.DASH and get_slide_collision_count() > 0:
+		var hit_wall := false
+		for i in range(get_slide_collision_count()):
+			var col := get_slide_collision(i)
+			var collider := col.get_collider()
+			if collider != null and not collider.is_in_group("enemy"):
+				hit_wall = true
+				break
+		if hit_wall:
+			var room := get_parent()
+			if room is Node2D:
+				SkillVisuals.hit_spark(room as Node2D, global_position + _dash_dir * 16.0, Color(0.55, 0.78, 1.0, 1.0), 56.0)
+				SkillVisuals.camera_shake(room, 4.5, 0.14)
+			_finish_dash()
+
 func _process_chase(delta: float, player: Node2D) -> void:
 	if player == null or not can_act() or not can_move or is_stunned():
 		return
@@ -67,25 +88,36 @@ func _process_chase(delta: float, player: Node2D) -> void:
 		_start_windup(player)
 	elif dist > CHARGE_MAX:
 		velocity = _chase_velocity(player, delta)
+	elif dist > 1.0:
+		# Раньше вплотную таран замирал на месте — теперь плавно отступает на дистанцию разгона.
+		var away := (global_position - player.global_position).normalized()
+		velocity = away * current_move_speed() * 0.75
 
 func _start_windup(player: Node2D) -> void:
 	_state = State.WINDUP
 	_state_timer = WINDUP_TIME
-	_dash_dir = (player.global_position - global_position).normalized()
-	if _dash_dir == Vector2.ZERO:
-		_dash_dir = Vector2.RIGHT
+	var delta_vec := player.global_position - global_position
+	_dash_dir = delta_vec.normalized() if delta_vec.length_squared() > 0.0001 else Vector2.RIGHT
 	if contact_hitbox != null:
 		contact_hitbox.damage = 0
 	sprite.scale = _base_scale * Vector2(1.12, 0.86)
+	queue_redraw()
 
 func _process_windup(delta: float, player: Node2D) -> void:
-	if player != null:
-		_dash_dir = (player.global_position - global_position).normalized()
-	# Дрожь перед рывком — заметное предупреждение игроку.
+	if is_stunned() or is_frozen():
+		sprite.position = _base_sprite_pos
+		queue_redraw()
+		return
+	# Фиксируем направление в конце замаха, чтобы игрок мог честно увернуться.
+	if player != null and _state_timer > LOCK_AIM_REMAINING:
+		var delta_vec := player.global_position - global_position
+		if delta_vec.length_squared() > 0.0001:
+			_dash_dir = delta_vec.normalized()
+	if sprite != null and absf(_dash_dir.x) > 0.01:
+		sprite.flip_h = (_dash_dir.x < 0.0)
 	sprite.position = _base_sprite_pos + Vector2(randf_range(-2.5, 2.5), randf_range(-2.5, 2.5))
 	sprite.modulate = status_tint().lerp(Color(1.7, 0.5, 0.35), 0.7)
-	if is_stunned() or is_frozen():
-		return
+	queue_redraw()
 	_state_timer -= action_delta(delta)
 	if _state_timer <= 0.0:
 		_start_dash()
@@ -93,16 +125,27 @@ func _process_windup(delta: float, player: Node2D) -> void:
 func _start_dash() -> void:
 	_state = State.DASH
 	_state_timer = DASH_TIME
+	_trail_timer = 0.0
 	sprite.position = _base_sprite_pos
-	sprite.scale = _base_scale * Vector2(0.9, 1.1)
+	sprite.scale = _base_scale * Vector2(1.14, 0.88)
 	if contact_hitbox != null:
 		contact_hitbox.damage = scaled_damage(DASH_CONTACT_DAMAGE)
+	var room := get_parent()
+	if room is Node2D:
+		SkillVisuals.wind_gust(room as Node2D, global_position, _dash_dir, 64.0)
+	queue_redraw()
 
 func _process_dash(delta: float) -> void:
 	if is_stunned() or is_frozen():
 		return
 	_state_timer -= delta
 	velocity = _dash_dir * DASH_SPEED * maxf(action_speed(), 0.35)
+	_trail_timer -= delta
+	if _trail_timer <= 0.0:
+		_trail_timer = 0.05
+		var room := get_parent()
+		if room is Node2D:
+			SkillVisuals._spawn_pixel_bits(room as Node2D, global_position, Color(0.45, 0.68, 1.0, 1.0), 2, 14.0, 0.18)
 	if _state_timer <= 0.0:
 		_finish_dash()
 
@@ -113,6 +156,7 @@ func _finish_dash() -> void:
 	sprite.position = _base_sprite_pos
 	if contact_hitbox != null:
 		contact_hitbox.damage = contact_damage
+	queue_redraw()
 
 func _process_recovery(delta: float) -> void:
 	if is_frozen():
@@ -129,6 +173,13 @@ func _process_cooldown(delta: float) -> void:
 	if _state_timer <= 0.0:
 		_state = State.CHASE
 
+func _draw() -> void:
+	if _state == State.WINDUP and _dash_dir.length_squared() > 0.001:
+		var locked := _state_timer <= LOCK_AIM_REMAINING
+		var line_col := Color(1.0, 0.25, 0.32, 0.85) if locked else Color(1.0, 0.58, 0.25, 0.55)
+		var end_pt := _dash_dir * (DASH_SPEED * DASH_TIME * 0.85)
+		draw_dashed_line(Vector2.ZERO, end_pt, line_col, 3.0 if locked else 2.0, 10.0)
+
 func _respawn() -> void:
 	super._respawn()
 	_state = State.CHASE
@@ -138,3 +189,4 @@ func _respawn() -> void:
 	sprite.position = _base_sprite_pos
 	if contact_hitbox != null:
 		contact_hitbox.damage = contact_damage
+	queue_redraw()

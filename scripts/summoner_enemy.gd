@@ -28,11 +28,12 @@ func _ready() -> void:
 	_summon_timer = SUMMON_INTERVAL * randf_range(0.7, 1.0)
 
 func alive_minion_count() -> int:
-	var count := 0
+	var alive: Array = []
 	for minion in _minions:
 		if is_instance_valid(minion) and not minion.is_queued_for_deletion() and not minion.is_respawning:
-			count += 1
-	return count
+			alive.append(minion)
+	_minions = alive
+	return alive.size()
 
 func _physics_process(delta: float) -> void:
 	if is_respawning:
@@ -78,12 +79,16 @@ func _physics_process(delta: float) -> void:
 	if knockback_velocity.length() > 0.0:
 		knockback_velocity = knockback_velocity.lerp(Vector2.ZERO, 10.0 * delta)
 	move_and_slide()
+	if sprite != null and absf(velocity.x) > 8.0:
+		sprite.flip_h = (velocity.x < 0.0)
 
 func _summon_minions() -> void:
 	_summon_timer = SUMMON_INTERVAL
 	var room := get_parent()
 	if room == null:
 		return
+	if room is Node2D:
+		SkillVisuals.burst(room as Node2D, global_position, Color(0.84, 0.40, 1.0, 1.0), 34.0, 0.30)
 	var count := randi_range(1, 2)
 	for i in range(count):
 		if alive_minion_count() >= MAX_MINIONS:
@@ -91,6 +96,8 @@ func _summon_minions() -> void:
 		var minion = _spawn_minion(room)
 		if minion != null:
 			_minions.append(minion)
+			if room is Node2D and minion is Node2D:
+				SkillVisuals.summon_vortex(room as Node2D, (minion as Node2D).global_position)
 
 func _spawn_minion(room):
 	var kind: String = MINION_TYPES[randi() % MINION_TYPES.size()]

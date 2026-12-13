@@ -22,6 +22,7 @@ var _windup_left: float = 0.0
 var _winding_up: bool = false
 var _base_rotation: float = 0.0
 var _base_scale: Vector2 = Vector2.ONE
+var _recoil_tween: Tween = null
 
 func _ready() -> void:
 	super._ready()
@@ -91,9 +92,13 @@ func _fire_burst() -> void:
 		bullet.setup(dir, BULLET_SPEED, scaled_damage(BULLET_DAMAGE), BULLET_COLOR)
 		room.add_child(bullet)
 		bullet.global_position = global_position + dir * 26.0
-	var tween := create_tween()
-	tween.tween_property(sprite, "scale", _base_scale * 0.82, 0.06)
-	tween.tween_property(sprite, "scale", _base_scale, 0.14)
+	if room is Node2D:
+		SkillVisuals.ring(room as Node2D, global_position, BULLET_COLOR, 42.0, 0.28, 3.0)
+	if _recoil_tween != null and _recoil_tween.is_valid():
+		_recoil_tween.kill()
+	_recoil_tween = create_tween()
+	_recoil_tween.tween_property(sprite, "scale", _base_scale * 0.82, 0.06)
+	_recoil_tween.tween_property(sprite, "scale", _base_scale, 0.14)
 
 func _respawn() -> void:
 	super._respawn()

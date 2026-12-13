@@ -22,6 +22,7 @@ var _fire_timer: float = 0.0
 var _windup_left: float = 0.0
 var _winding_up: bool = false
 var _base_scale: Vector2 = Vector2.ONE
+var _recoil_tween: Tween = null
 
 func _ready() -> void:
 	super._ready()
@@ -58,6 +59,10 @@ func _physics_process(delta: float) -> void:
 	if knockback_velocity.length() > 0:
 		knockback_velocity = knockback_velocity.lerp(Vector2.ZERO, 10 * delta)
 	move_and_slide()
+	if sprite != null and player is Node2D:
+		var dx: float = (player as Node2D).global_position.x - global_position.x
+		if absf(dx) > 4.0:
+			sprite.flip_h = (dx < 0.0)
 
 func _process_shooting(delta: float, player: Node2D) -> void:
 	var dist := global_position.distance_to(player.global_position)
@@ -95,10 +100,14 @@ func _fire_bullet(player: Node2D) -> void:
 	bullet.setup(dir, BULLET_SPEED, scaled_damage(BULLET_DAMAGE), BULLET_COLOR)
 	room.add_child(bullet)
 	bullet.global_position = global_position + dir * 24.0
+	if room is Node2D:
+		SkillVisuals.hit_spark(room as Node2D, bullet.global_position, BULLET_COLOR, 30.0)
 	# Отдача после выстрела.
-	var tween := create_tween()
-	tween.tween_property(sprite, "scale", _base_scale * 0.85, 0.06)
-	tween.tween_property(sprite, "scale", _base_scale, 0.12)
+	if _recoil_tween != null and _recoil_tween.is_valid():
+		_recoil_tween.kill()
+	_recoil_tween = create_tween()
+	_recoil_tween.tween_property(sprite, "scale", _base_scale * 0.85, 0.06)
+	_recoil_tween.tween_property(sprite, "scale", _base_scale, 0.12)
 
 func _respawn() -> void:
 	super._respawn()

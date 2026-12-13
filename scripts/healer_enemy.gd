@@ -1,8 +1,7 @@
 extends "res://scripts/enemy.gd"
 
-## Слайм-лекарь: держится позади союзников и периодически лечит самого
-## раненого врага рядом. Сам не атакует на дистанции, поэтому его стоит
-## убивать первым, пока он поддерживает остальных.
+## Слайм-лекарь: держится позади союзников и лечит самого раненого врага
+## рядом с зелёным энергетическим лучом и 32-битной аурой лечения.
 
 const CELL: float = 64.0
 const KEEP_MIN: float = 2.5 * CELL
@@ -42,17 +41,20 @@ func _physics_process(delta: float) -> void:
 			if not is_stunned() and not is_frozen():
 				_cast_left -= action_delta(delta)
 			var t := 1.0 - clampf(_cast_left / CAST_TIME, 0.0, 1.0)
-			sprite.scale = _base_scale * (1.0 + 0.12 * sin(t * PI))
+			sprite.scale = _base_scale * (1.0 + 0.14 * sin(t * PI))
 			sprite.modulate = status_tint().lerp(Color(0.5, 1.4, 0.8), 0.55)
+			queue_redraw()
 			if _cast_left <= 0.0:
 				sprite.scale = _base_scale
 				sprite.modulate = status_tint()
 				_apply_heal()
+				queue_redraw()
 		else:
 			if can_move and not is_stunned():
 				var dist := global_position.distance_to(player.global_position)
 				if dist < KEEP_MIN:
-					var away := (global_position - player.global_position).normalized()
+					var diff := global_position - player.global_position
+					var away := diff.normalized() if diff.length_squared() > 0.0001 else Vector2.RIGHT
 					velocity = away * current_move_speed() * 0.9
 				elif dist > KEEP_MAX:
 					velocity = _chase_velocity(player, delta)
@@ -64,16 +66,21 @@ func _physics_process(delta: float) -> void:
 						_heal_target = target
 						_cast_left = CAST_TIME
 					else:
-						# Никого раненого рядом — проверим ещё раз чуть позже.
 						_heal_timer = 0.5
 
 	velocity += knockback_velocity
 	if knockback_velocity.length() > 0.0:
 		knockback_velocity = knockback_velocity.lerp(Vector2.ZERO, 10.0 * delta)
 	move_and_slide()
+	if sprite != null and absf(velocity.x) > 8.0:
+		sprite.flip_h = (velocity.x < 0.0)
 
-## Ищет самого раненого союзника в радиусе лечения. Боссы и обычные враги
-## считаются союзниками, а сам лекарь себя не лечит.
+func _draw() -> void:
+	if _cast_left > 0.0 and is_instance_valid(_heal_target):
+		var target_local := to_local(_heal_target.global_position)
+		draw_line(Vector2.ZERO, target_local, Color(0.35, 1.0, 0.65, 0.45), 6.0, false)
+		draw_line(Vector2.ZERO, target_local, Color(0.88, 1.0, 0.94, 0.85), 2.0, false)
+
 func _find_heal_target() -> Node2D:
 	var best: Node2D = null
 	var best_missing: int = 0
@@ -100,6 +107,9 @@ func _apply_heal() -> void:
 	var target := _heal_target
 	_heal_target = null
 	_heal_timer = HEAL_INTERVAL
+	# Если прежняя цель успела погибнуть, ищем другого раненого союзника.
+	if not is_instance_valid(target) or target.get("is_respawning") == true:
+		target = _find_heal_target()
 	if not is_instance_valid(target):
 		return
 	var target_health = target.get("health")
@@ -108,7 +118,7 @@ func _apply_heal() -> void:
 	target_health.heal(HEAL_AMOUNT)
 	var room := get_parent() as Node2D
 	if room != null:
-		SkillVisuals.ring(room, target.global_position, HEAL_COLOR, 34.0, 0.45, 3.0)
+		SkillVisuals.heal_pulse(room, target.global_position, HEAL_AMOUNT)
 
 func _respawn() -> void:
 	super._respawn()
@@ -116,3 +126,4 @@ func _respawn() -> void:
 	_heal_target = null
 	sprite.scale = _base_scale
 	_heal_timer = HEAL_INTERVAL * randf_range(0.6, 1.0)
+	queue_redraw()

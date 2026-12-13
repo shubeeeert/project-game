@@ -226,6 +226,8 @@ func _physics_process(delta: float) -> void:
 		knockback_velocity = knockback_velocity.lerp(Vector2.ZERO, 10 * delta)
 	
 	move_and_slide()
+	if sprite != null and not stun_immune and absf(velocity.x) > 8.0:
+		sprite.flip_h = (velocity.x < 0.0)
 
 # ============================================
 # НАВИГАЦИЯ: ОБХОД ПРЕПЯТСТВИЙ
@@ -381,6 +383,13 @@ func _respawn() -> void:
 	_root_time_left = 0.0
 	contact_hitbox.damage = contact_damage
 	sprite.modulate = Color.WHITE
+	if _fx_material != null:
+		_fx_material.set_shader_parameter("flash_amount", 0.0)
+		_fx_material.set_shader_parameter("burn_amount", 0.0)
+		_fx_material.set_shader_parameter("chill_amount", 0.0)
+		_fx_material.set_shader_parameter("freeze_amount", 0.0)
+	if _sprite_anim != null:
+		_sprite_anim.speed_scale = 1.0
 	# Позиция изменилась — старый маршрут больше не актуален.
 	_nav_path.clear()
 	_nav_index = 0
@@ -577,6 +586,21 @@ func take_effect_damage(amount: int) -> void:
 	if amount <= 0 or is_respawning or health.is_dead():
 		return
 	var fatal: bool = health.take_damage(amount, true, false)
+	if _fx_material != null and is_inside_tree():
+		if _hit_flash_tween != null and _hit_flash_tween.is_valid():
+			_hit_flash_tween.kill()
+		_fx_material.set_shader_parameter("flash_amount", 0.72)
+		_hit_flash_tween = create_tween()
+		_hit_flash_tween.tween_method(
+			func(v: float):
+				if _fx_material != null:
+					_fx_material.set_shader_parameter("flash_amount", v),
+			0.72, 0.0, 0.11
+		)
+	var parent := get_parent()
+	if parent is Node2D and get_tree() != null:
+		var pop_col := Color(1.0, 0.62, 0.24, 1.0) if is_burning() else (Color(0.55, 0.90, 1.0, 1.0) if is_chilled() else Color(0.96, 0.98, 1.0, 1.0))
+		SkillVisuals.damage_popup(parent as Node2D, global_position, amount, false, pop_col)
 	if fatal:
 		_die()
 

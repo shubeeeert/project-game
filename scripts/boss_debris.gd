@@ -1,10 +1,8 @@
 extends HitboxComponent
 
-## Падающий кусок микросхемы из атаки «Рычание» третьего босса.
-##
-## Сначала на полу/потолке мигает предупреждение, затем обломок падает вниз.
-## Во время предупреждения хитбокс выключен, поэтому стоять под маркером
-## безопасно до самого падения. Камень или стена останавливают обломок.
+## Падающий кусок микросхемы третьего босса с 32-битным спрайтом и мигающим прицелом.
+
+const TEX_DEBRIS: Texture2D = preload("res://sprites/vfx/boss_debris_chip.png")
 
 const BULLET_LAYER: int = 32
 const WALL_LAYER: int = 16 | 128
@@ -19,11 +17,12 @@ var _spin: float = 0.0
 var _color: Color = Color(0.35, 1.0, 0.72, 1.0)
 var _top_y: float = 0.0
 var _floor_y: float = 0.0
+var _sprite: Sprite2D = null
+var _anim_time: float = 0.0
 
 func _init() -> void:
 	collision_layer = BULLET_LAYER
 	collision_mask = 2 | WALL_LAYER
-	# Пока мигает предупреждение, обломок не должен наносить урон.
 	monitoring = false
 	monitorable = false
 	z_index = 8
@@ -45,6 +44,17 @@ func _ready() -> void:
 	circle.radius = CHIP_RADIUS
 	shape.shape = circle
 	add_child(shape)
+
+	_sprite = Sprite2D.new()
+	_sprite.name = "ChipSprite"
+	_sprite.texture = TEX_DEBRIS
+	_sprite.hframes = 4
+	_sprite.vframes = 1
+	_sprite.frame = 0
+	_sprite.scale = Vector2(0.85, 0.85)
+	_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	add_child(_sprite)
+
 	area_entered.connect(_on_area_entered)
 	body_entered.connect(_on_body_entered)
 	add_to_group("network_projectile")
@@ -54,6 +64,10 @@ func network_visual() -> Dictionary:
 	return {"kind": "debris", "radius": CHIP_RADIUS, "color": _color}
 
 func _physics_process(delta: float) -> void:
+	_anim_time += delta
+	if _sprite != null:
+		_sprite.frame = int(_anim_time * 10.0) % 4
+		_sprite.rotation = _spin if _falling else 0.0
 	if _warning_left > 0.0:
 		_warning_left -= delta
 		queue_redraw()
@@ -65,43 +79,29 @@ func _physics_process(delta: float) -> void:
 		return
 
 	position.y += FALL_SPEED * delta
-	_spin += delta * 5.0
-	queue_redraw()
+	_spin += delta * 6.0
 	if position.y >= _floor_y:
-		queue_free()
+		_shatter_and_free()
+
+func _shatter_and_free() -> void:
+	var parent := get_parent()
+	if parent is Node2D and get_tree() != null:
+		SkillVisuals.hit_spark(parent as Node2D, global_position, _color, 44.0)
+	queue_free()
 
 func _on_area_entered(area: Area2D) -> void:
 	var owner_node := area.get_owner()
 	if owner_node != null and owner_node.is_in_group("player"):
-		queue_free()
+		_shatter_and_free()
 
 func _on_body_entered(_body: Node2D) -> void:
-	# В маске только камни и стены комнаты.
-	queue_free()
+	_shatter_and_free()
 
 func _draw() -> void:
 	if not _falling:
-		var pulse := 0.5 + 0.5 * sin(float(Time.get_ticks_msec()) * 0.018)
+		var pulse := 0.5 + 0.5 * sin(float(Time.get_ticks_msec()) * 0.022)
 		var drop := _floor_y - _top_y
 		draw_dashed_line(Vector2.ZERO, Vector2(0, drop),
-			Color(1.0, 0.28, 0.38, 0.22 + 0.25 * pulse), 3.0, 14.0)
-		draw_circle(Vector2.ZERO, 18.0 + 7.0 * pulse, Color(1.0, 0.3, 0.4, 0.14))
-		draw_circle(Vector2.ZERO, 12.0, Color(1.0, 0.35, 0.45, 0.35))
-
-	var angle := _spin if _falling else 0.0
-	draw_set_transform(Vector2.ZERO, angle, Vector2.ONE)
-	# Корпус микросхемы.
-	draw_rect(Rect2(-CHIP_RADIUS, -CHIP_RADIUS, CHIP_RADIUS * 2.0, CHIP_RADIUS * 2.0),
-		Color(0.10, 0.35, 0.30, 1.0), true)
-	draw_rect(Rect2(-CHIP_RADIUS, -CHIP_RADIUS, CHIP_RADIUS * 2.0, CHIP_RADIUS * 2.0),
-		_color, false, 2.0)
-	# Контактные ножки.
-	for i in range(3):
-		var offset := -8.0 + i * 8.0
-		draw_line(Vector2(offset, -CHIP_RADIUS), Vector2(offset, -CHIP_RADIUS - 6.0), _color, 2.0)
-		draw_line(Vector2(offset, CHIP_RADIUS), Vector2(offset, CHIP_RADIUS + 6.0), _color, 2.0)
-		draw_line(Vector2(-CHIP_RADIUS, offset), Vector2(-CHIP_RADIUS - 6.0, offset), _color, 2.0)
-		draw_line(Vector2(CHIP_RADIUS, offset), Vector2(CHIP_RADIUS + 6.0, offset), _color, 2.0)
-	# Ядро.
-	draw_circle(Vector2.ZERO, 5.0, Color(1, 1, 1, 0.9))
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+			Color(1.0, 0.28, 0.42, 0.25 + 0.35 * pulse), 3.0, 12.0)
+		var r := 14.0 + 6.0 * pulse
+		draw_rect(Rect2(-r, -r, r * 2.0, r * 2.0), Color(1.0, 0.30, 0.42, 0.35 + 0.3 * pulse), false, 2.0)

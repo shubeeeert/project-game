@@ -1,28 +1,19 @@
 extends HitboxComponent
 
-## Самонаводящаяся сфера второго босса.
-##
-## Сфера летит к игроку, плавно поворачивая вектор скорости. На повороте
-## она немного теряет скорость и «дрейфует», поэтому от неё можно уйти
-## резким рывком. При касании игрока или стены/камня сфера исчезает.
-##
-## Слой 32 слушает только hurtbox игрока (см. player.gd), поэтому сферы
-## не задевают других врагов.
+## Самонаводящаяся сфера второго босса с 32-битным спрайтом и искровым следом.
+
+const TEX_BOSS_ORB: Texture2D = preload("res://sprites/vfx/boss_homing_orb.png")
 
 const BULLET_LAYER: int = 32
 const LIFETIME: float = 7.0
 const DEFAULT_RADIUS: float = 10.0
 const DEFAULT_DAMAGE: int = 20
 
-## Максимальная угловая скорость поворота (радиан в секунду).
 const TURN_RATE: float = 2.6
-## Насколько сильно сфера замедляется на крутом повороте (0..1).
 const TURN_SPEED_DROP: float = 0.35
-## Скорость восстановления после поворота.
 const SPEED_RECOVERY: float = 0.9
 
 var velocity: Vector2 = Vector2.ZERO
-## Цель самонаведения. Если не задана, сфера ищет игрока в группе.
 var homing_target: Node2D = null
 var _speed: float = 0.0
 var _max_speed: float = 0.0
@@ -30,9 +21,13 @@ var _life_left: float = LIFETIME
 var _radius: float = DEFAULT_RADIUS
 var _color: Color = Color(0.86, 0.35, 0.95, 1.0)
 var _shape: CollisionShape2D = null
+var _sprite: Sprite2D = null
+var _anim_time: float = 0.0
+var _trail_timer: float = 0.0
 
 func setup(direction: Vector2, speed: float, bullet_damage: int, color: Color, radius: float = DEFAULT_RADIUS) -> void:
-	velocity = direction.normalized() * maxf(speed, 1.0)
+	var dir := direction.normalized() if direction.length_squared() > 0.0001 else Vector2.RIGHT
+	velocity = dir * maxf(speed, 1.0)
 	_speed = maxf(speed, 1.0)
 	_max_speed = _speed
 	damage = bullet_damage
@@ -40,10 +35,9 @@ func setup(direction: Vector2, speed: float, bullet_damage: int, color: Color, r
 	_radius = radius
 	if _shape != null and _shape.shape is CircleShape2D:
 		(_shape.shape as CircleShape2D).radius = _radius
-	queue_redraw()
+	_sync_sprite()
 
 func _init() -> void:
-	# Слой/маска нужны сразу после new(): юнит-тесты проверяют их до первого кадра.
 	collision_layer = BULLET_LAYER
 	collision_mask = ProjectileWallRule.with_walls(2 | 16)
 	monitoring = true
@@ -57,10 +51,26 @@ func _ready() -> void:
 	circle.radius = _radius
 	_shape.shape = circle
 	add_child(_shape)
+
+	_sprite = Sprite2D.new()
+	_sprite.name = "OrbSprite"
+	_sprite.texture = TEX_BOSS_ORB
+	_sprite.hframes = 4
+	_sprite.vframes = 1
+	_sprite.frame = 0
+	_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	add_child(_sprite)
+	_sync_sprite()
+
 	area_entered.connect(_on_area_entered)
 	body_entered.connect(_on_body_entered)
 	add_to_group("network_projectile")
-	queue_redraw()
+
+func _sync_sprite() -> void:
+	if _sprite == null:
+		return
+	var s := maxf(0.8, (_radius * 2.8) / 36.0)
+	_sprite.scale = Vector2(s, s)
 
 func network_visual() -> Dictionary:
 	return {"kind": "orb", "radius": _radius, "color": _color}
@@ -80,7 +90,6 @@ func _physics_process(delta: float) -> void:
 			var max_turn := TURN_RATE * delta
 			var turn := clampf(angle, -max_turn, max_turn)
 			var new_dir := current.rotated(turn)
-			# Чем круче поворот, тем сильнее сфера теряет скорость.
 			var turn_ratio := clampf(absf(angle) / PI, 0.0, 1.0)
 			var target_speed := _max_speed * (1.0 - TURN_SPEED_DROP * turn_ratio)
 			_speed = move_toward(_speed, target_speed, _max_speed * SPEED_RECOVERY * delta)
@@ -88,22 +97,31 @@ func _physics_process(delta: float) -> void:
 
 	position += velocity * delta
 	rotation = velocity.angle()
+	_anim_time += delta
+	if _sprite != null:
+		_sprite.frame = int(_anim_time * 12.0) % 4
+
+	_trail_timer -= delta
+	if _trail_timer <= 0.0:
+		_trail_timer = 0.07
+		var parent := get_parent()
+		if parent is Node2D and get_tree() != null:
+			SkillVisuals._spawn_pixel_bits(parent as Node2D, global_position, _color, 1, 10.0, 0.18)
+
 	_life_left -= delta
 	if _life_left <= 0.0:
-		queue_free()
+		_pop_and_free()
 
-func _draw() -> void:
-	draw_circle(Vector2.ZERO, _radius + 5.0, Color(_color.r, _color.g, _color.b, 0.20))
-	draw_circle(Vector2.ZERO, _radius + 2.0, Color(_color.r, _color.g, _color.b, 0.45))
-	draw_circle(Vector2.ZERO, _radius, _color)
-	draw_circle(Vector2(-_radius * 0.25, -_radius * 0.25), _radius * 0.45, Color(1, 1, 1, 0.85))
-	draw_arc(Vector2.ZERO, _radius * 0.72, 0.0, TAU * 0.7, 18, Color(1, 1, 1, 0.55), 1.5)
+func _pop_and_free() -> void:
+	var parent := get_parent()
+	if parent is Node2D and get_tree() != null:
+		SkillVisuals.burst(parent as Node2D, global_position, _color, _radius * 2.2, 0.24)
+	queue_free()
 
 func _on_area_entered(area: Area2D) -> void:
 	var owner_node := area.get_owner()
 	if owner_node != null and owner_node.is_in_group("player"):
-		queue_free()
+		_pop_and_free()
 
-func _on_body_entered(body: Node2D) -> void:
-	# Стены, невидимые границы и камни поглощают сферу.
-	queue_free()
+func _on_body_entered(_body: Node2D) -> void:
+	_pop_and_free()

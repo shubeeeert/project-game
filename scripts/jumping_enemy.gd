@@ -66,6 +66,8 @@ func _physics_process(delta: float) -> void:
 	if knockback_velocity.length() > 0:
 		knockback_velocity = knockback_velocity.lerp(Vector2.ZERO, 10 * delta)
 	move_and_slide()
+	if sprite != null and absf(velocity.x) > 8.0:
+		sprite.flip_h = (velocity.x < 0.0)
 
 func _start_jump(player: Node2D) -> void:
 	var to_player := player.global_position - global_position
@@ -93,6 +95,9 @@ func _land() -> void:
 	_mask_before_jump = 0
 	sprite.position = _base_sprite_pos
 	_jump_timer = JUMP_INTERVAL
+	var room := get_parent()
+	if room is Node2D and get_tree() != null:
+		SkillVisuals.ring(room as Node2D, global_position + Vector2(0, 12.0), Color(0.42, 1.0, 0.56, 0.78), 28.0, 0.28, 3.0)
 	var tween := create_tween()
 	tween.tween_property(sprite, "scale", _base_scale * Vector2(1.18, 0.82), 0.05)
 	tween.tween_property(sprite, "scale", _base_scale, 0.15)

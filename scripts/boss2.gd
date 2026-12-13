@@ -484,6 +484,7 @@ func _summon_enemies() -> void:
 		var summoned: Node2D = room.summon_enemy(enemy_type, cell)
 		if summoned != null:
 			excluded.append(cell)
+			SkillVisuals.summon_vortex(room, summoned.global_position)
 
 # ============================================
 # ПЕРЕОПРЕДЕЛЕНИЯ
