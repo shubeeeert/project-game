@@ -303,7 +303,7 @@ func _physics_process(delta: float) -> void:
 	_guard_solid_overlap()
 
 
-	var lock_anim := (animated_sprite.animation == &"attack" or animated_sprite.animation == &"hurt") and animated_sprite.is_playing()
+	var lock_anim: bool = (animated_sprite.animation == &"attack" or animated_sprite.animation == &"hurt") and animated_sprite.is_playing()
 	if not lock_anim:
 		if velocity.length() > 0:
 			if animated_sprite.animation != &"walk":
