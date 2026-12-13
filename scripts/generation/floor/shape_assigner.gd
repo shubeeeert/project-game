@@ -68,11 +68,22 @@ static func features(floor_index: int, difficulty: float, room_type: String, deg
 	result.append(1.0)
 	return result
 
-static func teacher_class(latent: Array, depth: int, _floor_index: int) -> int:
+static func teacher_class(latent: Array, depth: int, floor_index: int) -> int:
 	var roll := float(latent[0]) if latent.size() > 0 else 0.0
+	var theme := ((maxi(1, floor_index) - 1) % 3) + 1
 	var big_share := clampf(0.14 + float(depth) * 0.006, 0.14, 0.24)
 	var long_share := 0.20
 	var l_share := 0.18
+	if theme == 2:
+		# Этаж 2 («Материнская плата»): длинные шины данных и Г-образные дорожки.
+		big_share = clampf(0.14 + float(depth) * 0.004, 0.14, 0.18)
+		long_share = 0.34
+		l_share = 0.24
+	elif theme == 3:
+		# Этаж 3 («Рабочий стол»): просторные окна приложений и L-панели.
+		big_share = clampf(0.28 + float(depth) * 0.008, 0.28, 0.36)
+		long_share = 0.18
+		l_share = 0.24
 	var normal_share := maxf(0.20, 1.0 - big_share - long_share - l_share)
 	if roll < normal_share:
 		return 0

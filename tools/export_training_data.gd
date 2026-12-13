@@ -15,9 +15,15 @@ const Types = preload("res://scripts/generation/core/generation_types.gd")
 const RoomShape = preload("res://scripts/generation/core/room_shape.gd")
 
 const OUT_PATH := "res://data/generation/training_floors.json"
-const SEEDS_PER_FLOOR: int = 60
+const SEEDS_PER_FLOOR: int = 80
 const FLOORS: Array = [1, 2, 3, 4]
 const ALLOWED_TYPES: Array = Types.ROOM_TYPES
+const ENEMY_KINDS: Array = [
+	"enemy", "elite", "fast", "miniboss", "boss", "normal",
+	"shooting", "jumping", "chaotic", "bomber", "healer", "charger", "summoner", "spinner",
+	"capacitor_enemy", "resistor_enemy", "diode_enemy", "transistor_enemy", "overclock_enemy",
+	"cursor_enemy", "popup_enemy", "folder_enemy", "antivirus_enemy", "trojan_enemy"
+]
 
 func _initialize() -> void:
 	var config: Dictionary = Loader.load_config()
@@ -64,7 +70,7 @@ func _initialize() -> void:
 			var request: Dictionary = {
 				"seed": seed_value,
 				"floor_index": floor_index,
-				"biome_id": "basement",
+				"biome_id": FloorGenerator.biome_for_floor(floor_index),
 				"min_rooms": min_rooms,
 				"max_rooms": max_rooms,
 				"flags": {
@@ -132,7 +138,7 @@ func _record(
 			sides.append(String(door.get("side", "")))
 		var enemy_cells: Array = []
 		for entity in room.get("entities", []):
-			if String(entity.get("kind", "")) in ["enemy", "elite", "fast", "miniboss", "boss"]:
+			if String(entity.get("kind", "")) in ENEMY_KINDS:
 				var c: Dictionary = Types.cell_from(entity.get("cell", {}))
 				enemy_cells.append([int(c.x), int(c.y)])
 		var shape_desc := RoomShape.descriptor(room)

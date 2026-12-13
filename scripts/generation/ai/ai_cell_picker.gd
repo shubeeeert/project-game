@@ -55,7 +55,7 @@ static func build(room: Dictionary, safe: Dictionary, reachable: Variant, allowe
 		var y: int = int(cell_index / float(ai._width))
 		var score: float = _score(context, x, y, difficulty)
 		if rng != null:
-			score += rng.next_float() * 0.12
+			score += rng.next_float() * 0.08
 		scored.append({"index": cell_index, "score": score})
 	scored.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		return float(a["score"]) > float(b["score"])
@@ -64,31 +64,38 @@ static func build(room: Dictionary, safe: Dictionary, reachable: Variant, allowe
 		ai._cells.append(int(entry["index"]))
 	return ai
 
-func pick(rng: RefCounted, occupied: Dictionary, min_distance: int = 2) -> Dictionary:
+func pick(_rng: RefCounted, occupied: Dictionary, min_distance: int = 2) -> Dictionary:
+	# Идём строго по убыванию AI-оценки, НЕ меняя порядок списка swap-pop'ом
+	# (раньше _drop() подставлял на место 0 самую худшую клетку из хвоста).
 	var fallback: int = -1
-	while _cursor < _cells.size():
-		var index: int = int(_cells[_cursor])
+	var scan: int = _cursor
+	while scan < _cells.size():
+		var index: int = int(_cells[scan])
 		if occupied.has(index):
-			_drop()
+			if scan == _cursor:
+				_cursor += 1
+			scan += 1
 			continue
 		if _distance_ok(index, occupied, min_distance):
-			_drop()
+			if scan == _cursor:
+				_cursor += 1
+			else:
+				_cells.remove_at(scan)
 			return _cell_from_index(index)
 		if fallback < 0:
-			fallback = index
-		_drop()
+			fallback = scan
+		scan += 1
 	if fallback >= 0:
-		return _cell_from_index(fallback)
+		var chosen: int = int(_cells[fallback])
+		if fallback == _cursor:
+			_cursor += 1
+		else:
+			_cells.remove_at(fallback)
+		return _cell_from_index(chosen)
 	return {}
 
 func remaining() -> int:
-	return _cells.size() - _cursor
-
-func _drop() -> void:
-	var last: int = _cells.size() - 1
-	if _cursor != last:
-		_cells[_cursor] = _cells[last]
-	_cells.pop_back()
+	return maxi(0, _cells.size() - _cursor)
 
 func _cell_from_index(index: int) -> Dictionary:
 	return Types.cell(index % _width, int(index / float(_width)))

@@ -182,13 +182,13 @@ static func _fill_block(grid: Array, room: Dictionary, block: Dictionary, protec
 		if cluster.is_empty():
 			available.remove_at(seed_index)
 			continue
-		var is_hazard_strip := rng.next_float() < hazard_chance
-		var use_exclusive := theme >= 2 and rng.next_float() < 0.52
+		var is_hazard_strip: bool = float(rng.next_float()) < hazard_chance
+		var use_exclusive: bool = theme >= 2 and float(rng.next_float()) < 0.52
 		for cell in cluster:
 			occupied[_key(cell.x, cell.y)] = true
 			available.erase(cell)
 			var cell_key := "%d:%d" % [cell.x, cell.y]
-			var cell_hazard := is_hazard_strip if theme >= 2 else (rng.next_float() < hazard_chance)
+			var cell_hazard: bool = is_hazard_strip if theme >= 2 else (float(rng.next_float()) < hazard_chance)
 			if cell_hazard:
 				if theme == 2 and use_exclusive:
 					grid[cell.y][cell.x] = Types.TILE_SPIKE
@@ -243,8 +243,8 @@ static func _grow_window_block(grid: Array, bx: int, by: int, seed: Vector2i, si
 	var y0 := by * RoomShape.BLOCK_HEIGHT + 1
 	var y1 := by * RoomShape.BLOCK_HEIGHT + RoomShape.BLOCK_HEIGHT - 2
 	var cluster: Array = [seed]
-	var dx_sign := 1 if rng.next_float() < 0.5 else -1
-	var dy_sign := 1 if rng.next_float() < 0.5 else -1
+	var dx_sign: int = 1 if float(rng.next_float()) < 0.5 else -1
+	var dy_sign: int = 1 if float(rng.next_float()) < 0.5 else -1
 	var offsets := [
 		Vector2i(dx_sign, 0),
 		Vector2i(0, dy_sign),

@@ -66,7 +66,9 @@ def door_mask(sides):
 
 def tile_class(tile):
     t = int(tile)
-    if t == 1:
+    # Совпадает с generation_types.gd и ai_cell_picker.gd:
+    # TILE_FLOOR=0, TILE_SPAWN_POINT=8 -> класс 1; OBSTACLE=2 -> 2; PIT/SPIKE=3,4 -> 3; PEDESTAL=7 -> 4.
+    if t in (0, 8):
         return 1
     if t == 2:
         return 2
@@ -125,8 +127,12 @@ def shape_features(room, rec):
 
 def tile_features(room, rec, index, count):
     latent = [float(v) for v in room.get("layout_latent", rec.get("z", []))]
-    latent += [0.0] * (4 - len(latent))
+    latent += [0.5] * max(0, 4 - len(latent))
     density_class = int(room.get("layout_density_class", 2))
+    latent_val = latent[1]
+    if index > 0 and len(latent) > 0:
+        latent_val = latent[(index + 1) % len(latent)]
+        density_class = max(0, min(4, int(latent_val * 5.0)))
     return [
         room_type_index(room["type"]) / 10.0,
         door_mask(room.get("sides", [])) / 15.0,
@@ -135,7 +141,7 @@ def tile_features(room, rec, index, count):
         float(index) / float(max(1, count - 1)),
         float(count) / 4.0,
         float(max(0, min(4, density_class))) / 4.0,
-        latent[1],
+        latent_val,
         min(1.0, float(rec.get("floor_index", 1)) / 4.0),
         1.0 if count > 1 else 0.0,
     ]
@@ -201,14 +207,16 @@ class MLP:
         return {"layers": layers}
 
 
-def train(model, x, y, loss_type, epochs=80, batch=2048, lr=0.01, seed=0):
+def train(model, x, y, loss_type, epochs=80, batch=2048, lr=0.01, seed=0, pos_weight=1.0):
     rng = np.random.default_rng(seed)
     m = [np.zeros_like(p) for layer in model.params for p in layer]
     v = [np.zeros_like(p) for layer in model.params for p in layer]
     b1, b2, eps = 0.9, 0.999, 1e-8
     n = x.shape[0]
     step = 0
-    for _ in range(epochs):
+    for ep in range(epochs):
+        # Косинусное затухание шага для точной сходимости без осцилляций.
+        cur_lr = lr * (0.15 + 0.85 * 0.5 * (1.0 + math.cos(math.pi * ep / max(1, epochs))))
         perm = rng.permutation(n)
         for start in range(0, n, batch):
             idx = perm[start:start + batch]
@@ -222,7 +230,13 @@ def train(model, x, y, loss_type, epochs=80, batch=2048, lr=0.01, seed=0):
                 out = MLP._apply(z, model.activations[wi])
                 activations.append(out)
             if loss_type == "bce":
-                grad = (out - yb) / max(1, xb.shape[0])
+                # Точный градиент BCE с sigmoid на выходе: dL/dz = (out - y) * sample_weight.
+                # Для редких классов (enemy) применяем pos_weight на положительные метки.
+                if pos_weight != 1.0:
+                    w_sample = np.where(yb > 0.5, pos_weight, 1.0)
+                    grad = (out - yb) * w_sample / max(1, xb.shape[0])
+                else:
+                    grad = (out - yb) / max(1, xb.shape[0])
             elif loss_type == "softmax":
                 grad = (out - yb) / xb.shape[0]
             else:
@@ -233,7 +247,10 @@ def train(model, x, y, loss_type, epochs=80, batch=2048, lr=0.01, seed=0):
                 if act == "relu":
                     grad = grad * (zs[li] > 0)
                 elif act == "sigmoid":
-                    if li == len(model.params) - 1:
+                    if li == len(model.params) - 1 and loss_type == "bce":
+                        # Для BCE производная sigmoid уже сократилась аналитически.
+                        pass
+                    elif li == len(model.params) - 1:
                         grad = grad * out * (1.0 - out)
                     else:
                         grad = grad * activations[li + 1] * (1.0 - activations[li + 1])
@@ -249,7 +266,7 @@ def train(model, x, y, loss_type, epochs=80, batch=2048, lr=0.01, seed=0):
             for i, (p, g) in enumerate(zip(flat, gflat)):
                 m[i] = b1 * m[i] + (1 - b1) * g
                 v[i] = b2 * v[i] + (1 - b2) * g * g
-                p -= lr * (m[i] / bc1) / (np.sqrt(v[i] / bc2) + eps)
+                p -= cur_lr * (m[i] / bc1) / (np.sqrt(v[i] / bc2) + eps)
     return model
 
 
@@ -290,8 +307,10 @@ def main():
             1.0 if rec["allow_loops"] else 0.0,
         ])
     structure = MLP([6, 16, 16, 3], ["relu", "relu", "sigmoid"], seed=1)
-    train(structure, np.asarray(sx), np.asarray(sy), "mse", epochs=100, lr=0.01)
-    print("structure trained (6->16->16->3)")
+    sx_arr, sy_arr = np.asarray(sx), np.asarray(sy)
+    train(structure, sx_arr, sy_arr, "mse", epochs=180, batch=64, lr=0.015)
+    s_mae = float(np.mean(np.abs(structure.forward(sx_arr) - sy_arr)))
+    print(f"structure trained (6->16->16->3, mae={s_mae:.4f})")
 
     # --- shape: 10 -> 16 -> 16 -> 8 ---
     shx, shy = [], []
@@ -305,9 +324,11 @@ def main():
             shy.append(one_hot)
             shape_counts[label] += 1
     shape_net = MLP([10, 16, 16, SHAPE_CLASSES], ["relu", "relu", "softmax"], seed=4)
-    train(shape_net, np.asarray(shx), np.asarray(shy), "softmax",
-          epochs=120, batch=1024, lr=0.01)
-    print(f"shape trained ({len(shx)} rooms, distribution={shape_counts})")
+    shx_arr, shy_arr = np.asarray(shx), np.asarray(shy)
+    train(shape_net, shx_arr, shy_arr, "softmax",
+          epochs=200, batch=1024, lr=0.015)
+    sh_acc = float(np.mean(np.argmax(shape_net.forward(shx_arr), axis=1) == np.argmax(shy_arr, axis=1)))
+    print(f"shape trained ({len(shx)} rooms, acc={sh_acc:.4f}, distribution={shape_counts})")
 
     # --- tile: 10 -> 16 -> 16 -> 1 (плотность одного блока) ---
     tx, ty = [], []
@@ -325,15 +346,20 @@ def main():
                 tile_blocks += 1
             tile_rooms += 1
     tile_net = MLP([10, 16, 16, 1], ["relu", "relu", "sigmoid"], seed=2)
-    train(tile_net, np.asarray(tx), np.asarray(ty), "bce",
-          epochs=80, batch=512, lr=0.01)
-    print(f"tile trained ({tile_rooms} rooms / {tile_blocks} blocks, 10->16->16->1)")
+    tx_arr, ty_arr = np.asarray(tx), np.asarray(ty)
+    train(tile_net, tx_arr, ty_arr, "bce",
+          epochs=140, batch=512, lr=0.012)
+    t_mae = float(np.mean(np.abs(tile_net.forward(tx_arr) - ty_arr))) * MAX_BLOCK_OBSTACLES
+    print(f"tile trained ({tile_rooms} rooms / {tile_blocks} blocks, mae_obstacles={t_mae:.3f})")
 
     # --- enemy: 8 -> 8 -> 4 -> 1 ---
     ex, ey = [], []
     enemy_samples = 0
+    pos_samples = 0
     for rec in floors:
         for room in rec["rooms"]:
+            if room.get("type") != "NORMAL":
+                continue
             grid = room.get("tiles", [])
             if not grid:
                 continue
@@ -341,6 +367,8 @@ def main():
             entrances = [tuple(int(v) for v in cell) for cell in room.get("entrance_cells", [])]
             reserved = set(entrances)
             enemy_cells = set(tuple(int(v) for v in cell) for cell in room.get("enemies", []))
+            if not enemy_cells:
+                continue
             for y in range(height):
                 if y >= len(grid):
                     continue
@@ -348,15 +376,27 @@ def main():
                     if x >= len(grid[y]):
                         continue
                     tile = int(grid[y][x])
-                    if tile in (1, 5, 6, 7) or (x, y) in reserved:
+                    # Обучаем только на проходимых клетках пола (0=FLOOR, 8=SPAWN_POINT),
+                    # совпадающих с кандидатами AICellPicker.
+                    if tile not in (0, 8) or (x, y) in reserved:
                         continue
+                    is_pos = 1.0 if (x, y) in enemy_cells else 0.0
                     ex.append(enemy_features(room, rec, x, y, entrances))
-                    ey.append(1.0 if (x, y) in enemy_cells else 0.0)
+                    ey.append(is_pos)
                     enemy_samples += 1
+                    if is_pos > 0.5:
+                        pos_samples += 1
     enemy_net = MLP([8, 8, 4, 1], ["relu", "relu", "sigmoid"], seed=3)
-    train(enemy_net, np.asarray(ex), np.asarray(ey).reshape(-1, 1), "bce",
-          epochs=24, batch=4096, lr=0.01)
-    print(f"enemy trained ({enemy_samples} samples, 8->8->4->1)")
+    ex_arr = np.asarray(ex)
+    ey_arr = np.asarray(ey).reshape(-1, 1)
+    neg_samples = max(1, enemy_samples - pos_samples)
+    pw = min(10.0, float(neg_samples) / max(1.0, float(pos_samples)))
+    train(enemy_net, ex_arr, ey_arr, "bce",
+          epochs=60, batch=2048, lr=0.012, pos_weight=pw)
+    e_preds = enemy_net.forward(ex_arr).reshape(-1)
+    pos_mean = float(np.mean(e_preds[ey_arr.reshape(-1) > 0.5])) if pos_samples else 0.0
+    neg_mean = float(np.mean(e_preds[ey_arr.reshape(-1) < 0.5])) if neg_samples else 0.0
+    print(f"enemy trained ({enemy_samples} samples, pos={pos_samples}, pw={pw:.2f}, pos_score={pos_mean:.3f}, neg_score={neg_mean:.3f})")
 
     payload = {
         "version": 4,

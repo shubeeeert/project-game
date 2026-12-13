@@ -92,7 +92,13 @@ func _infer_blocks(room: Dictionary, difficulty: float) -> Array:
 	var result: Array = []
 	for i in range(count):
 		var block: Vector2i = blocks[i]
+		# Каждый блок многоблочной комнаты получает собственную координату латента
+		# и собственный класс плотности (совпадает с ObstacleLayout и train_ai_models.py).
 		var latent_value: float = float(latent[1]) if latent.size() > 1 else 0.5
+		var block_density_class: int = density_class
+		if i > 0 and not latent.is_empty():
+			latent_value = float(latent[(i + 1) % latent.size()])
+			block_density_class = clampi(int(latent_value * 5.0), 0, 4)
 		var features: Array = [
 			float(type_index) / 10.0,
 			float(mask) / 15.0,
@@ -100,7 +106,7 @@ func _infer_blocks(room: Dictionary, difficulty: float) -> Array:
 			float(shape_class) / 8.0,
 			float(i) / float(maxi(count - 1, 1)),
 			float(count) / 4.0,
-			float(density_class) / 4.0,
+			float(block_density_class) / 4.0,
 			latent_value,
 			clampf(float(floor_index) / 4.0, 0.0, 1.0),
 			1.0 if count > 1 else 0.0
