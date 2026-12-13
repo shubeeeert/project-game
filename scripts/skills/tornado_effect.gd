@@ -1,8 +1,10 @@
 extends Node2D
 class_name TornadoEffect
 
-## Летящий торнадо: тянет врагов к центру, несёт их вперёд и наносит
-## стихийный урон ветра порциями раз в полсекунды.
+## Летящий торнадо: анимированный 6-кадровый 32-битный вихрь, тянет врагов
+## к центру, несёт их вперёд и наносит стихийный урон ветра порциями.
+
+const TEX_TORNADO: Texture2D = preload("res://sprites/vfx/tornado_vortex.png")
 
 const CELL: float = 64.0
 const SPEED: float = 340.0
@@ -19,8 +21,10 @@ var max_distance: float = 10.0 * CELL
 
 var _traveled: float = 0.0
 var _tick_left: float = TICK_INTERVAL
-var _spin: float = 0.0
+var _anim_time: float = 0.0
+var _particle_timer: float = 0.0
 var _color: Color = Color.WHITE
+var _sprite: Sprite2D = null
 
 
 func setup(tornado_user: Node2D, dir: Vector2, dps: int,
@@ -36,7 +40,35 @@ func setup(tornado_user: Node2D, dir: Vector2, dps: int,
 
 func _ready() -> void:
 	z_index = 18
-	queue_redraw()
+	_sprite = Sprite2D.new()
+	_sprite.name = "TornadoSprite"
+	_sprite.texture = TEX_TORNADO
+	_sprite.hframes = 6
+	_sprite.vframes = 1
+	_sprite.frame = 0
+	_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	var s := (radius * 2.05) / 64.0
+	_sprite.scale = Vector2(s, s)
+	var mat := CanvasItemMaterial.new()
+	mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+	_sprite.material = mat
+	add_child(_sprite)
+
+	# Внутренний плотный слой без ADD для читаемости вихря
+	var core := Sprite2D.new()
+	core.name = "TornadoCore"
+	core.texture = TEX_TORNADO
+	core.hframes = 6
+	core.vframes = 1
+	core.frame = 2
+	core.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	core.scale = Vector2(s * 0.65, s * 0.65)
+	core.modulate = Color(1.0, 1.0, 1.0, 0.72)
+	add_child(core)
+
+	scale = Vector2(0.35, 0.35)
+	var tw := create_tween()
+	tw.tween_property(self, "scale", Vector2.ONE, 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
 func _physics_process(delta: float) -> void:
@@ -44,7 +76,15 @@ func _physics_process(delta: float) -> void:
 		queue_free()
 		return
 
-	_spin += delta * 9.0
+	_anim_time += delta
+	if _sprite != null:
+		_sprite.frame = int(_anim_time * 16.0) % 6
+		_sprite.rotation += delta * 5.2
+	var core := get_node_or_null("TornadoCore") as Sprite2D
+	if core != null:
+		core.frame = (int(_anim_time * 16.0) + 3) % 6
+		core.rotation -= delta * 7.5
+
 	var motion := direction * SPEED * delta
 	var allowed := _wall_fraction(motion)
 	global_position += motion * allowed
@@ -52,13 +92,24 @@ func _physics_process(delta: float) -> void:
 
 	_pull_enemies()
 
+	_particle_timer -= delta
+	if _particle_timer <= 0.0:
+		_particle_timer = 0.06
+		var parent := get_parent()
+		if parent is Node2D:
+			var ang := randf() * TAU
+			var pos := global_position + Vector2(cos(ang), sin(ang)) * randf_range(radius * 0.3, radius * 0.85)
+			SkillVisuals._spawn_pixel_bits(parent as Node2D, pos, _color, 2, 18.0, 0.22)
+
 	_tick_left -= delta
 	if _tick_left <= 0.0:
 		_tick_left = TICK_INTERVAL
 		_damage_tick()
 
-	queue_redraw()
 	if allowed < 0.999 or _traveled >= max_distance:
+		var parent := get_parent()
+		if parent is Node2D:
+			SkillVisuals.burst(parent as Node2D, global_position, _color, radius * 0.55, 0.28)
 		queue_free()
 
 
@@ -90,15 +141,17 @@ func _pull_enemies() -> void:
 		if health != null and health.has_method("is_dead") and health.is_dead():
 			continue
 		var offset: Vector2 = (enemy as Node2D).global_position - global_position
-		if offset.length() > radius:
+		var dist := offset.length()
+		if dist > radius:
 			continue
 		if not (enemy as Node2D).has_method("apply_knockback"):
 			continue
 		var force: Vector2
-		if offset.length() < 28.0:
+		if dist < 28.0:
 			force = direction * (CARRY_FORCE + 120.0)
 		else:
-			force = -offset.normalized() * PULL_FORCE + direction * CARRY_FORCE
+			var radial := -offset.normalized() * PULL_FORCE * clampf(dist / radius, 0.45, 1.0)
+			force = radial + direction * CARRY_FORCE
 		(enemy as Node2D).apply_knockback(force)
 
 
@@ -123,14 +176,3 @@ func _damage_tick() -> void:
 	var amount := maxi(1, int(round(float(damage_per_second) * TICK_INTERVAL)))
 	for enemy in targets:
 		ElementalReactions.apply_attack(enemy as Node2D, elements, amount, targets, user)
-
-
-func _draw() -> void:
-	for i in range(3):
-		var ring_radius := radius * (0.32 + 0.24 * float(i))
-		var start := _spin * (1.0 + 0.25 * float(i))
-		var alpha := 0.75 - 0.16 * float(i)
-		draw_arc(Vector2.ZERO, ring_radius, start, start + PI * 1.35,
-			28, Color(_color.r, _color.g, _color.b, alpha), 4.0, true)
-	draw_circle(Vector2.ZERO, radius * 0.14,
-		Color(_color.r, _color.g, _color.b, 0.35))

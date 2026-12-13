@@ -34,5 +34,5 @@ func _execute(user: Node2D) -> void:
 		tracker.queue_free()
 		return
 	if user.get_parent() != null and user.get_parent() is Node2D:
-		SkillVisuals.burst(user.get_parent() as Node2D, user.global_position,
-			Elements.color(Elements.WIND), 26.0, 0.3)
+		SkillVisuals.wind_gust(user.get_parent() as Node2D, user.global_position, direction, 84.0)
+		SkillVisuals.camera_shake(user.get_parent(), 3.2, 0.12)

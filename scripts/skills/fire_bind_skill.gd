@@ -53,5 +53,8 @@ func _execute(user: Node2D) -> void:
 
 	var parent := user.get_parent()
 	if parent != null and parent is Node2D:
-		SkillVisuals.ring(parent as Node2D, user.global_position,
-			Elements.color(Elements.FIRE), radius, 0.45, 6.0)
+		SkillVisuals.fire_bind_sigil(parent as Node2D, user.global_position, radius, 0.72)
+		SkillVisuals.camera_shake(parent, 4.5, 0.16)
+		for enemy in targets:
+			if is_instance_valid(enemy):
+				SkillVisuals.fire_bind_sigil(parent as Node2D, (enemy as Node2D).global_position, 32.0, ROOT_DURATION * 0.65)

@@ -1,15 +1,15 @@
 extends StaticBody2D
 class_name EarthWallEffect
 
-## Стена земли: секунду висит перед игроком, поворачиваясь за прицелом,
-## затем летит вперёд, отталкивая врагов и нанося им урон.
-##
-## Слой 128 делает стену «стеной комнаты» для ProjectileWallRule: вражеские
-## снаряды разбиваются о неё, как о стену комнаты.
+## Стена земли: три анимированных 32-битных кибер-базальтовых монолита.
+## Секунду заряжается перед игроком, блокируя вражеские пули, затем стремительно
+## летит вперёд, отбрасывая врагов и рассыпаясь каменным взрывом при ударе о стену.
+
+const TEX_WALL_PILLAR: Texture2D = preload("res://sprites/vfx/earth_wall_pillar.png")
 
 const CELL: float = 64.0
 const WIDTH: float = 3.0 * CELL
-const THICKNESS: float = 16.0
+const THICKNESS: float = 18.0
 const CHARGE_TIME: float = 1.0
 const FLY_SPEED: float = 1500.0
 const FLY_DISTANCE: float = 8.0 * CELL
@@ -24,6 +24,9 @@ var _charge_left: float = CHARGE_TIME
 var _traveled: float = 0.0
 var _hit: Dictionary = {}
 var _color: Color = Color.WHITE
+var _segments: Array[Sprite2D] = []
+var _anim_time: float = 0.0
+var _dust_timer: float = 0.0
 
 
 func setup(wall_user: Node2D, wall_direction: Vector2, wall_damage: int,
@@ -34,7 +37,6 @@ func setup(wall_user: Node2D, wall_direction: Vector2, wall_damage: int,
 	elements = wall_elements.duplicate()
 	_color = Elements.blend(elements)
 	rotation = direction.angle() + PI * 0.5
-	queue_redraw()
 
 
 func _ready() -> void:
@@ -46,10 +48,45 @@ func _ready() -> void:
 	var collision := CollisionShape2D.new()
 	collision.shape = shape
 	add_child(collision)
-	queue_redraw()
+
+	# 3 сегмента по 64px = ровно 192px (WIDTH)
+	for i in range(3):
+		var seg := Sprite2D.new()
+		seg.name = "WallSegment_%d" % i
+		seg.texture = TEX_WALL_PILLAR
+		seg.hframes = 4
+		seg.vframes = 1
+		seg.frame = i % 4
+		seg.position = Vector2((float(i) - 1.0) * CELL, 0.0)
+		seg.scale = Vector2(1.02, 0.72)
+		seg.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		add_child(seg)
+		_segments.append(seg)
+
+	# Лёгкое выныривание из земли при появлении
+	scale = Vector2(1.0, 0.25)
+	var tw := create_tween()
+	tw.tween_property(self, "scale", Vector2.ONE, 0.14).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+	var parent := get_parent()
+	if parent is Node2D:
+		SkillVisuals._spawn_pixel_bits(parent as Node2D, global_position, Color(0.88, 0.64, 0.34, 1.0), 8, 52.0, 0.28, false)
 
 
 func _physics_process(delta: float) -> void:
+	_anim_time += delta
+	var frame_idx := int(_anim_time * 8.0) % 4
+	for i in range(_segments.size()):
+		var seg := _segments[i]
+		if is_instance_valid(seg):
+			seg.frame = (frame_idx + i) % 4
+			if _charging:
+				var charge_t := 1.0 - clampf(_charge_left / CHARGE_TIME, 0.0, 1.0)
+				var pulse := 0.85 + 0.35 * sin(_anim_time * (10.0 + charge_t * 14.0))
+				seg.modulate = Color(1.0, 0.92 + 0.08 * pulse, 0.82 + 0.18 * pulse, 0.78 + 0.22 * charge_t)
+			else:
+				seg.modulate = Color(1.15, 1.08, 0.96, 1.0)
+
 	if _charging:
 		_update_charge(delta)
 		return
@@ -70,7 +107,10 @@ func _update_charge(delta: float) -> void:
 		_charging = false
 		_traveled = 0.0
 		_hit.clear()
-	queue_redraw()
+		var parent := get_parent()
+		if parent is Node2D:
+			SkillVisuals.burst(parent as Node2D, global_position, Color(1.0, 0.84, 0.42, 1.0), 34.0, 0.22)
+			SkillVisuals.camera_shake(parent, 5.5, 0.16)
 
 
 func _update_flight(delta: float) -> void:
@@ -79,9 +119,31 @@ func _update_flight(delta: float) -> void:
 	global_position += motion * allowed
 	_traveled += motion.length() * allowed
 	_damage_enemies()
-	queue_redraw()
+
+	_dust_timer -= delta
+	if _dust_timer <= 0.0:
+		_dust_timer = 0.03
+		var parent := get_parent()
+		if parent is Node2D:
+			var along := Vector2(-direction.y, direction.x)
+			for side in (-1.0, 0.0, 1.0):
+				SkillVisuals._spawn_pixel_bits(parent as Node2D, global_position + along * (side * 56.0),
+					Color(0.86, 0.62, 0.32, 0.9), 1, 20.0, 0.20, false)
+
 	if allowed < 0.999 or _traveled >= FLY_DISTANCE:
+		_shatter()
 		queue_free()
+
+
+func _shatter() -> void:
+	var parent := get_parent()
+	if not (parent is Node2D):
+		return
+	var along := Vector2(-direction.y, direction.x)
+	for side in (-1.0, 0.0, 1.0):
+		var pos := global_position + along * (side * 56.0)
+		SkillVisuals.death_poof(parent as Node2D, pos, Color(0.86, 0.60, 0.32, 1.0), 68.0)
+	SkillVisuals.camera_shake(parent, 6.5, 0.20)
 
 
 ## Доля пути до стены комнаты. Своё тело исключаем: стена сама лежит на слое 128.
@@ -123,20 +185,13 @@ func _damage_enemies() -> void:
 		_hit[enemy] = true
 		targets.append(enemy)
 
+	var parent := get_parent()
 	for enemy in targets:
 		ElementalReactions.apply_attack(enemy as Node2D, elements, damage, targets, user)
-		if is_instance_valid(enemy) and (enemy as Node2D).has_method("apply_knockback"):
-			(enemy as Node2D).apply_knockback(direction * 800.0)
-
-
-func _draw() -> void:
-	var alpha := 1.0
-	if _charging:
-		alpha = 0.55 + 0.35 * clampf(_charge_left / CHARGE_TIME, 0.0, 1.0)
-	var rect := Rect2(-WIDTH * 0.5, -THICKNESS * 0.5, WIDTH, THICKNESS)
-	draw_rect(rect, Color(_color.r, _color.g, _color.b, alpha))
-	draw_rect(rect, Color(1.0, 0.92, 0.75, alpha * 0.9), false, 2.0)
-	for i in range(1, 6):
-		var x := -WIDTH * 0.5 + WIDTH * float(i) / 6.0
-		draw_line(Vector2(x, -THICKNESS * 0.35), Vector2(x, THICKNESS * 0.35),
-			Color(0.35, 0.22, 0.12, alpha * 0.7), 2.0)
+		if is_instance_valid(enemy):
+			if (enemy as Node2D).has_method("apply_knockback"):
+				(enemy as Node2D).apply_knockback(direction * 800.0)
+			if parent is Node2D:
+				SkillVisuals.hit_spark(parent as Node2D, (enemy as Node2D).global_position, Color(1.0, 0.82, 0.38, 1.0), 58.0)
+	if not targets.is_empty() and parent is Node2D:
+		SkillVisuals.camera_shake(parent, 5.0, 0.15)

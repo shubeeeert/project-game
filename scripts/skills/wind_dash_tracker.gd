@@ -46,7 +46,13 @@ func _on_finished() -> void:
 		if is_instance_valid(enemy):
 			alive_hits.append(enemy)
 	var total_damage := skill.damage_for(user, alive_hits.size())
+	var parent := user.get_parent() if is_instance_valid(user) else null
 	for enemy in alive_hits:
 		ElementalReactions.apply_attack(enemy as Node2D, skill.elements,
 			total_damage, alive_hits, user)
+		if parent is Node2D and is_instance_valid(enemy):
+			SkillVisuals.hit_spark(parent as Node2D, (enemy as Node2D).global_position,
+				Elements.color(Elements.WIND), 58.0)
+	if parent is Node2D and not alive_hits.is_empty():
+		SkillVisuals.camera_shake(parent, 5.5, 0.16)
 	queue_free()

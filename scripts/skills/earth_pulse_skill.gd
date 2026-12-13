@@ -43,8 +43,11 @@ func _execute(user: Node2D) -> void:
 	for enemy in targets:
 		ElementalReactions.apply_attack(enemy as Node2D, elements,
 			damage_for(user), targets, user)
+		if is_instance_valid(enemy) and (enemy as Node2D).has_method("apply_knockback"):
+			var push := ((enemy as Node2D).global_position - user.global_position)
+			var push_dir := push.normalized() if push.length_squared() > 0.01 else Vector2.RIGHT
+			(enemy as Node2D).apply_knockback(push_dir * 320.0)
 
 	var parent := user.get_parent()
 	if parent != null and parent is Node2D:
-		SkillVisuals.shockwave(parent as Node2D, user.global_position,
-			Elements.color(Elements.EARTH), radius)
+		SkillVisuals.earth_quake(parent as Node2D, user.global_position, radius)

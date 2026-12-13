@@ -44,7 +44,12 @@ func _execute(user: Node2D) -> void:
 	var parent := user.get_parent()
 	if parent != null and parent is Node2D:
 		SkillVisuals.slash(parent as Node2D, user.global_position, direction,
-			reach, Elements.color(Elements.ICE), ARC)
+			reach, Elements.color(Elements.ICE), ARC, 0.34)
+		SkillVisuals.camera_shake(parent, 4.0, 0.14)
+		for enemy in targets:
+			if is_instance_valid(enemy):
+				SkillVisuals.hit_spark(parent as Node2D, (enemy as Node2D).global_position,
+					Elements.color(Elements.ICE), 54.0)
 
 func _aim_of(user: Node2D) -> Vector2:
 	var value = user.get("aim_direction")

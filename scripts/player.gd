@@ -574,8 +574,8 @@ func _start_combo_swing(next_hit: int) -> void:
 	var base_angle: float = dir.angle()
 	attack_pivot.rotation = base_angle
 
-	if animated_sprite.flip_h:
-		animated_sprite.flip_h = false
+	if animated_sprite != null and absf(dir.x) > 0.01:
+		animated_sprite.flip_h = (dir.x < 0.0)
 
 	# Короткие i-frames + рывок вперёд: удар в упор не должен приводить
 	# к ответному контактному урону от того же врага.
@@ -672,6 +672,10 @@ func _perform_strike(from_angle: float, to_angle: float, duration: float, side: 
 
 	var reach_px: float = stats.attack_range * RoomGrid.CELL_SIZE
 	sword_trail.begin(from_angle, to_angle, reach_px)
+	var strike_parent := get_parent()
+	if strike_parent is Node2D and _combo_hits_done >= COMBO_LENGTH:
+		SkillVisuals.slash(strike_parent as Node2D, global_position, aim_direction,
+			reach_px * 1.05, Color(0.55, 0.94, 1.0, 0.9), SWING_ARC, 0.22)
 
 	_strike_tween = create_tween()
 	_strike_tween.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
@@ -959,6 +963,7 @@ func _update_dash(delta: float) -> void:
 		var parent := get_parent()
 		if parent != null and parent is Node2D:
 			SkillVisuals.trail(parent as Node2D, global_position, _dash_trail_color)
+			SkillVisuals.dash_afterimage(parent as Node2D, animated_sprite, global_position, _dash_trail_color)
 
 	if collision != null:
 		_dash_time_left = 0.0
@@ -1180,7 +1185,10 @@ func _on_attack_hit(area: Area2D) -> void:
 	if nunchaku > 0 and CombatEffects.roll_nunchaku(nunchaku):
 		_queue_nunchaku_swing(enemy, CombatEffects.nunchaku_extra_damage(damage, nunchaku))
 	# «Критический удар»: шанс складывается, дополнительный урон равен обычному.
-	CombatEffects.try_critical(enemy, damage, item_count("critical_hit"))
+	var was_crit: bool = CombatEffects.try_critical(enemy, damage, item_count("critical_hit"))
+	var hit_parent := get_parent()
+	if hit_parent is Node2D:
+		SkillVisuals.camera_shake(hit_parent, 5.2 if was_crit else 2.6, 0.12 if was_crit else 0.07)
 
 ## «Яблоко Содома»: шанс 20% за копию вернуть половину полученного урона через 0.5 с.
 func _on_health_damage_taken(amount: int) -> void:
@@ -1198,6 +1206,9 @@ func _delayed_apple_heal(amount: int) -> void:
 	if is_dead or health == null or health.is_dead():
 		return
 	health.heal(amount)
+	var parent := get_parent()
+	if parent is Node2D:
+		SkillVisuals.heal_pulse(parent as Node2D, global_position, amount)
 
 ## «Интерлюдия»: при входе в комнату шанс 25% за копию, каждая копия даёт
 ## один случайный эффект.
@@ -1301,6 +1312,10 @@ func _on_damage_taken(damage: int, hitbox: HitboxComponent, was_fatal: bool) -> 
 		if animated_sprite != null and animated_sprite.sprite_frames != null and animated_sprite.sprite_frames.has_animation(&"hurt"):
 			animated_sprite.stop()
 			animated_sprite.play(&"hurt")
+		var parent := get_parent()
+		if parent is Node2D:
+			SkillVisuals.hit_spark(parent as Node2D, global_position, Color(1.0, 0.34, 0.42, 1.0), 54.0)
+			SkillVisuals.camera_shake(parent, 6.0, 0.18)
 
 func _on_player_died() -> void:
 	is_dead = true

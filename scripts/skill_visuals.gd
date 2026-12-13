@@ -1,7 +1,7 @@
 class_name SkillVisuals
 extends RefCounted
 
-## Временные 32-битные пиксельные VFX навыков, ударов и смертей.
+## Временные 32-битные пиксельные VFX навыков, ударов, взрывов, порталов и смертей.
 ## Все эффекты живут в комнате и сами удаляются после завершения анимации.
 
 const TEX_HIT_SPARK: Texture2D = preload("res://sprites/vfx/hit_spark.png")
@@ -9,11 +9,25 @@ const TEX_BURST_RING: Texture2D = preload("res://sprites/vfx/burst_ring.png")
 const TEX_SLASH_ARC: Texture2D = preload("res://sprites/vfx/slash_arc.png")
 const TEX_DEATH_POOF: Texture2D = preload("res://sprites/vfx/death_poof.png")
 const TEX_PICKUP_GLINT: Texture2D = preload("res://sprites/vfx/pickup_glint.png")
+const TEX_FIRE_EXPLOSION: Texture2D = preload("res://sprites/vfx/fire_explosion.png")
+const TEX_FIRE_BIND_RUNE: Texture2D = preload("res://sprites/vfx/fire_bind_rune.png")
+const TEX_EARTH_QUAKE: Texture2D = preload("res://sprites/vfx/earth_pulse_quake.png")
+const TEX_WIND_GUST: Texture2D = preload("res://sprites/vfx/wind_dash_gust.png")
+const TEX_HEALER_AURA: Texture2D = preload("res://sprites/vfx/healer_aura.png")
+const TEX_SUMMON_PORTAL: Texture2D = preload("res://sprites/vfx/summon_portal.png")
+
+
+static func camera_shake(node: Node, strength: float, duration: float) -> void:
+	if node == null or node.get_tree() == null:
+		return
+	var cam := node.get_tree().get_first_node_in_group("game_camera")
+	if cam != null and cam.has_method("shake"):
+		cam.shake(strength, duration)
 
 
 static func _spawn_sheet_fx(parent: Node2D, center: Vector2, tex: Texture2D,
 		frames: int, color: Color, target_diameter: float, duration: float,
-		angle: float = 0.0, additive: bool = true) -> void:
+		angle: float = 0.0, additive: bool = true, z: int = 22) -> void:
 	if parent == null or parent.get_tree() == null or tex == null or frames <= 0:
 		return
 	var sp := Sprite2D.new()
@@ -25,7 +39,7 @@ static func _spawn_sheet_fx(parent: Node2D, center: Vector2, tex: Texture2D,
 	sp.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	sp.modulate = color
 	sp.rotation = angle
-	sp.z_index = 22
+	sp.z_index = z
 	if additive:
 		var mat := CanvasItemMaterial.new()
 		mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
@@ -45,7 +59,7 @@ static func _spawn_sheet_fx(parent: Node2D, center: Vector2, tex: Texture2D,
 
 
 static func _spawn_pixel_bits(parent: Node2D, center: Vector2, color: Color,
-		count: int, spread: float, duration: float = 0.32) -> void:
+		count: int, spread: float, duration: float = 0.32, additive: bool = true) -> void:
 	if parent == null or parent.get_tree() == null or count <= 0:
 		return
 	for i in range(count):
@@ -57,9 +71,10 @@ static func _spawn_pixel_bits(parent: Node2D, center: Vector2, color: Color,
 		])
 		bit.color = color if i % 2 == 0 else color.lightened(0.45)
 		bit.z_index = 21
-		var mat := CanvasItemMaterial.new()
-		mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
-		bit.material = mat
+		if additive:
+			var mat := CanvasItemMaterial.new()
+			mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+			bit.material = mat
 		parent.add_child(bit)
 		bit.global_position = center
 		var ang := randf() * TAU
@@ -107,15 +122,15 @@ static func burst(parent: Node2D, center: Vector2, color: Color,
 
 
 static func slash(parent: Node2D, center: Vector2, direction: Vector2,
-		reach: float, color: Color, arc: float = PI * 0.75,
+		reach: float, color: Color, _arc: float = PI * 0.75,
 		duration: float = 0.35) -> void:
 	if parent == null or parent.get_tree() == null or reach <= 0.0:
 		return
 	var dir := direction if direction != Vector2.ZERO else Vector2.RIGHT
 	var base_angle := dir.angle()
-	_spawn_sheet_fx(parent, center + dir.normalized() * (reach * 0.22),
-		TEX_SLASH_ARC, 5, color, reach * 2.1, maxf(0.22, duration * 0.8), base_angle, true)
-	_spawn_pixel_bits(parent, center + dir.normalized() * (reach * 0.65), color, 6, reach * 0.45, 0.26)
+	_spawn_sheet_fx(parent, center + dir.normalized() * (reach * 0.25),
+		TEX_SLASH_ARC, 5, color, reach * 2.15, maxf(0.22, duration * 0.8), base_angle, true)
+	_spawn_pixel_bits(parent, center + dir.normalized() * (reach * 0.65), color, 8, reach * 0.48, 0.28)
 
 
 static func trail(parent: Node2D, center: Vector2, color: Color) -> void:
@@ -128,6 +143,78 @@ static func shockwave(parent: Node2D, center: Vector2, color: Color,
 	ring(parent, center, color, radius, 0.48, 7.0)
 	_spawn_sheet_fx(parent, center, TEX_BURST_RING, 5, color.lightened(0.35), radius * 1.45, 0.34, 0.0, true)
 	_spawn_pixel_bits(parent, center, color, 12, radius * 0.9, 0.42)
+
+
+static func fire_explosion(parent: Node2D, center: Vector2, radius: float) -> void:
+	if parent == null or parent.get_tree() == null:
+		return
+	_spawn_sheet_fx(parent, center, TEX_FIRE_EXPLOSION, 6, Color.WHITE, maxf(84.0, radius * 2.15), 0.40, randf() * TAU, false, 23)
+	_spawn_sheet_fx(parent, center, TEX_BURST_RING, 5, Color(1.0, 0.62, 0.18, 0.9), radius * 2.1, 0.34, 0.0, true, 22)
+	_spawn_pixel_bits(parent, center, Color(1.0, 0.56, 0.16, 1.0), 14, radius * 1.05, 0.42)
+	camera_shake(parent, clampf(radius * 0.075, 4.0, 11.0), 0.22)
+
+
+static func fire_bind_sigil(parent: Node2D, center: Vector2, radius: float, duration: float = 0.65) -> void:
+	if parent == null or parent.get_tree() == null:
+		return
+	_spawn_sheet_fx(parent, center, TEX_FIRE_BIND_RUNE, 4, Color.WHITE, maxf(56.0, radius * 2.0), duration, 0.0, true, 12)
+	_spawn_pixel_bits(parent, center, Color(1.0, 0.48, 0.14, 1.0), 10, radius * 0.85, 0.38)
+
+
+static func earth_quake(parent: Node2D, center: Vector2, radius: float) -> void:
+	if parent == null or parent.get_tree() == null:
+		return
+	_spawn_sheet_fx(parent, center, TEX_EARTH_QUAKE, 5, Color.WHITE, maxf(96.0, radius * 2.1), 0.44, randf() * TAU, false, 14)
+	_spawn_sheet_fx(parent, center, TEX_BURST_RING, 5, Color(0.95, 0.72, 0.35, 0.85), radius * 2.05, 0.38, 0.0, true, 15)
+	_spawn_pixel_bits(parent, center, Color(0.86, 0.60, 0.30, 1.0), 16, radius * 0.95, 0.44, false)
+	camera_shake(parent, clampf(radius * 0.08, 6.0, 12.0), 0.26)
+
+
+static func wind_gust(parent: Node2D, center: Vector2, direction: Vector2, scale_px: float = 78.0) -> void:
+	if parent == null or parent.get_tree() == null:
+		return
+	var dir := direction if direction != Vector2.ZERO else Vector2.RIGHT
+	_spawn_sheet_fx(parent, center, TEX_WIND_GUST, 4, Color.WHITE, scale_px, 0.24, dir.angle(), true, 22)
+	_spawn_pixel_bits(parent, center, Color(0.45, 1.0, 0.75, 1.0), 6, scale_px * 0.55, 0.24)
+
+
+static func heal_pulse(parent: Node2D, center: Vector2, amount: int = 0) -> void:
+	if parent == null or parent.get_tree() == null:
+		return
+	_spawn_sheet_fx(parent, center, TEX_HEALER_AURA, 4, Color.WHITE, 78.0, 0.42, 0.0, true, 22)
+	if amount > 0:
+		damage_popup(parent, center, amount, false, Color(0.38, 1.0, 0.62, 1.0), "+%d")
+
+
+static func summon_vortex(parent: Node2D, center: Vector2) -> void:
+	if parent == null or parent.get_tree() == null:
+		return
+	_spawn_sheet_fx(parent, center, TEX_SUMMON_PORTAL, 6, Color.WHITE, 82.0, 0.52, 0.0, false, 12)
+	_spawn_pixel_bits(parent, center, Color(0.84, 0.42, 1.0, 1.0), 8, 40.0, 0.36)
+
+
+static func dash_afterimage(parent: Node2D, source_anim: AnimatedSprite2D,
+		world_pos: Vector2, tint: Color) -> void:
+	if parent == null or parent.get_tree() == null or source_anim == null or source_anim.sprite_frames == null:
+		return
+	var tex := source_anim.sprite_frames.get_frame_texture(source_anim.animation, source_anim.frame)
+	if tex == null:
+		return
+	var ghost := Sprite2D.new()
+	ghost.texture = tex
+	ghost.flip_h = source_anim.flip_h
+	ghost.scale = source_anim.scale
+	ghost.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	ghost.modulate = Color(tint.r, tint.g, tint.b, 0.55)
+	ghost.z_index = 4
+	var mat := CanvasItemMaterial.new()
+	mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+	ghost.material = mat
+	parent.add_child(ghost)
+	ghost.global_position = world_pos
+	var tw := ghost.create_tween()
+	tw.tween_property(ghost, "modulate:a", 0.0, 0.22)
+	tw.tween_callback(ghost.queue_free)
 
 
 static func hit_spark(parent: Node2D, center: Vector2,
@@ -148,15 +235,16 @@ static func pickup_glint(parent: Node2D, center: Vector2,
 
 
 static func damage_popup(parent: Node2D, center: Vector2, amount: int,
-		is_crit: bool = false, color: Color = Color(1.0, 0.96, 0.88, 1.0)) -> void:
+		is_crit: bool = false, color: Color = Color(1.0, 0.96, 0.88, 1.0),
+		fmt: String = "%d") -> void:
 	if parent == null or parent.get_tree() == null or amount <= 0:
 		return
 	var lbl := Label.new()
 	lbl.name = "DamagePopup"
-	lbl.text = ("%d!" % amount) if is_crit else str(amount)
+	lbl.text = ("%d!" % amount) if is_crit else (fmt % amount)
 	lbl.z_index = 30
 	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	lbl.add_theme_font_size_override("font_size", 22 if is_crit else 16)
+	lbl.add_theme_font_size_override("font_size", 18 if is_crit else 13)
 	lbl.add_theme_color_override("font_color", Color(1.0, 0.86, 0.24, 1.0) if is_crit else color)
 	lbl.add_theme_color_override("font_outline_color", Color(0.04, 0.02, 0.08, 1.0))
 	lbl.add_theme_constant_override("outline_size", 4)
