@@ -136,16 +136,16 @@ const SFX_MAP: Dictionary = {
 		"db": -1.0, "pitch_min": 0.98, "pitch_max": 1.04, "gap": 0.15,
 	},
 	"ui_click": {
-		"files": ["interface/interface2.wav", "interface/interface3.wav"],
-		"db": -4.0, "pitch_min": 0.96, "pitch_max": 1.06, "gap": 0.04,
+		"files": ["res://retro-sfx-300/ogg/blip_ui/blip_ui_05.ogg"],
+		"db": -5.0, "pitch_min": 0.98, "pitch_max": 1.04, "gap": 0.04,
 	},
 	"ui_hover": {
-		"files": ["interface/interface4.wav"],
-		"db": -12.0, "pitch_min": 1.00, "pitch_max": 1.08, "gap": 0.05,
+		"files": ["res://retro-sfx-300/ogg/blip_ui/blip_ui_02.ogg"],
+		"db": -12.0, "pitch_min": 1.00, "pitch_max": 1.06, "gap": 0.05,
 	},
 	"ui_error": {
-		"files": ["interface/interface6.wav"],
-		"db": -4.0, "pitch_min": 0.92, "pitch_max": 1.00, "gap": 0.10,
+		"files": ["res://retro-sfx-300/ogg/blip_ui/blip_ui_12.ogg"],
+		"db": -5.0, "pitch_min": 0.92, "pitch_max": 1.00, "gap": 0.10,
 	},
 }
 
