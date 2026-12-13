@@ -160,10 +160,14 @@ func _build() -> void:
 
 func _style_panel(panel: PanelContainer) -> void:
 	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.02, 0.07, 0.12, 0.95)
-	style.border_color = Color(0.12, 0.72, 0.84, 0.6)
+	style.bg_color = Color(0.02, 0.06, 0.10, 0.97)
+	style.border_color = Color(0.24, 0.88, 0.98, 0.95)
 	style.set_border_width_all(2)
-	style.set_corner_radius_all(16)
+	style.border_width_bottom = 4
+	style.set_corner_radius_all(0)
+	style.shadow_color = Color(0.0, 0.0, 0.0, 0.72)
+	style.shadow_size = 5
+	style.shadow_offset = Vector2(4, 4)
 	panel.add_theme_stylebox_override("panel", style)
 
 

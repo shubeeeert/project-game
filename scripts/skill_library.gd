@@ -66,24 +66,30 @@ static func skills_for_element(element: StringName) -> Array:
 
 
 static func create(skill_id: StringName) -> Skill:
+	var skill: Skill
 	match skill_id:
 		FIREBALL:
-			return FireballSkill.new()
+			skill = FireballSkill.new()
 		FIRE_BIND:
-			return FireBindSkill.new()
+			skill = FireBindSkill.new()
 		ICE_SLASH:
-			return IceSlashSkill.new()
+			skill = IceSlashSkill.new()
 		ICE_LANCE:
-			return IceLanceSkill.new()
+			skill = IceLanceSkill.new()
 		WIND_DASH:
-			return WindDashSkill.new()
+			skill = WindDashSkill.new()
 		TORNADO:
-			return TornadoSkill.new()
+			skill = TornadoSkill.new()
 		EARTH_PULSE:
-			return EarthPulseSkill.new()
+			skill = EarthPulseSkill.new()
 		EARTH_WALL:
-			return EarthWallSkill.new()
-	return FireballSkill.new()
+			skill = EarthWallSkill.new()
+		_:
+			skill = FireballSkill.new()
+	var icon_path := "res://sprites/skills/%s.png" % String(skill_id)
+	if ResourceLoader.exists(icon_path):
+		skill.icon = load(icon_path)
+	return skill
 
 
 static func display_name(skill_id: StringName) -> String:

@@ -8,13 +8,13 @@ class_name SkillBar
 @export var key_label_height: float = 22.0
 @export var font_size: int = 16
 
-# ⭐ ЦВЕТА
-@export var icon_color: Color = Color(0.2, 0.2, 0.25, 0.9)
-@export var icon_border_color: Color = Color(0.6, 0.6, 0.6, 1.0)
-@export var cooldown_overlay_color: Color = Color(0, 0, 0, 0.55)
-@export var text_color: Color = Color.WHITE
-@export var ready_color: Color = Color.WHITE
-@export var on_cooldown_color: Color = Color(0.6, 0.6, 0.6, 1.0)
+# ⭐ ЦВЕТА (ретро 32-битный кибер-аркадный стиль)
+@export var icon_color: Color = Color(0.025, 0.065, 0.11, 0.96)
+@export var icon_border_color: Color = Color(0.24, 0.86, 0.98, 0.95)
+@export var cooldown_overlay_color: Color = Color(0.01, 0.03, 0.07, 0.74)
+@export var text_color: Color = Color(0.95, 0.99, 1.0, 1.0)
+@export var ready_color: Color = Color(0.95, 0.99, 1.0, 1.0)
+@export var on_cooldown_color: Color = Color(0.55, 0.68, 0.78, 1.0)
 
 # ⭐ ИКОНКИ (пока пустые, можно назначить позже)
 @export var skill_icons: Array[Texture2D] = []
@@ -61,6 +61,14 @@ func _create_slot(index: int) -> Dictionary:
 	slot_root.position = Vector2(index * (icon_size + icon_spacing), 0)
 	add_child(slot_root)
 	
+	# Тень слота
+	var shadow := ColorRect.new()
+	shadow.name = "Shadow"
+	shadow.position = Vector2(3, 3)
+	shadow.size = Vector2(icon_size, icon_size)
+	shadow.color = Color(0.0, 0.0, 0.0, 0.62)
+	slot_root.add_child(shadow)
+
 	# Фон иконки
 	var background = ColorRect.new()
 	background.name = "Background"
@@ -69,12 +77,14 @@ func _create_slot(index: int) -> Dictionary:
 	slot_root.add_child(background)
 	
 	# Рамка (4 тонких полосы)
-	_create_borders(slot_root)
+	var borders := _create_borders(slot_root)
 	
-	# Сама иконка (пока пустая)
+	# Сама 32-битная пиксельная иконка навыка
 	var icon = TextureRect.new()
 	icon.name = "Icon"
-	icon.size = Vector2(icon_size, icon_size)
+	icon.position = Vector2(4, 4)
+	icon.size = Vector2(icon_size - 8.0, icon_size - 8.0)
+	icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	if index < skill_icons.size() and skill_icons[index] != null:
@@ -147,6 +157,7 @@ func _create_slot(index: int) -> Dictionary:
 	return {
 		"root": slot_root,
 		"background": background,
+		"borders": borders,
 		"icon": icon,
 		"status_icon": status_icon,
 		"overlay": overlay,
@@ -156,7 +167,7 @@ func _create_slot(index: int) -> Dictionary:
 		"element_label": element_label
 	}
 
-func _create_borders(parent: Control) -> void:
+func _create_borders(parent: Control) -> Array:
 	var thickness = 2.0
 	var size = Vector2(icon_size, icon_size)
 	
@@ -166,13 +177,15 @@ func _create_borders(parent: Control) -> void:
 		[Vector2.ZERO, Vector2(thickness, size.y)],
 		[Vector2(size.x - thickness, 0), Vector2(thickness, size.y)]
 	]
-	
+	var nodes: Array = []
 	for border_data in borders:
 		var border = ColorRect.new()
 		border.position = border_data[0]
 		border.size = border_data[1]
 		border.color = icon_border_color
 		parent.add_child(border)
+		nodes.append(border)
+	return nodes
 
 # ============================================
 # ПОДКЛЮЧЕНИЕ К ИГРОКУ
@@ -203,6 +216,7 @@ func _process(delta: float) -> void:
 
 		if not skill:
 			# Изначально все четыре кнопки показывают замок.
+			status_icon.visible = true
 			status_icon.configure_lock()
 			slot_ui["icon"].texture = null
 			slot_ui["overlay"].visible = false
@@ -210,6 +224,8 @@ func _process(delta: float) -> void:
 			slot_ui["level_label"].text = ""
 			slot_ui["element_label"].text = ""
 			slot_ui["key_label"].modulate = ready_color
+			for b in slot_ui.get("borders", []):
+				b.color = Color(0.18, 0.34, 0.42, 0.78)
 			continue
 
 		var primary_element: StringName = Elements.FIRE
@@ -217,14 +233,24 @@ func _process(delta: float) -> void:
 			primary_element = StringName(skill.elements[0])
 		status_icon.configure_skill(primary_element)
 		slot_ui["icon"].texture = skill.icon
-		slot_ui["level_label"].text = "Lv %d" % skill.level
+		status_icon.visible = (skill.icon == null)
+		slot_ui["level_label"].text = "Lv%d" % skill.level
 		slot_ui["element_label"].text = Elements.display_list(skill.elements)
 
 		var is_ready = skill.is_skill_ready()
 		var remaining = max(0.0, skill.get_current_cooldown())
+		var elem_col := Elements.color(primary_element)
+		for b in slot_ui.get("borders", []):
+			b.color = elem_col if is_ready else elem_col.darkened(0.55)
 
-		# Затемнение иконки во время перезарядки.
-		slot_ui["overlay"].visible = not is_ready
+		# Затемнение-шторка поверх иконки во время перезарядки.
+		var overlay: ColorRect = slot_ui["overlay"]
+		overlay.visible = not is_ready
+		if not is_ready:
+			var max_cd: float = maxf(0.1, float(skill.cooldown))
+			var cd_ratio := clampf(remaining / max_cd, 0.0, 1.0)
+			overlay.size.y = icon_size * cd_ratio
+			overlay.position.y = icon_size - overlay.size.y
 
 		# ⭐ ТАЙМЕР С ТОЧНОСТЬЮ ДО 0.1 СЕКУНДЫ
 		if is_ready:

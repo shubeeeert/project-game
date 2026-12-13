@@ -80,10 +80,14 @@ func _build_panel() -> void:
 	_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_panel.custom_minimum_size = Vector2(TOOLTIP_WIDTH, 0.0)
 	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.03, 0.04, 0.06, 0.96)
-	style.border_color = Color(0.86, 0.7, 0.28, 0.95)
-	style.set_border_width_all(1)
-	style.set_corner_radius_all(6)
+	style.bg_color = Color(0.02, 0.055, 0.095, 0.97)
+	style.border_color = Color(0.24, 0.86, 0.98, 0.96)
+	style.set_border_width_all(2)
+	style.border_width_bottom = 3
+	style.set_corner_radius_all(0)
+	style.shadow_color = Color(0.0, 0.0, 0.0, 0.72)
+	style.shadow_size = 4
+	style.shadow_offset = Vector2(3, 3)
 	style.set_content_margin_all(12.0)
 	_panel.add_theme_stylebox_override("panel", style)
 	add_child(_panel)
@@ -121,9 +125,12 @@ func _build_panel() -> void:
 	box.add_child(_footer_label)
 
 func _apply_content() -> void:
+	var accent := Items.rarity_color(_rarity) if _rarity > 0 else Color(0.24, 0.88, 0.98, 1.0)
 	_title_label.text = _title
-	_title_label.add_theme_color_override("font_color",
-		Items.rarity_color(_rarity) if _rarity > 0 else Color(0.96, 0.82, 0.38, 1.0))
+	_title_label.add_theme_color_override("font_color", accent)
+	var style := _panel.get_theme_stylebox("panel") as StyleBoxFlat
+	if style != null:
+		style.border_color = accent
 	_description_label.text = _description
 	_footer_label.text = _footer
 	_footer_label.visible = not _footer.is_empty()

@@ -49,6 +49,7 @@ func _ready() -> void:
 func _build_ui() -> void:
 	var background := TextureRect.new()
 	background.texture = MENU_BACKGROUND
+	background.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	background.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	background.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	background.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -355,16 +356,24 @@ func _button_style(bg: Color, border: Color) -> StyleBoxFlat:
 	style.bg_color = bg
 	style.border_color = border
 	style.set_border_width_all(2)
-	style.set_corner_radius_all(10)
+	style.border_width_bottom = 4
+	style.set_corner_radius_all(0)
+	style.shadow_color = Color(0.0, 0.0, 0.0, 0.58)
+	style.shadow_size = 3
+	style.shadow_offset = Vector2(3, 3)
 	style.set_content_margin_all(12)
 	return style
 
 func _style_panel(panel: PanelContainer) -> void:
 	var style := StyleBoxFlat.new()
 	style.bg_color = COLOR_PANEL
-	style.border_color = Color(0.12, 0.72, 0.84, 0.55)
+	style.border_color = Color(0.24, 0.88, 0.98, 0.88)
 	style.set_border_width_all(2)
-	style.set_corner_radius_all(20)
+	style.border_width_bottom = 4
+	style.set_corner_radius_all(0)
+	style.shadow_color = Color(0.0, 0.0, 0.0, 0.65)
+	style.shadow_size = 5
+	style.shadow_offset = Vector2(4, 4)
 	style.set_content_margin(SIDE_LEFT, 34)
 	style.set_content_margin(SIDE_RIGHT, 34)
 	style.set_content_margin(SIDE_TOP, 30)

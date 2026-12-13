@@ -1,5 +1,7 @@
 extends CanvasLayer
 
+const RETRO_OVERLAY_SHADER: Shader = preload("res://shaders/retro_arcade_overlay.gdshader")
+
 # ⭐ ССЫЛКИ НА УЗЛЫ
 @onready var health_bar: HudBar = $TopLeftPanel/VBoxContainer/HealthBar
 @onready var xp_bar: HudBar = $TopLeftPanel/VBoxContainer/XPBar
@@ -35,6 +37,7 @@ func _ready() -> void:
 	health_bar.custom_minimum_size = Vector2(BAR_WIDTH, BAR_HEIGHT)
 	xp_bar.custom_minimum_size = Vector2(BAR_WIDTH, BAR_HEIGHT)
 	
+	_build_arcade_overlay()
 	_build_status_hud()
 	_build_stats_panel()
 	_connect_game_signals()
@@ -57,23 +60,62 @@ func _ready() -> void:
 		if network.has_signal("level_up_round_finished"):
 			network.level_up_round_finished.connect(_on_network_level_round_finished)
 
+func _build_arcade_overlay() -> void:
+	var overlay := ColorRect.new()
+	overlay.name = "RetroArcadeOverlay"
+	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	overlay.z_index = -50
+	if RETRO_OVERLAY_SHADER != null:
+		var mat := ShaderMaterial.new()
+		mat.shader = RETRO_OVERLAY_SHADER
+		overlay.material = mat
+	add_child(overlay)
+	move_child(overlay, 0)
+
+func _make_hud_plaque(plaque_name: String) -> PanelContainer:
+	var plaque := PanelContainer.new()
+	plaque.name = plaque_name
+	plaque.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.02, 0.055, 0.095, 0.82)
+	style.border_color = Color(0.22, 0.84, 0.96, 0.80)
+	style.set_border_width_all(2)
+	style.border_width_bottom = 3
+	style.set_corner_radius_all(0)
+	style.shadow_color = Color(0.0, 0.0, 0.0, 0.52)
+	style.shadow_size = 3
+	style.shadow_offset = Vector2(2, 2)
+	style.set_content_margin(SIDE_LEFT, 10)
+	style.set_content_margin(SIDE_RIGHT, 12)
+	style.set_content_margin(SIDE_TOP, 7)
+	style.set_content_margin(SIDE_BOTTOM, 7)
+	plaque.add_theme_stylebox_override("panel", style)
+	return plaque
+
 # ============================================
 # HUD ЗАБЕГА: ЭТАЖ / МОНЕТЫ / КЛЮЧИ / ТАЙМЕР / СООБЩЕНИЯ
 # ============================================
 func _build_status_hud() -> void:
+	var plaque := _make_hud_plaque("StatusPlaque")
+	plaque.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	plaque.offset_left = 14
+	plaque.offset_top = -124
+	plaque.offset_right = 232
+	plaque.offset_bottom = -14
+	add_child(plaque)
+
 	var panel := VBoxContainer.new()
 	panel.name = "StatusPanel"
-	panel.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	panel.offset_left = 16
-	panel.offset_top = -118
-	panel.offset_right = 320
-	panel.offset_bottom = -16
-	panel.add_theme_constant_override("separation", 3)
-	add_child(panel)
+	panel.add_theme_constant_override("separation", 4)
+	plaque.add_child(panel)
 
 	_floor_label = _make_status_label("Этаж 1")
+	_floor_label.add_theme_color_override("font_color", Color(0.48, 0.94, 1.0, 1.0))
 	_gold_label = _make_status_label("Монеты: 0")
+	_gold_label.add_theme_color_override("font_color", Color(1.0, 0.86, 0.34, 1.0))
 	_keys_label = _make_status_label("Ключи: 0")
+	_keys_label.add_theme_color_override("font_color", Color(0.86, 0.72, 1.0, 1.0))
 	panel.add_child(_floor_label)
 	panel.add_child(_gold_label)
 	panel.add_child(_keys_label)
@@ -108,15 +150,18 @@ func _build_status_hud() -> void:
 # ХАРАКТЕРИСТИКИ ИГРОКА: «Характеристика - Показатель»
 # ============================================
 func _build_stats_panel() -> void:
+	var plaque := _make_hud_plaque("StatsPlaque")
+	plaque.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	plaque.offset_left = 16
+	plaque.offset_top = 128
+	plaque.offset_right = 338
+	plaque.offset_bottom = 264
+	add_child(plaque)
+
 	var panel := VBoxContainer.new()
 	panel.name = "StatsPanel"
-	panel.set_anchors_preset(Control.PRESET_TOP_LEFT)
-	panel.offset_left = 20
-	panel.offset_top = 132
-	panel.offset_right = 344
-	panel.offset_bottom = 320
-	panel.add_theme_constant_override("separation", 2)
-	add_child(panel)
+	panel.add_theme_constant_override("separation", 3)
+	plaque.add_child(panel)
 
 	for key in ["damage", "attack_speed", "move_speed", "attack_range"]:
 		var label := _make_status_label("")
@@ -157,6 +202,7 @@ func _refresh_items(player) -> void:
 			continue
 		var icon := TextureRect.new()
 		icon.texture = ItemSprites.texture_for(item_id)
+		icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		icon.custom_minimum_size = Vector2(32, 32)
 		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
@@ -184,10 +230,12 @@ func _make_status_label(text: String) -> Label:
 	var label := Label.new()
 	label.text = text
 	label.add_theme_font_size_override("font_size", 18)
-	label.add_theme_color_override("font_color", Color(1, 1, 1, 0.95))
+	label.add_theme_color_override("font_color", Color(0.94, 0.98, 1.0, 0.98))
+	label.add_theme_color_override("font_outline_color", Color(0.01, 0.03, 0.06, 1.0))
+	label.add_theme_constant_override("outline_size", 3)
 	label.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.85))
-	label.add_theme_constant_override("shadow_offset_x", 1)
-	label.add_theme_constant_override("shadow_offset_y", 1)
+	label.add_theme_constant_override("shadow_offset_x", 2)
+	label.add_theme_constant_override("shadow_offset_y", 2)
 	return label
 
 func _connect_game_signals() -> void:
