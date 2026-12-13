@@ -79,6 +79,7 @@ func _begin_popup_telegraph(player: Node2D) -> void:
 
 
 func _execute_popup(player: Node2D) -> void:
+	SoundManager.sfx(self, "glitch")
 	_telegraphing = false
 	_popup_timer = POPUP_INTERVAL
 	var room := get_parent()

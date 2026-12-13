@@ -123,6 +123,7 @@ func _process_windup(delta: float, player: Node2D) -> void:
 		_start_dash()
 
 func _start_dash() -> void:
+	SoundManager.sfx(self, "skill_wind")
 	_state = State.DASH
 	_state_timer = DASH_TIME
 	_trail_timer = 0.0

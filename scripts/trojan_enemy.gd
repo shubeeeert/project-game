@@ -85,6 +85,7 @@ func _physics_process(delta: float) -> void:
 
 
 func _enter_cloak() -> void:
+	SoundManager.sfx(self, "fire_shield")
 	_cloaked = true
 	_cloak_timer = CLOAK_DURATION
 	_flank_sign = -_flank_sign
@@ -94,6 +95,7 @@ func _enter_cloak() -> void:
 
 
 func _decloak_and_ambush(player: Node2D) -> void:
+	SoundManager.sfx(self, "glitch")
 	_cloaked = false
 	_cloak_timer = CLOAK_COOLDOWN
 	if sprite != null:

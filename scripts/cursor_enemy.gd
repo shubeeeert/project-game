@@ -112,6 +112,7 @@ func _begin_click_windup(player: Node2D, windup_override: float = WINDUP_TIME) -
 
 
 func _launch_click_dash() -> void:
+	SoundManager.sfx(self, "ui_click")
 	_clicks_left -= 1
 	_state = State.DASH
 	_timer = DASH_TIME

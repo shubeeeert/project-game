@@ -31,6 +31,7 @@ func _die() -> void:
 
 
 func _unzip_payload() -> void:
+	SoundManager.sfx(self, "explosion")
 	var room := get_parent()
 	if room == null:
 		return

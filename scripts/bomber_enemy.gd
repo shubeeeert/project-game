@@ -81,6 +81,7 @@ func _light_fuse() -> void:
 	queue_redraw()
 
 func _explode() -> void:
+	SoundManager.sfx(self, "explosion")
 	if _exploded:
 		return
 	_exploded = true

@@ -95,6 +95,7 @@ func _process_align(delta: float, player: Node2D) -> void:
 
 
 func _start_windup(dir: Vector2) -> void:
+	SoundManager.sfx(self, "glitch")
 	_state = State.WINDUP
 	_timer = WINDUP_TIME
 	_dash_dir = dir
