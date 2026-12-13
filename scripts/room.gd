@@ -24,6 +24,9 @@ const FLOOR_TEXTURE_F2: Texture2D = preload("res://sprites/cyber_floor_f2.png")
 const WALL_TEXTURE_F2: Texture2D = preload("res://sprites/cyber_wall_f2.png")
 const FLOOR_TEXTURE_F3: Texture2D = preload("res://sprites/cyber_floor_f3.png")
 const WALL_TEXTURE_F3: Texture2D = preload("res://sprites/cyber_wall_f3.png")
+const DOOR_TEXTURE_F1: Texture2D = preload("res://sprites/cyber_door_f1.png")
+const DOOR_TEXTURE_F2: Texture2D = preload("res://sprites/cyber_door_f2.png")
+const DOOR_TEXTURE_F3: Texture2D = preload("res://sprites/cyber_door_f3.png")
 
 const THEMED_OBSTACLE_TEXTURES: Dictionary = {
 	2: {
@@ -227,6 +230,15 @@ func _wall_texture_for_theme() -> Texture2D:
 			return WALL_TEXTURE_F3
 		_:
 			return WALL_TEXTURE
+
+func _door_texture_for_theme() -> Texture2D:
+	match _theme_index():
+		2:
+			return DOOR_TEXTURE_F2
+		3:
+			return DOOR_TEXTURE_F3
+		_:
+			return DOOR_TEXTURE_F1
 
 func _floor_color_for_theme() -> Color:
 	match _theme_index():
@@ -617,7 +629,26 @@ func _setup_wall_with_door(direction: String, has_door: bool, wall_center: Vecto
 	visual.name = "Visual"
 	visual.size = door_size
 	visual.position = -door_size / 2
+	visual.visible = false
 	door_node.add_child(visual)
+
+	var door_sprite := Sprite2D.new()
+	door_sprite.name = "DoorSprite"
+	door_sprite.texture = _door_texture_for_theme()
+	door_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	door_sprite.hframes = 3
+	door_sprite.frame = 1
+	door_sprite.z_index = 2
+	match direction:
+		"down":
+			door_sprite.rotation = PI
+		"left":
+			door_sprite.rotation = -PI * 0.5
+		"right":
+			door_sprite.rotation = PI * 0.5
+		_:
+			door_sprite.rotation = 0.0
+	door_node.add_child(door_sprite)
 	
 	var blocker = StaticBody2D.new()
 	blocker.name = "Blocker"
@@ -667,6 +698,7 @@ func _setup_wall_with_door(direction: String, has_door: bool, wall_center: Vecto
 	doors[direction] = {
 		"node": door_node,
 		"visual": visual,
+		"sprite": door_sprite,
 		"blocker_shape": blocker_shape,
 		"trigger": trigger,
 		"trigger_shape": trigger_shape,
@@ -742,12 +774,15 @@ func _set_door_state(direction: String, opened: bool) -> void:
 		return
 	
 	var visual = door["visual"]
+	var door_sprite: Sprite2D = door.get("sprite") as Sprite2D
 	var blocker_shape = door["blocker_shape"]
 	var trigger = door["trigger"]
 	var lock_sensor = door.get("lock_sensor")
 	
 	if _is_door_locked(direction):
 		visual.color = DOOR_LOCKED_COLOR
+		if door_sprite != null:
+			door_sprite.frame = 2
 		blocker_shape.set_deferred("disabled", false)
 		trigger.monitoring = false
 		if lock_sensor != null:
@@ -759,11 +794,20 @@ func _set_door_state(direction: String, opened: bool) -> void:
 		lock_sensor.monitoring = false
 	if opened:
 		visual.color = DOOR_OPEN_COLOR
+		if door_sprite != null:
+			var was_closed := door_sprite.frame != 0
+			door_sprite.frame = 0
+			if was_closed and is_inside_tree():
+				door_sprite.scale = Vector2(1.12, 0.88)
+				var tw := door_sprite.create_tween()
+				tw.tween_property(door_sprite, "scale", Vector2.ONE, 0.14).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 		blocker_shape.set_deferred("disabled", true)
 		trigger.monitoring = true
 		print("🚪 Door ", direction, " OPENED")
 	else:
 		visual.color = DOOR_CLOSED_COLOR
+		if door_sprite != null:
+			door_sprite.frame = 1
 		blocker_shape.set_deferred("disabled", false)
 		trigger.monitoring = false
 		print("🚪 Door ", direction, " CLOSED")
