@@ -1215,11 +1215,21 @@ func _on_attack_hit(area: Area2D) -> void:
 	var fire := item_count("fire")
 	if fire > 0 and randf() < CombatEffects.fire_ignite_chance(fire):
 		ElementalReactions.apply_attack(enemy, Items.elements_for("fire"), 0, [], self, damage * 0.25)
+	var cryo := item_count("cryo_core")
+	if cryo > 0 and randf() < CombatEffects.cryo_chill_chance(cryo):
+		ElementalReactions.apply_attack(enemy, Items.elements_for("cryo_core"), 0, [], self)
 	var nunchaku := item_count("nunchaku")
 	if nunchaku > 0 and CombatEffects.roll_nunchaku(nunchaku):
 		_queue_nunchaku_swing(enemy, CombatEffects.nunchaku_extra_damage(damage, nunchaku))
 	# «Критический удар»: шанс складывается, дополнительный урон равен обычному.
 	var was_crit: bool = CombatEffects.try_critical(enemy, damage, item_count("critical_hit"))
+	# Вампиризм при попадании: плоское лечение (Вампирский клык / Корона) и % от макс. HP (Кровавый чип).
+	CombatEffects.apply_lifesteal_on_hit(
+		self,
+		item_count("vampire_fang"),
+		item_count("vampiric_crown"),
+		item_count("blood_chip")
+	)
 	var hit_parent := get_parent()
 	if hit_parent is Node2D:
 		SkillVisuals.camera_shake(hit_parent, 5.2 if was_crit else 2.6, 0.12 if was_crit else 0.07)

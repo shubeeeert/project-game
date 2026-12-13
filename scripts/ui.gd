@@ -27,8 +27,9 @@ var _message_label: Label = null
 var _message_token: int = 0
 
 # ⭐ ХАРАКТЕРИСТИКИ ИГРОКА (слева экрана)
+const INVENTORY_COLUMNS: int = 5
 var _stat_labels: Dictionary = {}
-var _items_row: HBoxContainer = null
+var _items_row: GridContainer = null
 
 func _ready() -> void:
 	print("=== UI READY ===")
@@ -169,9 +170,11 @@ func _build_stats_panel() -> void:
 		panel.add_child(label)
 		_stat_labels[key] = label
 
-	_items_row = HBoxContainer.new()
+	_items_row = GridContainer.new()
 	_items_row.name = "ItemsRow"
-	_items_row.add_theme_constant_override("separation", 4)
+	_items_row.columns = INVENTORY_COLUMNS
+	_items_row.add_theme_constant_override("h_separation", 6)
+	_items_row.add_theme_constant_override("v_separation", 4)
 	panel.add_child(_items_row)
 
 func _refresh_stats() -> void:
@@ -200,6 +203,8 @@ func _refresh_items(player) -> void:
 		var count := int(player.items.get(item_id, 0))
 		if count <= 0:
 			continue
+		var slot := HBoxContainer.new()
+		slot.add_theme_constant_override("separation", 2)
 		var icon := TextureRect.new()
 		icon.texture = ItemSprites.texture_for(item_id)
 		icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
@@ -209,11 +214,12 @@ func _refresh_items(player) -> void:
 		icon.mouse_filter = Control.MOUSE_FILTER_STOP
 		icon.mouse_entered.connect(_on_inventory_item_hovered.bind(icon, item_id, count))
 		icon.mouse_exited.connect(_on_inventory_item_unhovered.bind(icon))
-		_items_row.add_child(icon)
+		slot.add_child(icon)
 		var count_label := _make_status_label("x%d" % count)
 		count_label.add_theme_font_size_override("font_size", 14)
 		count_label.add_theme_color_override("font_color", Items.rarity_color(Items.rarity(item_id)))
-		_items_row.add_child(count_label)
+		slot.add_child(count_label)
+		_items_row.add_child(slot)
 
 ## Инвентарь использует то же окно описания, что и магазин.
 func _on_inventory_item_hovered(icon: Control, item_id: String, count: int) -> void:

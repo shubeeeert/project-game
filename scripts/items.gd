@@ -9,10 +9,10 @@ extends RefCounted
 ## редкость (55% / 30% / 10% / 5%), затем случайный предмет этой редкости.
 
 const ITEM_IDS: Array = [
-	"gamepad", "sharpener",
-	"interlude", "fire", "pill", "hoof",
-	"sodom_apple", "electric_guitar", "nunchaku",
-	"lucky_horseshoe", "critical_hit",
+	"gamepad", "sharpener", "battery", "iron_plate",
+	"interlude", "fire", "pill", "hoof", "vampire_fang", "long_cable", "overclock_paste",
+	"sodom_apple", "electric_guitar", "nunchaku", "blood_chip", "cryo_core", "surge_coil",
+	"lucky_horseshoe", "critical_hit", "quantum_heart", "vampiric_crown",
 ]
 
 ## Цвет складывающихся чисел в описаниях предметов.
@@ -43,6 +43,16 @@ const DEFINITIONS: Dictionary = {
 		"rarity": 1,
 		"description": "+[color=#5fe36a]5[/color] урона и +[color=#5fe36a]0.2[/color] скорости атаки.",
 	},
+	"battery": {
+		"name": "Батарейка",
+		"rarity": 1,
+		"description": "+[color=#5fe36a]0.2[/color] скорости атаки и +[color=#5fe36a]0.1[/color] скорости передвижения (макс. скорость игрока 2.0).",
+	},
+	"iron_plate": {
+		"name": "Бронепластина",
+		"rarity": 1,
+		"description": "+[color=#5fe36a]30[/color] макс. здоровья и немедленное лечение на 30 здоровья при получении предмета.",
+	},
 	"interlude": {
 		"name": "Интерлюдия",
 		"rarity": 2,
@@ -64,6 +74,21 @@ const DEFINITIONS: Dictionary = {
 		"rarity": 2,
 		"description": "+[color=#5fe36a]0.3[/color] скорости передвижения (максимальное значение скорости передвижения ограничено 2.0) и +[color=#5fe36a]0.4[/color] скорости атаки.",
 	},
+	"vampire_fang": {
+		"name": "Вампирский клык",
+		"rarity": 2,
+		"description": "При попадании по врагу восстанавливает [color=#5fe36a]3[/color] здоровья.",
+	},
+	"long_cable": {
+		"name": "Удлинитель",
+		"rarity": 2,
+		"description": "+[color=#5fe36a]0.25[/color] дальности атаки и +[color=#5fe36a]3[/color] урона.",
+	},
+	"overclock_paste": {
+		"name": "Термопаста",
+		"rarity": 2,
+		"description": "+[color=#5fe36a]0.3[/color] скорости атаки и +[color=#5fe36a]4[/color] урона.",
+	},
 	"sodom_apple": {
 		"name": "Яблоко Содома",
 		"rarity": 3,
@@ -79,6 +104,22 @@ const DEFINITIONS: Dictionary = {
 		"rarity": 3,
 		"description": "При попадании базовой атакой по врагу есть шанс 25% моментально атаковать ещё раз, нанося [color=#5fe36a]50%[/color] урона.",
 	},
+	"blood_chip": {
+		"name": "Кровавый чип",
+		"rarity": 3,
+		"description": "При попадании по врагу восстанавливает [color=#5fe36a]2%[/color] от максимального здоровья.",
+	},
+	"cryo_core": {
+		"name": "Криоядро",
+		"rarity": 3,
+		"description": "+[color=#5fe36a]6[/color] урона. Атаки имеют шанс 25% обморозить врага (замедление всех действий на 30%).",
+		"elements": ["ice"],
+	},
+	"surge_coil": {
+		"name": "Катушка разряда",
+		"rarity": 3,
+		"description": "+[color=#5fe36a]8[/color] урона и +[color=#5fe36a]0.2[/color] дальности атаки.",
+	},
 	"lucky_horseshoe": {
 		"name": "Счастливая подкова",
 		"rarity": 4,
@@ -88,6 +129,16 @@ const DEFINITIONS: Dictionary = {
 		"name": "Критический удар",
 		"rarity": 4,
 		"description": "У всех атак появляется шанс [color=#5fe36a]20%[/color] нанести двойной урон.",
+	},
+	"quantum_heart": {
+		"name": "Квантовое сердце",
+		"rarity": 4,
+		"description": "+[color=#5fe36a]150[/color] макс. здоровья (и немедленное лечение на [color=#5fe36a]150[/color]), +[color=#5fe36a]10[/color] урона и +[color=#5fe36a]0.2[/color] скорости передвижения (макс. 2.0).",
+	},
+	"vampiric_crown": {
+		"name": "Корона вампира",
+		"rarity": 4,
+		"description": "+[color=#5fe36a]12[/color] урона, +[color=#5fe36a]0.3[/color] скорости атаки и восстановление [color=#5fe36a]4[/color] здоровья при каждом попадании по врагу.",
 	},
 }
 
@@ -199,7 +250,45 @@ static func apply(player: Node, item_id: String) -> void:
 			if player.stats:
 				player.stats.add_move_speed(0.3)
 				player.stats.add_attack_speed(0.4)
-		"electric_guitar", "interlude", "nunchaku", "lucky_horseshoe", "critical_hit":
+		"battery":
+			if player.stats:
+				player.stats.add_attack_speed(0.2)
+				player.stats.add_move_speed(0.1)
+		"iron_plate":
+			var plate_health = player.get_node_or_null("HealthComponent")
+			if plate_health:
+				plate_health.max_health += 30
+				plate_health.heal(30)
+				plate_health.health_changed.emit(plate_health.current_health)
+		"long_cable":
+			if player.stats:
+				player.stats.add_attack_range(0.25)
+				player.stats.add_damage(3.0)
+		"overclock_paste":
+			if player.stats:
+				player.stats.add_attack_speed(0.3)
+				player.stats.add_damage(4.0)
+		"cryo_core":
+			if player.stats:
+				player.stats.add_damage(6.0)
+		"surge_coil":
+			if player.stats:
+				player.stats.add_damage(8.0)
+				player.stats.add_attack_range(0.2)
+		"quantum_heart":
+			var qh = player.get_node_or_null("HealthComponent")
+			if qh:
+				qh.max_health += 150
+				qh.heal(150)
+				qh.health_changed.emit(qh.current_health)
+			if player.stats:
+				player.stats.add_damage(10.0)
+				player.stats.add_move_speed(0.2)
+		"vampiric_crown":
+			if player.stats:
+				player.stats.add_damage(12.0)
+				player.stats.add_attack_speed(0.3)
+		"electric_guitar", "interlude", "nunchaku", "lucky_horseshoe", "critical_hit", "vampire_fang", "blood_chip":
 			pass
 
 static func _item_count(player: Node, item_id: String) -> int:

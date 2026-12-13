@@ -16,6 +16,10 @@ const FIRE_IGNITE_CHANCE: float = 0.25
 const INTERLUDE_CHANCE: float = 0.25
 const GUITAR_CHANCE: float = 0.05
 const CRITICAL_CHANCE: float = 0.20
+const CRYO_CORE_CHILL_CHANCE: float = 0.25
+const VAMPIRE_FANG_FLAT_HEAL: int = 3
+const VAMPIRIC_CROWN_FLAT_HEAL: int = 4
+const BLOOD_CHIP_PERCENT_HEAL: float = 0.02
 
 
 ## Шанс срабатывания предмета: растёт с копиями и ограничен 100%.
@@ -33,6 +37,35 @@ static func guitar_chain_chance(count: int) -> float:
 
 static func fire_ignite_chance(count: int) -> float:
 	return FIRE_IGNITE_CHANCE if count > 0 else 0.0
+
+
+static func cryo_chill_chance(count: int) -> float:
+	return CRYO_CORE_CHILL_CHANCE if count > 0 else 0.0
+
+
+static func flat_lifesteal_amount(fang_count: int, crown_count: int = 0) -> int:
+	return maxi(0, fang_count) * VAMPIRE_FANG_FLAT_HEAL + maxi(0, crown_count) * VAMPIRIC_CROWN_FLAT_HEAL
+
+
+static func percent_lifesteal_amount(max_health: int, chip_count: int) -> int:
+	if max_health <= 0 or chip_count <= 0:
+		return 0
+	return maxi(1, int(round(float(max_health) * BLOOD_CHIP_PERCENT_HEAL * float(chip_count))))
+
+
+static func apply_lifesteal_on_hit(player: Node2D, fang_count: int, crown_count: int, chip_count: int) -> int:
+	if player == null or not is_instance_valid(player):
+		return 0
+	var health = player.get_node_or_null("HealthComponent")
+	if health == null or health.is_dead():
+		return 0
+	var total_heal := flat_lifesteal_amount(fang_count, crown_count) \
+		+ percent_lifesteal_amount(int(health.max_health), chip_count)
+	if total_heal <= 0:
+		return 0
+	health.heal(total_heal)
+	health.health_changed.emit(health.current_health)
+	return total_heal
 
 
 static func interlude_chance(count: int) -> float:

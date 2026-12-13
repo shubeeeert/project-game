@@ -145,13 +145,15 @@ func _test_item_rarities() -> void:
 	assert_eq(Items.rarity("nunchaku"), 3, "nunchaku must be rarity 3")
 	assert_eq(Items.rarity("lucky_horseshoe"), 4, "horseshoe must be rarity 4")
 	assert_eq(Items.rarity("critical_hit"), 4, "critical hit must be rarity 4")
-	assert_eq(Items.items_of_rarity(1), ["gamepad", "sharpener"], "rarity 1 pool mismatch")
-	assert_eq(Items.items_of_rarity(2), ["interlude", "fire", "pill", "hoof"],
+	assert_eq(Items.items_of_rarity(1), ["gamepad", "sharpener", "battery", "iron_plate"], "rarity 1 pool mismatch")
+	assert_eq(Items.items_of_rarity(2), ["interlude", "fire", "pill", "hoof", "vampire_fang", "long_cable", "overclock_paste"],
 		"rarity 2 pool mismatch")
-	assert_eq(Items.items_of_rarity(3), ["sodom_apple", "electric_guitar", "nunchaku"],
+	assert_eq(Items.items_of_rarity(3), ["sodom_apple", "electric_guitar", "nunchaku", "blood_chip", "cryo_core", "surge_coil"],
 		"rarity 3 pool mismatch")
-	assert_eq(Items.items_of_rarity(4), ["lucky_horseshoe", "critical_hit"],
+	assert_eq(Items.items_of_rarity(4), ["lucky_horseshoe", "critical_hit", "quantum_heart", "vampiric_crown"],
 		"rarity 4 pool mismatch")
+	assert_eq(CombatEffects.flat_lifesteal_amount(2, 1), 10, "2 vampire fangs + 1 vampiric crown must heal 10 flat HP")
+	assert_eq(CombatEffects.percent_lifesteal_amount(200, 2), 8, "2 blood chips at 200 max HP must heal 8 HP (4%)")
 
 	# Цвета редкостей: серый, зелёный, фиолетовый, золотой.
 	assert_eq(Items.rarity_color(1), Color(0.72, 0.74, 0.78, 1.0),
@@ -348,7 +350,7 @@ func _test_reference_file_order() -> void:
 		found += 1
 		assert_true(Items.item_id_by_name(item_name) != "",
 			"items reference name %s must exist in the registry" % item_name)
-	assert_eq(found, 11, "items reference must contain all 11 items")
+	assert_eq(found, Items.ITEM_IDS.size(), "items reference must contain all 21 items")
 
 
 func _test_allowed_room_types() -> void:
