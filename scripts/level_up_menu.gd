@@ -1,11 +1,9 @@
 extends CanvasLayer
 class_name LevelUpMenu
 
-## Меню выбора навыка при повышении уровня. Работает, пока игра на паузе.
-## В карточке сразу показан уровень, который получит навык, и изменение
-## характеристик: старое значение мелким серым, новое — крупным зелёным.
-## Изученный навык улучшается одним кликом по карточке. Новый можно назначить
-## кликом по слоту или клавишей 1/2/3/4; занятый слот показывает предупреждение.
+## Ретро 32-битное меню выбора навыка при повышении уровня.
+## Три горизонтальные карточки с крупными пиксельными иконками стихий,
+## сравнением характеристик и визуальной панелью 4 слотов снизу.
 
 signal closed
 
@@ -14,28 +12,28 @@ var _choices: Array = []
 var _selected: Skill = null
 var _user: Node = null
 
+var _panel: PanelContainer = null
 var _title: Label = null
 var _hint: Label = null
 var _cards: Array = []
 var _slot_buttons: Array = []
 
-const COLOR_UPGRADE: Color = Color(0.35, 1.0, 0.55)
-const COLOR_OLD: Color = Color(0.62, 0.70, 0.82)
-const COLOR_TITLE: Color = Color(1.0, 0.88, 0.42)
-const COLOR_BODY: Color = Color(0.80, 0.86, 0.94)
-const COLOR_HINT: Color = Color(0.78, 0.90, 1.0)
-const COLOR_WARNING: Color = Color(1.0, 0.45, 0.42)
+const COLOR_UPGRADE: Color = Color(0.35, 1.0, 0.56)
+const COLOR_OLD: Color = Color(0.58, 0.68, 0.78)
+const COLOR_TITLE: Color = Color(1.0, 0.88, 0.36)
+const COLOR_BODY: Color = Color(0.84, 0.92, 0.98)
+const COLOR_HINT: Color = Color(0.45, 0.94, 1.0)
+const COLOR_WARNING: Color = Color(1.0, 0.42, 0.40)
 
-## Короткие описания для карточек: только суть навыка, без формул роста.
 const SHORT_DESCRIPTIONS: Dictionary = {
-	SkillLibrary.FIREBALL: "Поджигающий огненный шар",
-	SkillLibrary.FIRE_BIND: "Огненные путы и обездвиживание",
-	SkillLibrary.ICE_SLASH: "Обмораживающий удар льда",
-	SkillLibrary.ICE_LANCE: "Ледяной рывок-копьё",
-	SkillLibrary.WIND_DASH: "Мгновенный рывок",
-	SkillLibrary.TORNADO: "Торнадо, уносящее врагов",
-	SkillLibrary.EARTH_PULSE: "Ударная волна",
-	SkillLibrary.EARTH_WALL: "Стена, сбивающая врагов",
+	SkillLibrary.FIREBALL: "Поджигающий шар огня со взрывом по площади",
+	SkillLibrary.FIRE_BIND: "1 с невидимости + огненные путы вокруг игрока",
+	SkillLibrary.ICE_SLASH: "Широкий ледяной взмах на 3 клетки с обморожением",
+	SkillLibrary.ICE_LANCE: "Стремительный рывок-копьё с отскоком при ударе",
+	SkillLibrary.WIND_DASH: "Рывок на 4 клетки сквозь врагов + 1 с неуязвимости",
+	SkillLibrary.TORNADO: "Вихрь, затягивающий и уносящий врагов вперёд",
+	SkillLibrary.EARTH_PULSE: "Сейсмическая волна камней вокруг игрока",
+	SkillLibrary.EARTH_WALL: "Стена-щит: блокирует пули и сбивает врагов",
 }
 
 
@@ -47,8 +45,6 @@ func _ready() -> void:
 	_build()
 
 
-## Пока меню открыто, цифры 1/2/3/4 назначают выбранный новый навык так же,
-## как клик по свободному слоту. SkillManager не использует навыки на паузе.
 func _input(event: InputEvent) -> void:
 	if not visible:
 		return
@@ -60,123 +56,289 @@ func _input(event: InputEvent) -> void:
 			continue
 		get_viewport().set_input_as_handled()
 		if _selected == null:
-			_set_hint("Сначала выберите навык, затем нажмите 1, 2, 3 или 4.", COLOR_WARNING)
+			_set_hint("Сначала выберите карточку навыка, затем нажмите 1–4.", COLOR_WARNING)
 			return
 		_assign_selected_to_slot(i)
 		return
 
 
 func _build() -> void:
-	var viewport := get_viewport()
-	var viewport_size: Vector2 = viewport.get_visible_rect().size if viewport != null else Vector2(1920, 1080)
-	# Панель занимает примерно треть экрана, но не становится крошечной на малых окнах.
-	var panel_width: float = clampf(viewport_size.x / 3.0, 520.0, 680.0)
-	var panel_height: float = clampf(viewport_size.y - 40.0, 560.0, 660.0)
-
 	var dim := ColorRect.new()
 	dim.name = "Dim"
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	dim.color = Color(0.01, 0.02, 0.05, 0.78)
+	dim.color = Color(0.01, 0.025, 0.055, 0.84)
 	add_child(dim)
 
-	var panel := PanelContainer.new()
-	panel.name = "Panel"
-	panel.set_anchors_preset(Control.PRESET_CENTER)
-	panel.offset_left = -panel_width * 0.5
-	panel.offset_top = -panel_height * 0.5
-	panel.offset_right = panel_width * 0.5
-	panel.offset_bottom = panel_height * 0.5
-	_style_panel(panel)
-	add_child(panel)
+	var center := CenterContainer.new()
+	center.name = "Center"
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(center)
+
+	_panel = PanelContainer.new()
+	_panel.name = "Panel"
+	_panel.custom_minimum_size = Vector2(960, 590)
+	_style_panel(_panel)
+	center.add_child(_panel)
 
 	var margin := MarginContainer.new()
 	margin.add_theme_constant_override("margin_left", 24)
 	margin.add_theme_constant_override("margin_right", 24)
-	margin.add_theme_constant_override("margin_top", 16)
-	margin.add_theme_constant_override("margin_bottom", 16)
-	panel.add_child(margin)
+	margin.add_theme_constant_override("margin_top", 18)
+	margin.add_theme_constant_override("margin_bottom", 18)
+	_panel.add_child(margin)
 
 	var layout := VBoxContainer.new()
-	layout.add_theme_constant_override("separation", 10)
+	layout.add_theme_constant_override("separation", 14)
 	margin.add_child(layout)
 
-	_title = _make_label("Новый уровень!", 30, COLOR_TITLE)
+	# Верхняя аркадная шапка
+	var header_box := VBoxContainer.new()
+	header_box.add_theme_constant_override("separation", 6)
+	layout.add_child(header_box)
+
+	_title = _make_label("НОВЫЙ УРОВЕНЬ!", 24, COLOR_TITLE)
 	_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	layout.add_child(_title)
+	header_box.add_child(_title)
 
-	_hint = _make_label("Выберите навык.", 15, COLOR_HINT)
+	_hint = _make_label("Выберите навык.", 12, COLOR_HINT)
 	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	layout.add_child(_hint)
+	_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	header_box.add_child(_hint)
 
-	# Карточки идут столбцом: так панель остаётся узкой, а текст читается целиком.
-	var cards_column := VBoxContainer.new()
-	cards_column.add_theme_constant_override("separation", 8)
-	layout.add_child(cards_column)
+	# Тонкая неоновая разделительная полоса
+	var divider := ColorRect.new()
+	divider.custom_minimum_size = Vector2(0, 2)
+	divider.color = Color(0.24, 0.88, 0.98, 0.65)
+	layout.add_child(divider)
+
+	# 3 горизонтальные ретро-карточки навыков с крупными пиксельными иконками
+	var cards_row := HBoxContainer.new()
+	cards_row.name = "CardsRow"
+	cards_row.add_theme_constant_override("separation", 16)
+	cards_row.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	layout.add_child(cards_row)
+
 	for i in range(3):
-		var button := Button.new()
-		button.name = "SkillChoice_%d" % (i + 1)
-		button.custom_minimum_size = Vector2(0, 140)
-		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		button.text = ""
-		button.pressed.connect(_on_skill_selected.bind(i))
-		cards_column.add_child(button)
+		var card := _build_skill_card(i)
+		cards_row.add_child(card["button"])
+		_cards.append(card)
 
-		# RichTextLabel внутри кнопки позволяет выделить новое значение крупным
-		# зелёным шрифтом, а старое оставить мелким и приглушённым.
-		var info := RichTextLabel.new()
-		info.name = "Info"
-		info.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		info.offset_left = 12
-		info.offset_top = 8
-		info.offset_right = -12
-		info.offset_bottom = -8
-		info.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		info.scroll_active = false
-		info.fit_content = false
-		info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		button.add_child(info)
-		_cards.append(button)
+	# Нижний док выбора слота [1..4] с превью текущих иконок
+	var dock_label := _make_label("АКТИВНЫЕ СЛОТЫ  [ 1 • 2 • 3 • 4 ]", 11, Color(0.62, 0.84, 0.94))
+	dock_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	layout.add_child(dock_label)
 
 	var slots_row := HBoxContainer.new()
+	slots_row.name = "SlotsRow"
 	slots_row.add_theme_constant_override("separation", 12)
 	slots_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	layout.add_child(slots_row)
-	for i in range(SkillManager.SLOT_COUNT):
-		var button := Button.new()
-		button.name = "SlotChoice_%d" % (i + 1)
-		button.custom_minimum_size = Vector2(0, 50)
-		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		button.add_theme_font_size_override("font_size", 13)
-		button.pressed.connect(_on_slot_pressed.bind(i))
-		slots_row.add_child(button)
-		_slot_buttons.append(button)
 
-	var note := _make_label("Изучённый навык улучшается одним кликом. Новый — клик по карточке, затем слот или клавиша 1, 2, 3, 4.", 12,
-		Color(0.65, 0.72, 0.82))
-	note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	layout.add_child(note)
+	for i in range(SkillManager.SLOT_COUNT):
+		var slot_data := _build_slot_button(i)
+		slots_row.add_child(slot_data["button"])
+		_slot_buttons.append(slot_data)
+
+
+func _build_skill_card(index: int) -> Dictionary:
+	var button := Button.new()
+	button.name = "SkillChoice_%d" % (index + 1)
+	button.custom_minimum_size = Vector2(288, 344)
+	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	button.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	button.text = ""
+	button.pressed.connect(_on_skill_selected.bind(index))
+
+	var inner := MarginContainer.new()
+	inner.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	inner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	inner.add_theme_constant_override("margin_left", 12)
+	inner.add_theme_constant_override("margin_right", 12)
+	inner.add_theme_constant_override("margin_top", 10)
+	inner.add_theme_constant_override("margin_bottom", 10)
+	button.add_child(inner)
+
+	var vbox := VBoxContainer.new()
+	vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vbox.add_theme_constant_override("separation", 8)
+	inner.add_child(vbox)
+
+	# Верхняя строка: бейдж стихии + уровень
+	var top_bar := HBoxContainer.new()
+	top_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vbox.add_child(top_bar)
+
+	var elem_badge := _make_label("ОГОНЬ", 10, Color.WHITE)
+	elem_badge.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top_bar.add_child(elem_badge)
+
+	var level_badge := _make_label("НОВЫЙ", 11, COLOR_UPGRADE)
+	level_badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	top_bar.add_child(level_badge)
+
+	# Центр: рамка с крупной 64x64 пиксельной иконкой навыка!
+	var icon_center := CenterContainer.new()
+	icon_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vbox.add_child(icon_center)
+
+	var icon_socket := PanelContainer.new()
+	icon_socket.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	icon_socket.custom_minimum_size = Vector2(84, 84)
+	icon_center.add_child(icon_socket)
+
+	var icon_pad := CenterContainer.new()
+	icon_pad.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	icon_socket.add_child(icon_pad)
+
+	var icon_rect := TextureRect.new()
+	icon_rect.name = "SkillIcon"
+	icon_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	icon_rect.custom_minimum_size = Vector2(68, 68)
+	icon_rect.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	icon_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	icon_pad.add_child(icon_rect)
+
+	# Название навыка
+	var name_label := _make_label("Навык", 14, COLOR_TITLE)
+	name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	name_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	vbox.add_child(name_label)
+
+	# Описание + статы
+	var desc_label := _make_label("", 10, COLOR_BODY)
+	desc_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	desc_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	desc_label.custom_minimum_size = Vector2(0, 38)
+	vbox.add_child(desc_label)
+
+	var stats_panel := PanelContainer.new()
+	stats_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	stats_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var st_box := StyleBoxFlat.new()
+	st_box.bg_color = Color(0.012, 0.032, 0.058, 0.92)
+	st_box.border_color = Color(0.16, 0.48, 0.62, 0.7)
+	st_box.set_border_width_all(1)
+	st_box.set_corner_radius_all(0)
+	st_box.set_content_margin_all(8)
+	stats_panel.add_theme_stylebox_override("panel", st_box)
+	vbox.add_child(stats_panel)
+
+	var stats_info := RichTextLabel.new()
+	stats_info.name = "Info"
+	stats_info.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	stats_info.bbcode_enabled = false
+	stats_info.scroll_active = false
+	stats_info.fit_content = true
+	stats_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	stats_panel.add_child(stats_info)
+
+	# Нижний индикатор действия
+	var action_label := _make_label("ВЫБРАТЬ", 10, COLOR_HINT)
+	action_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	vbox.add_child(action_label)
+
+	return {
+		"button": button,
+		"elem_badge": elem_badge,
+		"level_badge": level_badge,
+		"icon_socket": icon_socket,
+		"icon_rect": icon_rect,
+		"name_label": name_label,
+		"desc_label": desc_label,
+		"stats_info": stats_info,
+		"action_label": action_label,
+	}
+
+
+func _build_slot_button(index: int) -> Dictionary:
+	var button := Button.new()
+	button.name = "SlotChoice_%d" % (index + 1)
+	button.custom_minimum_size = Vector2(214, 62)
+	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	button.text = ""
+	button.pressed.connect(_on_slot_pressed.bind(index))
+
+	var hbox := HBoxContainer.new()
+	hbox.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	hbox.offset_left = 8
+	hbox.offset_right = -8
+	hbox.offset_top = 6
+	hbox.offset_bottom = -6
+	hbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hbox.add_theme_constant_override("separation", 8)
+	button.add_child(hbox)
+
+	var key_label := _make_label("[%d]" % (index + 1), 13, COLOR_TITLE)
+	key_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	hbox.add_child(key_label)
+
+	var icon_rect := TextureRect.new()
+	icon_rect.name = "SlotIcon"
+	icon_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	icon_rect.custom_minimum_size = Vector2(36, 36)
+	icon_rect.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	icon_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	hbox.add_child(icon_rect)
+
+	var text_col := VBoxContainer.new()
+	text_col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	text_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	text_col.alignment = BoxContainer.ALIGNMENT_CENTER
+	text_col.add_theme_constant_override("separation", 2)
+	hbox.add_child(text_col)
+
+	var title_lbl := _make_label("Свободен", 10, Color.WHITE)
+	title_lbl.clip_text = true
+	text_col.add_child(title_lbl)
+
+	var sub_lbl := _make_label("Клавиша %d" % (index + 1), 9, COLOR_OLD)
+	sub_lbl.clip_text = true
+	text_col.add_child(sub_lbl)
+
+	return {
+		"button": button,
+		"icon_rect": icon_rect,
+		"title_lbl": title_lbl,
+		"sub_lbl": sub_lbl,
+	}
 
 
 func _style_panel(panel: PanelContainer) -> void:
 	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.02, 0.06, 0.10, 0.97)
-	style.border_color = Color(0.24, 0.88, 0.98, 0.95)
-	style.set_border_width_all(2)
-	style.border_width_bottom = 4
+	style.bg_color = Color(0.02, 0.055, 0.095, 0.97)
+	style.border_color = Color(0.24, 0.88, 0.98, 0.96)
+	style.set_border_width_all(3)
+	style.border_width_bottom = 5
 	style.set_corner_radius_all(0)
-	style.shadow_color = Color(0.0, 0.0, 0.0, 0.72)
-	style.shadow_size = 5
-	style.shadow_offset = Vector2(4, 4)
+	style.shadow_color = Color(0.0, 0.0, 0.0, 0.78)
+	style.shadow_size = 6
+	style.shadow_offset = Vector2(5, 5)
 	panel.add_theme_stylebox_override("panel", style)
+
+
+func _card_style(bg: Color, border: Color, border_w: int = 2) -> StyleBoxFlat:
+	var st := StyleBoxFlat.new()
+	st.bg_color = bg
+	st.border_color = border
+	st.set_border_width_all(border_w)
+	st.border_width_bottom = border_w + 2
+	st.set_corner_radius_all(0)
+	st.shadow_color = Color(0.0, 0.0, 0.0, 0.55)
+	st.shadow_size = 3
+	st.shadow_offset = Vector2(3, 3)
+	return st
 
 
 func _make_label(text: String, size: int, color: Color) -> Label:
 	var label := Label.new()
 	label.text = text
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	label.add_theme_font_size_override("font_size", size)
 	label.add_theme_color_override("font_color", color)
-	label.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.8))
+	label.add_theme_color_override("font_outline_color", Color(0.01, 0.03, 0.06, 1.0))
+	label.add_theme_constant_override("outline_size", 3)
 	return label
 
 
@@ -196,54 +358,89 @@ func show_offer(manager: SkillManager, user: Node = null) -> void:
 	if get_tree() != null:
 		get_tree().paused = true
 	_refresh()
+	if _panel != null:
+		_panel.pivot_offset_ratio = Vector2(0.5, 0.5)
+		_panel.scale = Vector2(0.92, 0.92)
+		_panel.modulate.a = 0.0
+		var tw := create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS).set_parallel(true)
+		tw.tween_property(_panel, "scale", Vector2.ONE, 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		tw.tween_property(_panel, "modulate:a", 1.0, 0.14)
 
 
 func _refresh() -> void:
 	if _selected == null:
-		_set_hint("Новый навык: клик по карточке, затем слот или клавиша 1, 2, 3, 4. Изучённый: один клик.", COLOR_HINT)
+		_set_hint("Изученный навык улучшается одним кликом. Новый — выберите карточку и нажмите слот 1–4.", COLOR_HINT)
 	else:
-		_set_hint("Нажмите свободный слот или клавишу 1, 2, 3, 4, чтобы назначить «%s»." % _selected.skill_name,
-			COLOR_HINT)
+		_set_hint("Выберите свободный слот [1–4] для «%s»." % _selected.skill_name, COLOR_TITLE)
 
 	for i in range(_cards.size()):
-		var button: Button = _cards[i]
+		var card: Dictionary = _cards[i]
+		var button: Button = card["button"]
 		if i >= _choices.size():
 			button.visible = false
 			continue
 		button.visible = true
-		_render_card(button, _choices[i])
-		button.tooltip_text = _short_description(_choices[i])
-		button.modulate = Color.WHITE if _selected == _choices[i] else Color(0.72, 0.78, 0.88)
+		_render_card(card, _choices[i])
 
 	for i in range(_slot_buttons.size()):
-		var button: Button = _slot_buttons[i]
+		var slot_data: Dictionary = _slot_buttons[i]
+		var button: Button = slot_data["button"]
+		var icon_rect: TextureRect = slot_data["icon_rect"]
+		var title_lbl: Label = slot_data["title_lbl"]
+		var sub_lbl: Label = slot_data["sub_lbl"]
+
+		var current: Skill = _manager.get_skill(i) if _manager != null else null
+		icon_rect.texture = current.icon if current != null else null
+
 		if _manager == null or _selected == null:
 			button.disabled = false
-			button.text = "Слот %d\nсвободен" % (i + 1)
+			if current != null:
+				title_lbl.text = current.skill_name
+				title_lbl.add_theme_color_override("font_color", Elements.blend(current.elements).lightened(0.25))
+				sub_lbl.text = "Ур. %d" % current.level
+				sub_lbl.add_theme_color_override("font_color", COLOR_OLD)
+			else:
+				title_lbl.text = "Свободен"
+				title_lbl.add_theme_color_override("font_color", COLOR_HINT)
+				sub_lbl.text = "Пустой слот"
+				sub_lbl.add_theme_color_override("font_color", COLOR_OLD)
 			continue
-		var current: Skill = _manager.get_skill(i)
+
 		if current != null:
 			if current.skill_id == _selected.skill_id:
 				button.disabled = false
-				button.text = "Слот %d\n%s → ур. %d" % [i + 1, current.skill_name, current.level + 1]
+				title_lbl.text = current.skill_name
+				title_lbl.add_theme_color_override("font_color", COLOR_UPGRADE)
+				sub_lbl.text = "Ур. %d → %d" % [current.level, current.level + 1]
+				sub_lbl.add_theme_color_override("font_color", COLOR_UPGRADE)
 			else:
 				button.disabled = true
-				button.text = "Слот %d\n%s (занят)" % [i + 1, current.skill_name]
+				title_lbl.text = current.skill_name
+				title_lbl.add_theme_color_override("font_color", COLOR_OLD)
+				sub_lbl.text = "ЗАНЯТ"
+				sub_lbl.add_theme_color_override("font_color", COLOR_WARNING)
 		else:
 			var duplicate_upgrade: bool = _manager.has_skill(_selected.skill_id)
 			button.disabled = duplicate_upgrade
-			button.text = "Слот %d\n%s" % [
-				i + 1,
-				"улучшение" if duplicate_upgrade else "свободен",
-			]
+			title_lbl.text = "Назначить сюда" if not duplicate_upgrade else "Улучшение"
+			title_lbl.add_theme_color_override("font_color", COLOR_UPGRADE if not duplicate_upgrade else COLOR_OLD)
+			sub_lbl.text = "Клавиша %d" % (i + 1)
+			sub_lbl.add_theme_color_override("font_color", COLOR_HINT)
 
 
-## Заполняет карточку данными навыка с учётом уровня, который будет после выбора.
-func _render_card(button: Button, skill: Skill) -> void:
-	var info: RichTextLabel = button.get_node("Info") as RichTextLabel
-	if info == null:
-		return
-	info.clear()
+func _render_card(card: Dictionary, skill: Skill) -> void:
+	var button: Button = card["button"]
+	var elem_badge: Label = card["elem_badge"]
+	var level_badge: Label = card["level_badge"]
+	var icon_socket: PanelContainer = card["icon_socket"]
+	var icon_rect: TextureRect = card["icon_rect"]
+	var name_label: Label = card["name_label"]
+	var desc_label: Label = card["desc_label"]
+	var info: RichTextLabel = card["stats_info"]
+	var action_label: Label = card["action_label"]
+
+	var elem_color: Color = Elements.blend(skill.elements)
+	var is_selected: bool = (_selected == skill)
 
 	var owned: Skill = null
 	if _manager != null:
@@ -257,66 +454,73 @@ func _render_card(button: Button, skill: Skill) -> void:
 	var new_multiplier: float = preview.damage_multiplier()
 	var new_damage: int = preview.damage_for(_user)
 
-	# Название и уровень, который получит навык.
-	_push_style(info, COLOR_TITLE, 16)
-	info.add_text(skill.skill_name)
-	_pop_style(info)
-	info.add_text("   ")
+	# Стиль карточки с подсветкой стихии и рамкой выбранной карточки
+	var bg_normal := Color(0.03, 0.08, 0.13, 0.96).lerp(elem_color, 0.08)
+	var bg_hover := Color(0.05, 0.14, 0.21, 0.98).lerp(elem_color, 0.18)
+	var border_normal := COLOR_TITLE if is_selected else elem_color.lerp(Color(0.24, 0.86, 0.98), 0.3)
+	var border_hover := Color(1.0, 0.94, 0.55) if is_selected else elem_color.lightened(0.35)
+	button.add_theme_stylebox_override("normal", _card_style(bg_normal, border_normal, 3 if is_selected else 2))
+	button.add_theme_stylebox_override("hover", _card_style(bg_hover, border_hover, 3))
+	button.add_theme_stylebox_override("pressed", _card_style(bg_hover, COLOR_TITLE, 3))
+	button.add_theme_stylebox_override("focus", _card_style(bg_hover, border_hover, 3))
+	button.tooltip_text = _short_description(skill)
+
+	# Стиль рамки иконки
+	var sock := StyleBoxFlat.new()
+	sock.bg_color = Color(0.015, 0.035, 0.06, 1.0)
+	sock.border_color = COLOR_TITLE if is_selected else elem_color
+	sock.set_border_width_all(2)
+	sock.set_corner_radius_all(0)
+	icon_socket.add_theme_stylebox_override("panel", sock)
+
+	# Назначение 32-битной пиксельной иконки навыка
+	var tex: Texture2D = skill.icon
+	if tex == null:
+		var fallback_path := "res://sprites/skills/%s.png" % String(skill.skill_id)
+		if ResourceLoader.exists(fallback_path):
+			tex = load(fallback_path)
+	icon_rect.texture = tex
+
+	elem_badge.text = Elements.display_list(skill.elements).to_upper()
+	elem_badge.add_theme_color_override("font_color", elem_color.lightened(0.2))
+
 	if owned != null:
-		_push_style(info, COLOR_OLD, 12)
-		info.add_text("Ур. %d" % owned.level)
-		_pop_style(info)
-		info.add_text(" → ")
-		_push_style(info, COLOR_UPGRADE, 19)
-		info.add_text("Ур. %d" % preview_level)
-		_pop_style(info)
+		level_badge.text = "УР.%d → %d" % [owned.level, preview_level]
+		level_badge.add_theme_color_override("font_color", COLOR_UPGRADE)
 	else:
-		_push_style(info, COLOR_UPGRADE, 19)
-		info.add_text("Ур. %d" % preview_level)
-		_pop_style(info)
-		info.add_text("  ")
-		_push_style(info, COLOR_OLD, 12)
-		info.add_text("новый")
-		_pop_style(info)
-	info.newline()
+		level_badge.text = "НОВЫЙ"
+		level_badge.add_theme_color_override("font_color", COLOR_TITLE)
 
-	# Новый навык: короткое описание, затем стат только для первого уровня.
-	# Экипированный: описание не показываем, только изменение стата.
+	name_label.text = skill.skill_name
+	desc_label.text = _short_description(skill)
+
+	info.clear()
 	var show_old: bool = owned != null
-	if not show_old:
-		_push_style(info, COLOR_BODY, 13)
-		info.add_text(_short_description(skill))
-		_pop_style(info)
-		info.newline()
-
-	# Список статов: при появлении нескольких характеристик каждая пойдёт с новой строки.
-	var stats: Array = []
 	var old_damage_text: String = ""
 	if show_old:
-		old_damage_text = "%s (%d)" % [
-			_percent(owned.damage_multiplier()), owned.damage_for(_user),
-		]
-	stats.append({
-		"label": "Урон",
-		"old": old_damage_text,
-		"new": "%s (%d)" % [_percent(new_multiplier), new_damage],
-	})
+		old_damage_text = "%s (%d)" % [_percent(owned.damage_multiplier()), owned.damage_for(_user)]
+	_render_stat_line(info, "Урон", old_damage_text, "%s (%d)" % [_percent(new_multiplier), new_damage], show_old)
+	info.newline()
 
-	# Навыки с областью действия показывают радиус и его рост от уровня.
 	var new_radius: float = preview.radius_cells()
 	if new_radius > 0.0:
-		var old_radius_text: String = ""
-		if show_old:
-			old_radius_text = _cells(owned.radius_cells())
-		stats.append({
-			"label": "Радиус",
-			"old": old_radius_text,
-			"new": _cells(new_radius),
-		})
-
-	for stat in stats:
-		_render_stat_line(info, String(stat["label"]), String(stat["old"]), String(stat["new"]), show_old)
+		var old_radius_text: String = _cells(owned.radius_cells()) if show_old else ""
+		_render_stat_line(info, "Радиус", old_radius_text, _cells(new_radius), show_old)
 		info.newline()
+
+	_push_style(info, COLOR_OLD, 10)
+	info.add_text("Перезарядка: %s с" % String.num(preview.cooldown, 1))
+	_pop_style(info)
+
+	if owned != null:
+		action_label.text = "[ УЛУЧШИТЬ ]"
+		action_label.add_theme_color_override("font_color", COLOR_UPGRADE)
+	elif is_selected:
+		action_label.text = "[ ★ ВЫБРАНО — ЖМИ 1–4 ]"
+		action_label.add_theme_color_override("font_color", COLOR_TITLE)
+	else:
+		action_label.text = "[ ВЫБРАТЬ НАВЫК ]"
+		action_label.add_theme_color_override("font_color", COLOR_HINT)
 
 
 func _short_description(skill: Skill) -> String:
@@ -327,16 +531,19 @@ func _short_description(skill: Skill) -> String:
 func _render_stat_line(info: RichTextLabel, label: String, old_value: String, new_value: String,
 		show_old: bool) -> void:
 	if show_old:
-		_push_style(info, COLOR_OLD, 12)
+		_push_style(info, COLOR_OLD, 10)
 		info.add_text("%s: %s" % [label, old_value])
 		_pop_style(info)
 		info.add_text(" → ")
-		_push_style(info, COLOR_UPGRADE, 19)
+		_push_style(info, COLOR_UPGRADE, 12)
 		info.add_text(new_value)
 		_pop_style(info)
 	else:
-		_push_style(info, COLOR_UPGRADE, 19)
-		info.add_text("%s: %s" % [label, new_value])
+		_push_style(info, COLOR_BODY, 10)
+		info.add_text("%s: " % label)
+		_pop_style(info)
+		_push_style(info, COLOR_UPGRADE, 12)
+		info.add_text(new_value)
 		_pop_style(info)
 
 
@@ -355,7 +562,7 @@ func _percent(value: float) -> String:
 
 
 func _cells(value: float) -> String:
-	return "%s клетки" % String.num(value, 1)
+	return "%s кл." % String.num(value, 1)
 
 
 func _on_skill_selected(index: int) -> void:
@@ -364,7 +571,6 @@ func _on_skill_selected(index: int) -> void:
 	var skill: Skill = _choices[index]
 	_selected = skill
 
-	# Уже изученный навык улучшается сразу: второй клик не требуется.
 	if _manager != null:
 		var slot := _manager.slot_for_skill(skill.skill_id)
 		if slot >= 0:
@@ -379,7 +585,6 @@ func _on_slot_pressed(index: int) -> void:
 	_assign_selected_to_slot(index)
 
 
-## Общий путь назначения для клика по слоту и нажатия цифровой клавиши.
 func _assign_selected_to_slot(index: int) -> bool:
 	if _manager == null or _selected == null:
 		return false
@@ -388,7 +593,7 @@ func _assign_selected_to_slot(index: int) -> bool:
 
 	var current: Skill = _manager.get_skill(index)
 	if current != null and current.skill_id != _selected.skill_id:
-		_set_hint("Слот %d занят: %s. Выберите свободный слот (1, 2, 3 или 4)." % [
+		_set_hint("Слот %d занят (%s). Выберите свободный слот 1–4." % [
 			index + 1, current.skill_name,
 		], COLOR_WARNING)
 		return false
@@ -404,8 +609,6 @@ func _assign_selected_to_slot(index: int) -> bool:
 func close() -> void:
 	visible = false
 	if get_tree() != null:
-		# В кооперативе пауза держится, пока кнопку выбора не подтвердят оба.
-		# Хост снимет её в NetworkManager после второго выбора.
 		var network := get_node_or_null("/root/NetworkManager")
 		if network != null and network.has_method("is_coop") and network.is_coop():
 			get_tree().paused = true
