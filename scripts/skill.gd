@@ -29,6 +29,15 @@ func use(user: Node2D) -> void:
 	if user and user.has_method("can_act") and not user.can_act():
 		return
 	_execute(user)
+	if user != null:
+		var sfx_id := "skill_fire"
+		if Elements.has(elements, Elements.ICE):
+			sfx_id = "skill_ice"
+		elif Elements.has(elements, Elements.WIND):
+			sfx_id = "skill_wind"
+		elif Elements.has(elements, Elements.EARTH):
+			sfx_id = "skill_earth"
+		SoundManager.sfx(user, sfx_id)
 	_start_cooldown()
 
 # ⭐ ЛОГИКА СКИЛЛА — переопределяется в наследниках

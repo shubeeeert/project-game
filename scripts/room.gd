@@ -853,6 +853,7 @@ func try_unlock_door(direction: String) -> bool:
 		return false
 	MapGenerator.unlock_lock(lock_id)
 	unlock_lock(lock_id)
+	SoundManager.sfx(self, "door_unlock")
 	var network := get_node_or_null("/root/NetworkManager")
 	if network != null and network.has_method("host_unlock_lock"):
 		network.host_unlock_lock(lock_id)
@@ -865,6 +866,7 @@ func open_doors() -> void:
 	doors_opened = true
 	for direction in doors:
 		_set_door_state(direction, true)
+	SoundManager.sfx(self, "door_open")
 	print("=== DOORS OPENED ===")
 
 func close_doors() -> void:
@@ -873,6 +875,7 @@ func close_doors() -> void:
 	doors_opened = false
 	for direction in doors:
 		_set_door_state(direction, false)
+	SoundManager.sfx(self, "door_close")
 	print("=== DOORS CLOSED ===")
 
 # ============================================
@@ -1573,3 +1576,4 @@ func network_open_lock(lock_id: String) -> void:
 		return
 	MapGenerator.unlock_lock(lock_id)
 	unlock_lock(lock_id)
+	SoundManager.sfx(self, "door_unlock")

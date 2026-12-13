@@ -1,0 +1,176 @@
+extends Node
+
+## Централизованный менеджер звуковых эффектов (RPG Sound Pack).
+## Использует пул из 16 AudioStreamPlayer с лёгкой вариацией высоты тона и
+## защитой от клиппинга при массовых одновременных попаданиях.
+
+const POOL_SIZE: int = 16
+const BASE_PATH: String = "res://RPG Sound Pack/"
+
+const SFX_MAP: Dictionary = {
+	"sword_swing": {
+		"files": ["battle/swing.wav", "battle/swing2.wav", "battle/swing3.wav"],
+		"db": -4.0, "pitch_min": 0.94, "pitch_max": 1.08, "gap": 0.05,
+	},
+	"enemy_hit": {
+		"files": ["NPC/slime/slime1.wav", "NPC/slime/slime2.wav", "NPC/slime/slime3.wav", "NPC/slime/slime4.wav"],
+		"db": -6.0, "pitch_min": 0.92, "pitch_max": 1.12, "gap": 0.04,
+	},
+	"crit_hit": {
+		"files": ["inventory/metal-ringing.wav"],
+		"db": -4.0, "pitch_min": 1.05, "pitch_max": 1.18, "gap": 0.06,
+	},
+	"player_hurt": {
+		"files": ["NPC/ogre/ogre1.wav"],
+		"db": -3.0, "pitch_min": 1.20, "pitch_max": 1.35, "gap": 0.12,
+	},
+	"player_death": {
+		"files": ["NPC/shade/shade1.wav"],
+		"db": -1.0, "pitch_min": 0.85, "pitch_max": 0.95, "gap": 0.25,
+	},
+	"dash": {
+		"files": ["inventory/cloth.wav", "inventory/cloth-heavy.wav"],
+		"db": -3.0, "pitch_min": 1.05, "pitch_max": 1.20, "gap": 0.08,
+	},
+	"skill_fire": {
+		"files": ["battle/magic1.wav"],
+		"db": -2.0, "pitch_min": 0.88, "pitch_max": 0.98, "gap": 0.08,
+	},
+	"skill_ice": {
+		"files": ["battle/spell.wav"],
+		"db": -3.0, "pitch_min": 1.15, "pitch_max": 1.28, "gap": 0.08,
+	},
+	"skill_wind": {
+		"files": ["battle/swing3.wav"],
+		"db": -2.0, "pitch_min": 1.20, "pitch_max": 1.35, "gap": 0.08,
+	},
+	"skill_earth": {
+		"files": ["NPC/ogre/ogre2.wav"],
+		"db": -2.0, "pitch_min": 0.72, "pitch_max": 0.84, "gap": 0.08,
+	},
+	"explosion": {
+		"files": ["NPC/ogre/ogre3.wav"],
+		"db": -2.0, "pitch_min": 0.68, "pitch_max": 0.80, "gap": 0.08,
+	},
+	"enemy_death": {
+		"files": ["NPC/slime/slime5.wav", "NPC/slime/slime6.wav", "NPC/slime/slime7.wav", "NPC/slime/slime8.wav"],
+		"db": -4.0, "pitch_min": 0.90, "pitch_max": 1.10, "gap": 0.05,
+	},
+	"boss_death": {
+		"files": ["NPC/ogre/ogre5.wav"],
+		"db": 0.0, "pitch_min": 0.75, "pitch_max": 0.85, "gap": 0.20,
+	},
+	"enemy_shoot": {
+		"files": ["battle/spell.wav"],
+		"db": -10.0, "pitch_min": 1.30, "pitch_max": 1.48, "gap": 0.06,
+	},
+	"door_open": {
+		"files": ["world/door.wav"],
+		"db": -3.0, "pitch_min": 1.02, "pitch_max": 1.10, "gap": 0.15,
+	},
+	"door_close": {
+		"files": ["world/door.wav"],
+		"db": -4.0, "pitch_min": 0.76, "pitch_max": 0.84, "gap": 0.15,
+	},
+	"door_unlock": {
+		"files": ["inventory/metal-small1.wav", "inventory/metal-small2.wav", "inventory/metal-small3.wav"],
+		"db": -2.0, "pitch_min": 0.98, "pitch_max": 1.08, "gap": 0.10,
+	},
+	"coin": {
+		"files": ["inventory/coin.wav", "inventory/coin2.wav", "inventory/coin3.wav"],
+		"db": -5.0, "pitch_min": 0.95, "pitch_max": 1.12, "gap": 0.05,
+	},
+	"item_pickup": {
+		"files": ["inventory/bottle.wav", "inventory/beads.wav"],
+		"db": -3.0, "pitch_min": 0.96, "pitch_max": 1.08, "gap": 0.08,
+	},
+	"chest_open": {
+		"files": ["inventory/wood-small.wav"],
+		"db": -2.0, "pitch_min": 0.94, "pitch_max": 1.04, "gap": 0.10,
+	},
+	"heal": {
+		"files": ["inventory/bubble.wav", "inventory/bubble2.wav", "inventory/bubble3.wav"],
+		"db": -6.0, "pitch_min": 0.95, "pitch_max": 1.12, "gap": 0.08,
+	},
+	"level_up": {
+		"files": ["interface/interface1.wav"],
+		"db": -1.0, "pitch_min": 0.98, "pitch_max": 1.04, "gap": 0.15,
+	},
+	"ui_click": {
+		"files": ["interface/interface2.wav", "interface/interface3.wav"],
+		"db": -4.0, "pitch_min": 0.96, "pitch_max": 1.06, "gap": 0.04,
+	},
+	"ui_hover": {
+		"files": ["interface/interface4.wav"],
+		"db": -12.0, "pitch_min": 1.00, "pitch_max": 1.08, "gap": 0.05,
+	},
+	"ui_error": {
+		"files": ["interface/interface6.wav"],
+		"db": -4.0, "pitch_min": 0.92, "pitch_max": 1.00, "gap": 0.10,
+	},
+}
+
+var _players: Array[AudioStreamPlayer] = []
+var _streams: Dictionary = {}
+var _last_played_ms: Dictionary = {}
+var _cursor: int = 0
+
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	for i in range(POOL_SIZE):
+		var p := AudioStreamPlayer.new()
+		p.bus = &"Master"
+		add_child(p)
+		_players.append(p)
+	for key in SFX_MAP:
+		var loaded: Array[AudioStream] = []
+		var files: Array = SFX_MAP[key].get("files", [])
+		for rel in files:
+			var full_path: String = BASE_PATH + String(rel)
+			if ResourceLoader.exists(full_path):
+				var stream: Resource = load(full_path)
+				if stream is AudioStream:
+					loaded.append(stream as AudioStream)
+		_streams[key] = loaded
+
+
+func play(sfx_id: String, volume_offset_db: float = 0.0) -> void:
+	if _players.is_empty() or not SFX_MAP.has(sfx_id):
+		return
+	var list: Array = _streams.get(sfx_id, [])
+	if list.is_empty():
+		return
+	var spec: Dictionary = SFX_MAP[sfx_id]
+	var now_ms := Time.get_ticks_msec()
+	var gap_ms := int(float(spec.get("gap", 0.04)) * 1000.0)
+	if now_ms - int(_last_played_ms.get(sfx_id, -99999)) < gap_ms:
+		return
+	_last_played_ms[sfx_id] = now_ms
+
+	var p := _acquire_player()
+	p.stream = list[randi() % list.size()]
+	p.volume_db = float(spec.get("db", -4.0)) + volume_offset_db
+	p.pitch_scale = randf_range(float(spec.get("pitch_min", 0.96)), float(spec.get("pitch_max", 1.04)))
+	p.play()
+
+
+func _acquire_player() -> AudioStreamPlayer:
+	for p in _players:
+		if not p.playing:
+			return p
+	var p := _players[_cursor % _players.size()]
+	_cursor = (_cursor + 1) % _players.size()
+	return p
+
+
+## Безопасный статический вызов из любых скриптов (включая юнит-тесты без дерева).
+static func sfx(node: Node, sfx_id: String, volume_offset_db: float = 0.0) -> void:
+	if node == null or not node.is_inside_tree():
+		return
+	var tree := node.get_tree()
+	if tree == null:
+		return
+	var sm := tree.root.get_node_or_null("SoundManager")
+	if sm != null and sm.has_method("play"):
+		sm.play(sfx_id, volume_offset_db)

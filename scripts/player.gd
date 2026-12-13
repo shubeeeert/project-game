@@ -572,8 +572,10 @@ func start_attack() -> void:
 		if _combo_hit_cooldown_left > 0.0:
 			_attack_buffered = true
 		else:
+			SoundManager.sfx(self, "sword_swing")
 			_start_combo_swing(_combo_hits_done + 1)
 		return
+	SoundManager.sfx(self, "sword_swing")
 	_start_combo_swing(1)
 
 
@@ -1003,6 +1005,7 @@ func start_dash(direction: Vector2, distance: float, duration: float,
 		sword_scabbard_pose()
 	var dir := direction.normalized() if direction.length_squared() > 0.0001 else Vector2.RIGHT
 	is_dashing = true
+	SoundManager.sfx(self, "dash")
 	_dash_direction = dir
 	_dash_speed = distance / maxf(duration, 0.01)
 	_dash_time_left = maxf(duration, 0.01)
@@ -1407,9 +1410,11 @@ func _on_damage_taken(damage: int, hitbox: HitboxComponent, was_fatal: bool) -> 
 		if parent is Node2D:
 			SkillVisuals.hit_spark(parent as Node2D, global_position, Color(1.0, 0.34, 0.42, 1.0), 54.0)
 			SkillVisuals.camera_shake(parent, 6.0, 0.18)
+			SoundManager.sfx(self, "player_hurt")
 
 func _on_player_died() -> void:
 	is_dead = true
+	SoundManager.sfx(self, "player_death")
 	# Смерть может прервать рывок до восстановления маски. Возвращаем её,
 	# чтобы игрок не остался проходимым для камней и стен.
 	if is_dashing:

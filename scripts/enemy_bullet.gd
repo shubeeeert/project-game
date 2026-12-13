@@ -35,6 +35,7 @@ func _ready() -> void:
 	z_index = 7
 	add_to_group("enemy_bullet")
 	add_to_group("network_projectile")
+	SoundManager.sfx(self, "enemy_shoot")
 
 	_shape = CollisionShape2D.new()
 	var circle := CircleShape2D.new()

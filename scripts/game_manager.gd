@@ -122,6 +122,7 @@ func add_gold(amount: int) -> void:
 		return
 	gold += amount
 	gold_changed.emit(gold)
+	SoundManager.sfx(self, "coin")
 
 ## Точная установка кошелька для инструментов разработчика.
 func set_gold(value: int) -> void:
@@ -148,6 +149,7 @@ func add_key(amount: int = 1) -> void:
 		return
 	keys += amount
 	keys_changed.emit(keys)
+	SoundManager.sfx(self, "door_unlock")
 
 ## Точная установка ключей для инструментов разработчика.
 func set_keys(value: int) -> void:

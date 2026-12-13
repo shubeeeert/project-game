@@ -374,6 +374,7 @@ func _trigger_hit_vfx(damage: int) -> void:
 	var parent := get_parent()
 	if parent is Node2D and get_tree() != null:
 		SkillVisuals.hit_spark(parent as Node2D, global_position, Color(1.0, 0.94, 0.62, 1.0), 46.0)
+		SoundManager.sfx(self, "enemy_hit")
 		if damage > 0:
 			SkillVisuals.damage_popup(parent as Node2D, global_position, damage)
 
@@ -394,6 +395,7 @@ func _die() -> void:
 	if parent_node is Node2D and get_tree() != null:
 		var poof_scale := 128.0 if stun_immune else 76.0
 		SkillVisuals.death_poof(parent_node as Node2D, global_position, _death_vfx_color, poof_scale)
+		SoundManager.sfx(self, "boss_death" if stun_immune else "enemy_death")
 	if persistent_death:
 		_give_xp_to_player()
 		_give_gold_to_player()

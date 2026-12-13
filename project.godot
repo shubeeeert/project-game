@@ -23,6 +23,7 @@ MapGenerator="*uid://hee0blqh0g7b"
 MCPRuntime="*uid://dlvpx5748bibo"
 ItemTooltip="*res://scripts/item_tooltip.gd"
 NetworkManager="*res://scripts/network_manager.gd"
+SoundManager="*res://scripts/sound_manager.gd"
 
 [display]
 
