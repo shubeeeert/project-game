@@ -52,8 +52,8 @@ const SFX_MAP: Dictionary = {
 		"db": -3.0, "pitch_min": 1.02, "pitch_max": 1.16, "gap": 0.06,
 	},
 	"player_hurt": {
-		"files": ["res://sfx/impact_metal_000.ogg", "res://sfx/impact_metal_001.ogg", "inventory/armor-light.wav"],
-		"db": -2.0, "pitch_min": 0.68, "pitch_max": 0.82, "gap": 0.12,
+		"files": ["inventory/armor-light.wav"],
+		"db": -2.0, "pitch_min": 0.72, "pitch_max": 0.78, "gap": 0.12,
 	},
 	"player_death": {
 		"files": ["NPC/shade/shade1.wav"],
@@ -182,6 +182,26 @@ func _ready() -> void:
 				if stream is AudioStream:
 					loaded.append(stream as AudioStream)
 		_streams[key] = loaded
+	if get_tree() != null:
+		get_tree().node_added.connect(_on_tree_node_added)
+		_wire_existing_buttons(get_tree().root)
+
+
+func _wire_existing_buttons(node: Node) -> void:
+	_on_tree_node_added(node)
+	for child in node.get_children():
+		_wire_existing_buttons(child)
+
+
+func _on_tree_node_added(node: Node) -> void:
+	if node is BaseButton:
+		var btn := node as BaseButton
+		if not btn.pressed.is_connected(_on_ui_button_pressed):
+			btn.pressed.connect(_on_ui_button_pressed)
+
+
+func _on_ui_button_pressed() -> void:
+	play("ui_click")
 
 
 func _notification(what: int) -> void:
