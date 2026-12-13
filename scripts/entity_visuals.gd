@@ -52,5 +52,12 @@ static func _visual_size(source: Node2D) -> Vector2:
 	var node_scale = source.get("scale")
 	if texture == null or node_scale == null:
 		return Vector2(58, 58)
-	var size: Vector2 = texture.get_size() * node_scale
+	var frame_size: Vector2 = texture.get_size()
+	var hf = source.get("hframes")
+	var vf = source.get("vframes")
+	if hf is int and hf > 1:
+		frame_size.x /= float(hf)
+	if vf is int and vf > 1:
+		frame_size.y /= float(vf)
+	var size: Vector2 = frame_size * node_scale
 	return Vector2(maxf(size.x, 20.0), maxf(size.y, 20.0))

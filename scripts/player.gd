@@ -303,12 +303,14 @@ func _physics_process(delta: float) -> void:
 	_guard_solid_overlap()
 
 
-	if velocity.length() > 0:
-		if animated_sprite.animation != "walk":
-			animated_sprite.play("walk")
-	else:
-		if animated_sprite.animation != "idle":
-			animated_sprite.play("idle")
+	var lock_anim := (animated_sprite.animation == &"attack" or animated_sprite.animation == &"hurt") and animated_sprite.is_playing()
+	if not lock_anim:
+		if velocity.length() > 0:
+			if animated_sprite.animation != &"walk":
+				animated_sprite.play(&"walk")
+		else:
+			if animated_sprite.animation != &"idle":
+				animated_sprite.play(&"idle")
 		
 		
 		
@@ -562,6 +564,9 @@ func _start_combo_swing(next_hit: int) -> void:
 	is_attacking = true
 	sword_sprite.visible = true
 	sword_glow.visible = true
+	if animated_sprite != null and animated_sprite.sprite_frames != null and animated_sprite.sprite_frames.has_animation(&"attack"):
+		animated_sprite.stop()
+		animated_sprite.play(&"attack")
 
 	var dir: Vector2 = aim_direction
 	if dir == Vector2.ZERO:
@@ -928,8 +933,9 @@ func start_dash(direction: Vector2, distance: float, duration: float,
 	# На время рывка игнорируем только врагов: их слоя нет в маске. Стены и
 	# камни остаются твёрдыми, а движение выполняет move_and_collide.
 	collision_mask = DASH_SOLID_LAYER
-	if animated_sprite.animation != "walk":
-		animated_sprite.play("walk")
+	var dash_anim: StringName = &"dash" if (animated_sprite.sprite_frames != null and animated_sprite.sprite_frames.has_animation(&"dash")) else &"walk"
+	if animated_sprite.animation != dash_anim:
+		animated_sprite.play(dash_anim)
 	return true
 
 
@@ -1292,6 +1298,9 @@ func fall_into_pit(pit_position: Vector2, damage: int) -> void:
 func _on_damage_taken(damage: int, hitbox: HitboxComponent, was_fatal: bool) -> void:
 	if not was_fatal:
 		_flash_on_hit()
+		if animated_sprite != null and animated_sprite.sprite_frames != null and animated_sprite.sprite_frames.has_animation(&"hurt"):
+			animated_sprite.stop()
+			animated_sprite.play(&"hurt")
 
 func _on_player_died() -> void:
 	is_dead = true

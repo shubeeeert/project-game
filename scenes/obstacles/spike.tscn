@@ -1,30 +1,56 @@
-[gd_scene format=3]
+[gd_scene format=3 uid="uid://cvircsf4xav3e"]
 
 [ext_resource type="Script" uid="uid://cb07g36w5rh5e" path="res://obstacle.gd" id="1_spike"]
-[ext_resource type="Texture2D" path="res://sprites/spike_cyber.png" id="2_spike"]
+[ext_resource type="Texture2D" uid="uid://nad02i200475" path="res://sprites/spike_cyber.png" id="2_spike"]
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_trigger"]
 size = Vector2(56, 56)
 
-[node name="Spike" type="StaticBody2D"]
+[sub_resource type="Animation" id="Animation_n7p44"]
+length = 0.56
+loop_mode = 1
+tracks/0/type = "value"
+tracks/0/imported = false
+tracks/0/enabled = true
+tracks/0/path = NodePath("Sprite2D:frame")
+tracks/0/interp = 1
+tracks/0/loop_wrap = true
+tracks/0/keys = {
+"times": PackedFloat32Array(0, 0.14, 0.28, 0.42),
+"transitions": PackedFloat32Array(1, 1, 1, 1),
+"update": 1,
+"values": [0, 1, 2, 3]
+}
+
+[sub_resource type="AnimationLibrary" id="AnimationLibrary_kinbw"]
+_data = {
+&"pulse": SubResource("Animation_n7p44")
+}
+
+[node name="Spike" type="StaticBody2D" unique_id=785836138]
+z_index = 2
 collision_layer = 0
 collision_mask = 0
-z_index = 2
 script = ExtResource("1_spike")
 obstacle_type = "spike"
 health = 0
 solid = false
 damage = 20
-trigger_cooldown = 1.0
 
-[node name="Sprite2D" type="Sprite2D" parent="."]
+[node name="Sprite2D" type="Sprite2D" parent="." unique_id=686360188]
+texture_filter = 1
 scale = Vector2(0.5, 0.5)
 texture = ExtResource("2_spike")
+hframes = 4
 
-[node name="DamageArea" type="Area2D" parent="."]
+[node name="DamageArea" type="Area2D" parent="." unique_id=636371967]
 collision_layer = 0
 collision_mask = 4
 monitorable = false
 
-[node name="CollisionShape2D" type="CollisionShape2D" parent="DamageArea"]
+[node name="CollisionShape2D" type="CollisionShape2D" parent="DamageArea" unique_id=841988410]
 shape = SubResource("RectangleShape2D_trigger")
+
+[node name="SpriteAnim" type="AnimationPlayer" parent="." unique_id=1778200152]
+libraries/ = SubResource("AnimationLibrary_kinbw")
+autoplay = &"pulse"
