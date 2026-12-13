@@ -21,7 +21,7 @@ static func generate(generator_ref: RefCounted, seed_value: int, floor_index: in
 	return generator_ref.generate({
 		"seed": seed_value,
 		"floor_index": floor_index,
-		"biome_id": "basement"
+		"biome_id": FloorGenerator.biome_for_floor(floor_index)
 	})
 
 static func sample_floors(seeds: Array = [0, 1, 2, 3, 7, 42, 99], floors: Array = [1, 2, 3]) -> Array:

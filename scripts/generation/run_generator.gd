@@ -20,7 +20,7 @@ static func generate_run(request: Dictionary) -> Dictionary:
 		var floor_request := {
 			"seed": seed_value,
 			"floor_index": floor_index,
-			"biome_id": String(request.get("biome_id", "basement")),
+			"biome_id": String(request.get("biome_id", FloorGenerator.biome_for_floor(floor_index))),
 			"min_rooms": request.get("min_rooms", 0),
 			"max_rooms": request.get("max_rooms", 0),
 			"flags": request.get("flags", {}),

@@ -92,7 +92,6 @@ func _generate_procedural_map() -> void:
 	var request := {
 		"seed": generation_seed,
 		"floor_index": floor_index,
-		"biome_id": "basement",
 		"config": generation_config,
 		"balance": generation_balance
 	}
