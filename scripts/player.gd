@@ -951,6 +951,7 @@ func start_fire_shield(duration: float) -> void:
 	if is_dead or is_falling:
 		return
 	grant_invincibility(duration)
+	SoundManager.sfx(self, "fire_shield")
 	modulate.a = 1.0
 	if _invisibility_tween != null and _invisibility_tween.is_valid():
 		_invisibility_tween.kill()

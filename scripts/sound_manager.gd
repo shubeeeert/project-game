@@ -17,8 +17,8 @@ const SFX_MAP: Dictionary = {
 		"db": -6.0, "pitch_min": 0.92, "pitch_max": 1.12, "gap": 0.04,
 	},
 	"crit_hit": {
-		"files": ["inventory/metal-ringing.wav"],
-		"db": -4.0, "pitch_min": 1.05, "pitch_max": 1.18, "gap": 0.06,
+		"files": ["res://sfx/impact_metal_000.ogg", "res://sfx/impact_metal_001.ogg", "res://sfx/impact_metal_002.ogg"],
+		"db": -3.0, "pitch_min": 1.02, "pitch_max": 1.16, "gap": 0.06,
 	},
 	"player_hurt": {
 		"files": ["NPC/ogre/ogre1.wav"],
@@ -33,24 +33,28 @@ const SFX_MAP: Dictionary = {
 		"db": -3.0, "pitch_min": 1.05, "pitch_max": 1.20, "gap": 0.08,
 	},
 	"skill_fire": {
-		"files": ["battle/magic1.wav"],
-		"db": -2.0, "pitch_min": 0.88, "pitch_max": 0.98, "gap": 0.08,
+		"files": ["res://sfx/explosion_crunch_000.ogg", "res://sfx/explosion_crunch_001.ogg"],
+		"db": -4.0, "pitch_min": 1.05, "pitch_max": 1.18, "gap": 0.08,
 	},
 	"skill_ice": {
-		"files": ["battle/spell.wav"],
-		"db": -3.0, "pitch_min": 1.15, "pitch_max": 1.28, "gap": 0.08,
+		"files": ["res://sfx/laser_large_000.ogg", "res://sfx/laser_large_001.ogg"],
+		"db": -5.0, "pitch_min": 1.15, "pitch_max": 1.28, "gap": 0.08,
 	},
 	"skill_wind": {
 		"files": ["battle/swing3.wav"],
 		"db": -2.0, "pitch_min": 1.20, "pitch_max": 1.35, "gap": 0.08,
 	},
 	"skill_earth": {
-		"files": ["NPC/ogre/ogre2.wav"],
-		"db": -2.0, "pitch_min": 0.72, "pitch_max": 0.84, "gap": 0.08,
+		"files": ["res://sfx/explosion_crunch_002.ogg"],
+		"db": -3.0, "pitch_min": 0.72, "pitch_max": 0.84, "gap": 0.08,
+	},
+	"fire_shield": {
+		"files": ["res://sfx/force_field_000.ogg", "res://sfx/force_field_001.ogg", "res://sfx/force_field_002.ogg"],
+		"db": -4.0, "pitch_min": 0.96, "pitch_max": 1.08, "gap": 0.10,
 	},
 	"explosion": {
-		"files": ["NPC/ogre/ogre3.wav"],
-		"db": -2.0, "pitch_min": 0.68, "pitch_max": 0.80, "gap": 0.08,
+		"files": ["res://sfx/explosion_crunch_000.ogg", "res://sfx/explosion_crunch_001.ogg", "res://sfx/explosion_crunch_002.ogg"],
+		"db": -3.0, "pitch_min": 0.82, "pitch_max": 0.98, "gap": 0.08,
 	},
 	"enemy_death": {
 		"files": ["NPC/slime/slime5.wav", "NPC/slime/slime6.wav", "NPC/slime/slime7.wav", "NPC/slime/slime8.wav"],
@@ -61,16 +65,20 @@ const SFX_MAP: Dictionary = {
 		"db": 0.0, "pitch_min": 0.75, "pitch_max": 0.85, "gap": 0.20,
 	},
 	"enemy_shoot": {
-		"files": ["battle/spell.wav"],
-		"db": -10.0, "pitch_min": 1.30, "pitch_max": 1.48, "gap": 0.06,
+		"files": ["res://sfx/laser_retro_000.ogg", "res://sfx/laser_retro_001.ogg", "res://sfx/laser_retro_002.ogg"],
+		"db": -10.0, "pitch_min": 0.95, "pitch_max": 1.15, "gap": 0.06,
 	},
 	"door_open": {
-		"files": ["world/door.wav"],
-		"db": -3.0, "pitch_min": 1.02, "pitch_max": 1.10, "gap": 0.15,
+		"files": ["res://sfx/door_open_000.ogg", "res://sfx/door_open_001.ogg", "res://sfx/door_open_002.ogg"],
+		"db": -4.0, "pitch_min": 0.96, "pitch_max": 1.06, "gap": 0.15,
 	},
 	"door_close": {
-		"files": ["world/door.wav"],
-		"db": -4.0, "pitch_min": 0.76, "pitch_max": 0.84, "gap": 0.15,
+		"files": ["res://sfx/door_close_000.ogg", "res://sfx/door_close_001.ogg", "res://sfx/door_close_002.ogg"],
+		"db": -4.0, "pitch_min": 0.94, "pitch_max": 1.04, "gap": 0.15,
+	},
+	"glitch": {
+		"files": ["res://sfx/computer_noise_000.ogg", "res://sfx/computer_noise_001.ogg"],
+		"db": -8.0, "pitch_min": 0.95, "pitch_max": 1.15, "gap": 0.12,
 	},
 	"door_unlock": {
 		"files": ["inventory/metal-small1.wav", "inventory/metal-small2.wav", "inventory/metal-small3.wav"],
@@ -127,7 +135,8 @@ func _ready() -> void:
 		var loaded: Array[AudioStream] = []
 		var files: Array = SFX_MAP[key].get("files", [])
 		for rel in files:
-			var full_path: String = BASE_PATH + String(rel)
+			var rel_str := String(rel)
+			var full_path: String = rel_str if rel_str.begins_with("res://") else (BASE_PATH + rel_str)
 			if ResourceLoader.exists(full_path):
 				var stream: Resource = load(full_path)
 				if stream is AudioStream:
