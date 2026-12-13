@@ -1429,8 +1429,11 @@ func network_apply_projectiles(entries: Array) -> void:
 			visual = preload("res://scripts/network_projectile_visual.gd").new()
 			add_child(visual)
 			_network_projectiles[pid] = visual
-		visual.global_position = entry.get("pos", Vector2.ZERO)
-		visual.rotation = float(entry.get("rot", 0.0))
+		if visual.has_method("set_network_target"):
+			visual.set_network_target(entry.get("pos", Vector2.ZERO), float(entry.get("rot", 0.0)))
+		else:
+			visual.global_position = entry.get("pos", Vector2.ZERO)
+			visual.rotation = float(entry.get("rot", 0.0))
 		visual.setup(
 			String(entry.get("kind", "bullet")),
 			float(entry.get("radius", 6.0)),

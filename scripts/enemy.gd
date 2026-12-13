@@ -48,6 +48,9 @@ var persistent_death: bool = false
 ## Сетевая идентификация врага внутри комнаты и режим зеркала клиента.
 var network_id: int = 0
 var network_mirror: bool = false
+var _net_target_pos: Vector2 = Vector2.ZERO
+var _net_target_rot: float = 0.0
+var _net_has_target: bool = false
 
 # ⭐ ЗАДЕРЖКА ДЕЙСТВИЙ
 var action_delay_timer: float = 0.0
@@ -181,13 +184,13 @@ func scaled_health(base_health: int) -> int:
 		return 1
 	return maxi(1, int(round(float(base_health) * health_multiplier)))
 
-## Клиент не запускает ИИ врага: только рисует присланное состояние.
+## Клиент не запускает ИИ врага: только плавно интерполирует присланное состояние.
 func set_network_mirror(value: bool) -> void:
 	network_mirror = value
 	if not value:
 		return
 	set_physics_process(false)
-	set_process(false)
+	set_process(true)
 	if hurtbox != null:
 		hurtbox.monitoring = false
 		hurtbox.monitorable = false
@@ -197,13 +200,29 @@ func set_network_mirror(value: bool) -> void:
 	if body_shape != null:
 		body_shape.set_deferred("disabled", true)
 
+func _process(delta: float) -> void:
+	if not network_mirror or not _net_has_target or is_respawning:
+		return
+	var dx := _net_target_pos.x - global_position.x
+	if sprite != null and not stun_immune and absf(dx) > 2.5:
+		sprite.flip_h = (dx < 0.0)
+	if global_position.distance_to(_net_target_pos) > 180.0:
+		global_position = _net_target_pos
+	else:
+		global_position = global_position.lerp(_net_target_pos, clampf(delta * 18.0, 0.0, 1.0))
+	rotation = lerp_angle(rotation, _net_target_rot, clampf(delta * 18.0, 0.0, 1.0))
+
 ## Применяет состояние врага из снапшота хоста.
 func network_apply_state(entry: Dictionary) -> void:
 	if not network_mirror:
 		return
 	var target: Vector2 = entry.get("pos", global_position)
-	global_position = global_position.lerp(target, 0.55)
-	rotation = float(entry.get("rot", rotation))
+	_net_target_pos = target
+	_net_target_rot = float(entry.get("rot", rotation))
+	if not _net_has_target:
+		_net_has_target = true
+		global_position = target
+		rotation = _net_target_rot
 	var max_hp := int(entry.get("max_hp", health.max_health))
 	if max_hp > 0:
 		health.max_health = max_hp

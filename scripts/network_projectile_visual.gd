@@ -8,9 +8,26 @@ extends Node2D
 var _kind: String = "bullet"
 var _radius: float = 6.0
 var _color: Color = Color(0.8, 0.4, 1.0)
+var _target_pos: Vector2 = Vector2.ZERO
+var _target_rot: float = 0.0
+var _has_target: bool = false
 
 func _ready() -> void:
 	z_index = 7
+
+func set_network_target(pos: Vector2, rot: float) -> void:
+	_target_pos = pos
+	_target_rot = rot
+	if not _has_target or global_position.distance_to(pos) > 180.0:
+		_has_target = true
+		global_position = pos
+		rotation = rot
+
+func _process(delta: float) -> void:
+	if not _has_target:
+		return
+	global_position = global_position.lerp(_target_pos, clampf(delta * 24.0, 0.0, 1.0))
+	rotation = lerp_angle(rotation, _target_rot, clampf(delta * 24.0, 0.0, 1.0))
 
 func setup(kind: String, radius: float, color: Color) -> void:
 	_kind = kind

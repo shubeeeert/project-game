@@ -53,12 +53,13 @@ func _sync_skill_cast(slot_index: int, user: Node) -> void:
 		return
 	if bool(user.get("network_remote")):
 		return
+	var aim: Vector2 = user.get("aim_direction") if user.get("aim_direction") is Vector2 else Vector2.ZERO
 	if network.is_host() and int(user.get("network_id")) == 1:
 		if network.has_method("host_broadcast_skill"):
-			network.host_broadcast_skill(1, slot_index)
+			network.host_broadcast_skill(1, slot_index, aim)
 	elif network.is_client() and int(user.get("network_id")) == 2:
 		if network.has_method("client_send_skill"):
-			network.client_send_skill(slot_index)
+			network.client_send_skill(slot_index, aim)
 
 ## Визуальное применение навыка удалённого игрока: кулдаун сбрасывается,
 ## потому что настоящий кулдаун хранится у владельца.

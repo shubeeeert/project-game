@@ -24,8 +24,8 @@ enum Mode { NONE, HOST, CLIENT }
 const GAME_PORT: int = 24565
 const DISCOVERY_PORT: int = 24566
 const DISCOVERY_REQUEST: String = "ILLTRY_DISCOVER_V1"
-const SNAPSHOT_INTERVAL: float = 0.05
-const INPUT_INTERVAL: float = 0.033
+const SNAPSHOT_INTERVAL: float = 0.033
+const INPUT_INTERVAL: float = 0.016
 const DISCOVERY_INTERVAL: float = 0.8
 const LOBBY_TIMEOUT_MS: int = 3500
 const MAIN_SCENE: String = "res://scenes/main.tscn"
@@ -51,6 +51,7 @@ var _lobby_name: String = ""
 
 var _snapshot_timer: float = 0.0
 var _input_timer: float = 0.0
+var _last_sent_move: Vector2 = Vector2.ZERO
 
 ## Раунд выбора навыков: пауза держится, пока не выберут оба игрока.
 var _level_round_active: bool = false
@@ -87,9 +88,11 @@ func _process(delta: float) -> void:
 			_snapshot_timer = SNAPSHOT_INTERVAL
 			_send_snapshot()
 	elif _mode == Mode.CLIENT and _client_connected:
+		var cur_move := Vector2(Input.get_axis("a", "d"), Input.get_axis("w", "s"))
 		_input_timer -= delta
-		if _input_timer <= 0.0:
+		if _input_timer <= 0.0 or cur_move != _last_sent_move:
 			_input_timer = INPUT_INTERVAL
+			_last_sent_move = cur_move
 			_send_input()
 
 # ============================================
@@ -438,7 +441,7 @@ func _server_client_attack(aim: Vector2) -> void:
 		player.start_attack()
 
 @rpc("any_peer", "call_remote", "reliable")
-func _server_client_skill(slot_index: int) -> void:
+func _server_client_skill(slot_index: int, aim: Vector2 = Vector2.ZERO) -> void:
 	if not is_host():
 		return
 	if multiplayer.get_remote_sender_id() != _client_peer_id:
@@ -446,6 +449,9 @@ func _server_client_skill(slot_index: int) -> void:
 	var player := _player_by_network_id(2)
 	if player == null:
 		return
+	if aim.length_squared() > 0.0001:
+		player.aim_direction = aim.normalized()
+		player.network_input["aim"] = player.aim_direction
 	var manager := player.get_node_or_null("SkillManager")
 	if manager != null and manager.has_method("network_use"):
 		manager.network_use(slot_index)
@@ -454,9 +460,9 @@ func client_send_attack(aim: Vector2) -> void:
 	if is_client() and _client_connected:
 		rpc_id(1, "_server_client_attack", aim)
 
-func client_send_skill(slot_index: int) -> void:
+func client_send_skill(slot_index: int, aim: Vector2 = Vector2.ZERO) -> void:
 	if is_client() and _client_connected:
-		rpc_id(1, "_server_client_skill", slot_index)
+		rpc_id(1, "_server_client_skill", slot_index, aim)
 
 func client_request_transition(direction: String) -> void:
 	if is_client() and _client_connected:
@@ -487,17 +493,19 @@ func _client_remote_attack(player_id: int, aim: Vector2) -> void:
 		player.aim_direction = aim.normalized()
 	player.start_attack()
 
-func host_broadcast_skill(player_id: int, slot_index: int) -> void:
+func host_broadcast_skill(player_id: int, slot_index: int, aim: Vector2 = Vector2.ZERO) -> void:
 	if is_host() and _client_peer_id > 0:
-		rpc("_client_remote_skill", player_id, slot_index)
+		rpc_id(_client_peer_id, "_client_remote_skill", player_id, slot_index, aim)
 
 @rpc("authority", "call_remote", "reliable")
-func _client_remote_skill(player_id: int, slot_index: int) -> void:
+func _client_remote_skill(player_id: int, slot_index: int, aim: Vector2 = Vector2.ZERO) -> void:
 	if not is_client():
 		return
 	var player := _player_by_network_id(player_id)
 	if player == null:
 		return
+	if aim.length_squared() > 0.0001:
+		player.aim_direction = aim.normalized()
 	var manager := player.get_node_or_null("SkillManager")
 	if manager != null and manager.has_method("network_use"):
 		manager.network_use(slot_index)
@@ -529,7 +537,7 @@ func _send_snapshot() -> void:
 				projectiles = room.network_projectile_states()
 			if "doors_opened" in room:
 				doors_open = bool(room.doors_opened)
-	rpc("_client_apply_snapshot", {
+	rpc_id(_client_peer_id, "_client_apply_snapshot", {
 		"players": players,
 		"enemies": enemies,
 		"projectiles": projectiles,

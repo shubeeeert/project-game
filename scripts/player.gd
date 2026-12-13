@@ -35,6 +35,8 @@ var network_follow_snapshot: bool = false
 ## Последний ввод удалённого игрока (движение и прицел).
 var network_input: Dictionary = {"x": 0.0, "y": 0.0, "aim": Vector2.RIGHT}
 var _network_items_snapshot: Dictionary = {}
+var _net_target_pos: Vector2 = Vector2.ZERO
+var _net_has_target: bool = false
 
 
 var is_attacking: bool = false
@@ -319,6 +321,22 @@ func _process(delta: float) -> void:
 		return
 	if is_dead or is_falling:
 		return
+	if _net_has_target:
+		var dist := global_position.distance_to(_net_target_pos)
+		if network_follow_snapshot or network_remote:
+			if dist > 180.0:
+				global_position = _net_target_pos
+			else:
+				global_position = global_position.lerp(_net_target_pos, clampf(delta * 20.0, 0.0, 1.0))
+		else:
+			# Локальное предсказание второго игрока: мягкая коррекция без рывков назад.
+			var moving_locally := velocity.length_squared() > 16.0
+			if dist > 140.0:
+				global_position = _net_target_pos
+			elif moving_locally and dist > 32.0:
+				global_position = global_position.lerp(_net_target_pos, clampf(delta * 6.0, 0.0, 1.0))
+			elif not moving_locally and dist > 4.0:
+				global_position = global_position.lerp(_net_target_pos, clampf(delta * 12.0, 0.0, 1.0))
 	_update_combo(delta)
 	# РџСЂРёС†РµР» РїРѕ РєСѓСЂСЃРѕСЂСѓ вЂ” С‚РѕР»СЊРєРѕ РєРѕРіРґР° РѕРєРЅРѕ РёРіСЂС‹ РІ С„РѕРєСѓСЃРµ.
 	# РЎРІС‘СЂРЅСѓС‚Р°СЏ РёРіСЂР° РЅРµ РґРѕР»Р¶РЅР° СЃР»РµРґРёС‚СЊ Р·Р° РјС‹С€СЊСЋ РІ РґСЂСѓРіРёС… РѕРєРЅР°С….
@@ -377,29 +395,33 @@ func network_apply_state(state: Dictionary) -> void:
 	if state.is_empty():
 		return
 	var target: Vector2 = state.get("pos", global_position)
-	var distance := global_position.distance_to(target)
-	if network_follow_snapshot or network_remote:
-		global_position = global_position.lerp(target, 0.55)
-	elif distance > 120.0:
-		# Локальное предсказание сильно разошлось — жёстко возвращаемся.
+	_net_target_pos = target
+	if not _net_has_target:
+		_net_has_target = true
+		if network_follow_snapshot or network_remote:
+			global_position = target
+	elif global_position.distance_to(target) > 160.0:
 		global_position = target
-	elif distance > 8.0:
-		global_position = global_position.lerp(target, 0.18)
 
-	var aim: Vector2 = state.get("aim", aim_direction)
-	if aim.length_squared() > 0.0001:
-		aim_direction = aim.normalized()
-	network_input["aim"] = aim_direction
-	var moving := bool(state.get("moving", false))
-	if animated_sprite != null:
-		if aim_direction.x > 0:
-			animated_sprite.flip_h = false
-		elif aim_direction.x < 0:
-			animated_sprite.flip_h = true
-		if not is_dead and not is_falling:
-			var want_animation := "walk" if moving else "idle"
-			if animated_sprite.animation != want_animation:
-				animated_sprite.play(want_animation)
+	# Прицел и анимацию ходьбы/покоя из снапшота применяем ТОЛЬКО к зеркалу
+	# удалённого игрока — локальный игрок 2 управляет своим прицелом и атакой сам.
+	if network_follow_snapshot or network_remote:
+		var aim: Vector2 = state.get("aim", aim_direction)
+		if aim.length_squared() > 0.0001:
+			aim_direction = aim.normalized()
+		network_input["aim"] = aim_direction
+		var moving := bool(state.get("moving", false))
+		if animated_sprite != null:
+			if aim_direction.x > 0:
+				animated_sprite.flip_h = false
+			elif aim_direction.x < 0:
+				animated_sprite.flip_h = true
+			if not is_dead and not is_falling:
+				var lock_anim: bool = (animated_sprite.animation == &"attack" or animated_sprite.animation == &"hurt") and animated_sprite.is_playing()
+				if not lock_anim:
+					var want_animation := "walk" if moving else "idle"
+					if animated_sprite.animation != want_animation:
+						animated_sprite.play(want_animation)
 
 	if health != null:
 		health.set_network_state(
