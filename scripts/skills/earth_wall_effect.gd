@@ -126,7 +126,7 @@ func _update_flight(delta: float) -> void:
 		var parent := get_parent()
 		if parent is Node2D:
 			var along := Vector2(-direction.y, direction.x)
-			for side in (-1.0, 0.0, 1.0):
+			for side: float in [-1.0, 0.0, 1.0]:
 				SkillVisuals._spawn_pixel_bits(parent as Node2D, global_position + along * (side * 56.0),
 					Color(0.86, 0.62, 0.32, 0.9), 1, 20.0, 0.20, false)
 
@@ -140,8 +140,8 @@ func _shatter() -> void:
 	if not (parent is Node2D):
 		return
 	var along := Vector2(-direction.y, direction.x)
-	for side in (-1.0, 0.0, 1.0):
-		var pos := global_position + along * (side * 56.0)
+	for side: float in [-1.0, 0.0, 1.0]:
+		var pos: Vector2 = global_position + along * (side * 56.0)
 		SkillVisuals.death_poof(parent as Node2D, pos, Color(0.86, 0.60, 0.32, 1.0), 68.0)
 	SkillVisuals.camera_shake(parent, 6.5, 0.20)
 

@@ -193,8 +193,10 @@ func _create_difficulty_label() -> void:
 	_difficulty_label.name = "DifficultyLabel"
 	_difficulty_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_difficulty_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_difficulty_label.add_theme_font_size_override("font_size", 16)
-	_difficulty_label.add_theme_color_override("font_color", Color(1, 1, 1, 0.95))
+	_difficulty_label.add_theme_font_size_override("font_size", 11)
+	_difficulty_label.add_theme_color_override("font_color", Color(0.76, 0.96, 1.0, 0.96))
+	_difficulty_label.add_theme_color_override("font_outline_color", Color(0.01, 0.03, 0.06, 1.0))
+	_difficulty_label.add_theme_constant_override("outline_size", 3)
 	_difficulty_label.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.85))
 	_difficulty_label.add_theme_constant_override("shadow_offset_x", 1)
 	_difficulty_label.add_theme_constant_override("shadow_offset_y", 1)
