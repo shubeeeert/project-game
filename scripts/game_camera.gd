@@ -21,6 +21,7 @@ const FOLLOW_SPEED: float = 8.0
 
 var _tween: Tween
 var _transitioning: bool = false
+var _smooth_position: Vector2 = Vector2.ZERO
 var _shake_time_left: float = 0.0
 var _shake_duration: float = 0.0
 var _shake_strength: float = 0.0
@@ -56,10 +57,13 @@ func _process(delta: float) -> void:
 	_update_zoom()
 	_update_shake(delta)
 	if _transitioning:
+		_smooth_position = global_position
+		global_position = global_position.round()
 		return
 	var target := _camera_target()
-	if target.distance_to(global_position) > 0.01:
-		global_position = smooth_step(global_position, target, delta)
+	if target.distance_to(_smooth_position) > 0.01:
+		_smooth_position = smooth_step(_smooth_position, target, delta)
+	global_position = _smooth_position.round()
 
 ## Зум не зависит от комнаты. Он обновляется только если поменялся размер
 ## окна, чтобы обычная комната и дальше занимала кадр по высоте.
@@ -91,7 +95,8 @@ func _snap_to_current_room() -> void:
 		return
 	_transitioning = false
 	_update_zoom()
-	global_position = RoomManager.room_container.global_position
+	_smooth_position = RoomManager.room_container.global_position
+	global_position = _smooth_position.round()
 
 func _on_room_changed(_pos: Vector2i, _room_type: String) -> void:
 	var room := RoomManager.current_room
@@ -105,7 +110,8 @@ func _on_room_changed(_pos: Vector2i, _room_type: String) -> void:
 
 	# Первая комната после загрузки игры — без анимации.
 	if not is_instance_valid(room) or global_position.distance_to(target) < 1.0:
-		global_position = target
+		_smooth_position = target
+		global_position = target.round()
 		_update_zoom()
 		return
 
@@ -119,6 +125,8 @@ func _on_room_changed(_pos: Vector2i, _room_type: String) -> void:
 
 func _on_transition_finished() -> void:
 	_transitioning = false
+	_smooth_position = global_position
+	global_position = _smooth_position.round()
 
 ## Куда камера должна смотреть в текущей комнате. В обычной комнате это
 ## всегда центр; в большой — сам игрок, насколько его позиция помещается
