@@ -28,6 +28,7 @@ func run() -> void:
 
 	var fire_bind := SkillLibrary.create(SkillLibrary.FIRE_BIND)
 	assert_eq(fire_bind.damage_for(stats), 11, "fire bind level 1 damage (105% of player damage)")
+	assert_true(is_equal_approx(fire_bind.range_multiplier(), 1.0), "fire bind level 1 range multiplier must be 1.0")
 	assert_eq(fire_bind.cooldown, 8.0, "fire bind cooldown")
 	assert_eq(fire_bind.get_elements(), [Elements.FIRE], "fire bind must be fire")
 
@@ -68,6 +69,9 @@ func run() -> void:
 	assert_eq(fireball.damage_for(stats), 25, "fireball level 2 damage (250% of player damage)")
 	fire_bind.upgrade()
 	assert_eq(fire_bind.damage_for(stats), 13, "fire bind level 2 damage (130% of player damage)")
+	assert_true(is_equal_approx(fire_bind.range_multiplier(), 1.15), "fire bind level 2 range must grow by +15%")
+	fire_bind.upgrade()
+	assert_true(is_equal_approx(fire_bind.range_multiplier(), 1.30), "fire bind level 3 range must grow by +30%")
 	ice.upgrade()
 	assert_eq(ice.damage_for(stats), 16, "ice slash level 2 damage (160% of player damage)")
 	ice_lance.upgrade()

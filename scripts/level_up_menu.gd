@@ -27,7 +27,7 @@ const COLOR_WARNING: Color = Color(1.0, 0.42, 0.40)
 
 const SHORT_DESCRIPTIONS: Dictionary = {
 	SkillLibrary.FIREBALL: "Поджигающий шар огня со взрывом по площади",
-	SkillLibrary.FIRE_BIND: "1 с невидимости + огненные путы вокруг игрока",
+	SkillLibrary.FIRE_BIND: "1 с огненного щита-пузыря + путы (+15% радиус/ур.)",
 	SkillLibrary.ICE_SLASH: "Широкий ледяной взмах на 3 клетки с обморожением",
 	SkillLibrary.ICE_LANCE: "Стремительный рывок-копьё с отскоком при ударе",
 	SkillLibrary.WIND_DASH: "Рывок на 4 клетки сквозь врагов + 1 с неуязвимости",

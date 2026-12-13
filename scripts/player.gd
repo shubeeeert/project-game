@@ -894,17 +894,51 @@ func grant_invincibility(duration: float) -> void:
 		health.grant_invincibility(duration)
 
 
-## «Огненные путы»: игрок на время исчезает и становится неуязвимым.
-func start_invisibility(duration: float) -> void:
+const FIRE_BUBBLE_SHIELD_TEX: Texture2D = preload("res://sprites/vfx/fire_bubble_shield.png")
+
+## «Огненные путы»: игрок остаётся видимым, укрываясь анимированным огненным
+## щитом-пузырём, и становится неуязвимым на время действия эффекта.
+func start_fire_shield(duration: float) -> void:
 	if is_dead or is_falling:
 		return
 	grant_invincibility(duration)
+	modulate.a = 1.0
 	if _invisibility_tween != null and _invisibility_tween.is_valid():
 		_invisibility_tween.kill()
+	var old_shield := get_node_or_null("FireBubbleShield")
+	if old_shield != null:
+		old_shield.queue_free()
+	var shield := Sprite2D.new()
+	shield.name = "FireBubbleShield"
+	shield.texture = FIRE_BUBBLE_SHIELD_TEX
+	shield.hframes = 4
+	shield.frame = 0
+	shield.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	shield.z_index = 12
+	shield.scale = Vector2(0.45, 0.45)
+	shield.modulate = Color(1.0, 1.0, 1.0, 0.95)
+	add_child(shield)
+
+	var frame_count := maxi(4, int(round(duration / 0.1)))
+	var step := maxf(0.04, duration / float(frame_count))
 	_invisibility_tween = create_tween()
-	_invisibility_tween.tween_property(self, "modulate:a", 0.0, 0.08)
-	_invisibility_tween.tween_interval(maxf(0.0, duration - 0.16))
-	_invisibility_tween.tween_property(self, "modulate:a", 1.0, 0.08)
+	_invisibility_tween.tween_property(shield, "scale", Vector2(1.22, 1.22), 0.09) \
+		.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	for i in range(frame_count):
+		_invisibility_tween.tween_callback(func():
+			if is_instance_valid(shield):
+				shield.frame = i % 4
+		)
+		_invisibility_tween.tween_interval(step)
+	_invisibility_tween.tween_property(shield, "modulate:a", 0.0, 0.10)
+	_invisibility_tween.tween_callback(func():
+		if is_instance_valid(shield):
+			shield.queue_free()
+	)
+
+
+func start_invisibility(duration: float) -> void:
+	start_fire_shield(duration)
 
 
 func start_dash(direction: Vector2, distance: float, duration: float,
