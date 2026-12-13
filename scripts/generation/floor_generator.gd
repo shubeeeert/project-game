@@ -103,6 +103,15 @@ func generate(request: Dictionary) -> Dictionary:
 # ============================================================
 # ОДНА ПОПЫТКА
 # ============================================================
+static func biome_for_floor(floor_index: int) -> String:
+	match ((maxi(1, floor_index) - 1) % 3) + 1:
+		2:
+			return "motherboard"
+		3:
+			return "desktop"
+		_:
+			return "basement"
+
 func _generate_once(seed_value: int, floor_index: int, tuning: Dictionary, rng: RefCounted, request: Dictionary) -> Dictionary:
 	var floor_data: Dictionary = macro.generate({
 		"rng": rng.fork("macro"),
@@ -111,7 +120,7 @@ func _generate_once(seed_value: int, floor_index: int, tuning: Dictionary, rng: 
 		"tuning": tuning,
 		"config": config
 	})
-	floor_data["biome_id"] = String(request.get("biome_id", floor_data.get("biome_id", "basement")))
+	floor_data["biome_id"] = String(request.get("biome_id", biome_for_floor(floor_index)))
 
 	Roles.assign(floor_data, config, tuning, rng.fork("roles"))
 	# Форма назначается до дверей: дверная клетка зависит от занятых блоков
@@ -139,7 +148,9 @@ func _populate_floor(floor_data: Dictionary, tuning: Dictionary, rng: RefCounted
 		if not floor_data["rooms"].has(room_id):
 			continue
 		var room: Dictionary = floor_data["rooms"][room_id]
-		room["floor_index"] = int(floor_data.get("floor_index", 1))
+		var fi := int(floor_data.get("floor_index", 1))
+		room["floor_index"] = fi
+		room["biome_id"] = String(floor_data.get("biome_id", biome_for_floor(fi)))
 		room["difficulty"] = target_difficulty
 		var template = TemplateSelector.select(
 			repository,
@@ -190,7 +201,7 @@ func _build_fallback(seed_value: int, floor_index: int, tuning: Dictionary, rng:
 	var side_count := 5
 	var line_length: int = clampi(min_rooms - side_count, 4, max_rooms - side_count)
 	var floor_data := Types.make_floor(seed_value, floor_index)
-	floor_data["biome_id"] = String(request.get("biome_id", "basement"))
+	floor_data["biome_id"] = String(request.get("biome_id", biome_for_floor(floor_index)))
 	var rooms: Dictionary = {}
 	var edges: Array = []
 	var previous := ""

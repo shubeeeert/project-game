@@ -83,6 +83,8 @@ static func _room_payload(room: Dictionary) -> Dictionary:
 		"type": scene_type_for(String(room.get("type", "NORMAL"))),
 		"domain_type": String(room.get("type", "NORMAL")),
 		"room_id": String(room.get("id", "")),
+		"floor_index": int(room.get("floor_index", 1)),
+		"biome_id": String(room.get("biome_id", "basement")),
 		"template_id": String(room.get("template_id", "")),
 		"visited": false,
 		"doors": doors,
@@ -174,7 +176,12 @@ static func _enemies(room: Dictionary) -> Array:
 	var result: Array = []
 	for entry in room.get("entities", []):
 		var kind := String(entry.get("kind", ""))
-		if not kind in ["enemy", "elite", "fast", "miniboss", "boss", "normal", "shooting", "jumping", "chaotic", "bomber", "healer", "charger", "summoner", "spinner"]:
+		if not kind in [
+			"enemy", "elite", "fast", "miniboss", "boss", "normal",
+			"shooting", "jumping", "chaotic", "bomber", "healer", "charger", "summoner", "spinner",
+			"capacitor_enemy", "resistor_enemy", "diode_enemy", "transistor_enemy", "overclock_enemy",
+			"cursor_enemy", "popup_enemy", "folder_enemy", "antivirus_enemy", "trojan_enemy"
+		]:
 			continue
 		var cell_value := _to_grid_cell(room, entry.get("cell", Types.cell(0, 0)))
 		if cell_value == Vector2i(-1, -1):
@@ -192,15 +199,29 @@ static func _obstacles(room: Dictionary) -> Array:
 	var result: Array = []
 	var seen: Dictionary = {}
 	var tiles: Array = room.get("interior", {}).get("tiles", [])
+	var obstacle_kinds: Dictionary = room.get("obstacle_kinds", {})
+	var biome := String(room.get("biome_id", "basement"))
 	for y in range(tiles.size()):
 		for x in range(tiles[y].size()):
 			var tile := int(tiles[y][x])
 			var obstacle_type := ""
+			var kind_key := "%d:%d" % [x, y]
+			var override_kind := String(obstacle_kinds.get(kind_key, ""))
 			match tile:
 				Types.TILE_OBSTACLE:
-					obstacle_type = "rock"
+					if biome == "motherboard" and override_kind == "capacitor":
+						obstacle_type = "capacitor"
+					elif biome == "desktop" and override_kind == "firewall":
+						obstacle_type = "firewall"
+					else:
+						obstacle_type = "rock"
 				Types.TILE_SPIKE:
-					obstacle_type = "spike"
+					if biome == "motherboard" and override_kind == "bus_conduit":
+						obstacle_type = "bus_conduit"
+					elif biome == "desktop" and override_kind == "glitch_tile":
+						obstacle_type = "glitch_tile"
+					else:
+						obstacle_type = "spike"
 				Types.TILE_PIT:
 					obstacle_type = "pit"
 			if obstacle_type == "":
@@ -232,7 +253,11 @@ static func _enemy_type(entry: Dictionary) -> String:
 		return "boss"
 	if kind in ["miniboss", "elite"]:
 		return "elite"
-	if kind in ["shooting", "jumping", "chaotic", "bomber", "healer", "charger", "summoner", "spinner"]:
+	if kind in [
+		"shooting", "jumping", "chaotic", "bomber", "healer", "charger", "summoner", "spinner",
+		"capacitor_enemy", "resistor_enemy", "diode_enemy", "transistor_enemy", "overclock_enemy",
+		"cursor_enemy", "popup_enemy", "folder_enemy", "antivirus_enemy", "trojan_enemy"
+	]:
 		return kind
 	var tags: Array = entry.get("tags", [])
 	if tags.has("fast") or String(entry.get("type", "")) in ["bat", "charger"]:

@@ -93,7 +93,40 @@ static func apply(grid: Array, room: Dictionary, block_targets: Array, rng: RefC
 
 	var repairs := _repair_connectivity(grid, room, protected)
 	stats["repairs"] = repairs
+	_prune_obstacle_kinds(grid, room)
 	return stats
+
+static func _theme_index(room: Dictionary) -> int:
+	var biome := String(room.get("biome_id", ""))
+	if biome == "motherboard":
+		return 2
+	if biome == "desktop":
+		return 3
+	if biome == "basement":
+		return 1
+	var fi := int(room.get("floor_index", 1))
+	return ((maxi(1, fi) - 1) % 3) + 1
+
+static func _prune_obstacle_kinds(grid: Array, room: Dictionary) -> void:
+	if not room.has("obstacle_kinds") or not (room["obstacle_kinds"] is Dictionary):
+		return
+	var kinds: Dictionary = room["obstacle_kinds"]
+	var to_remove: Array = []
+	for key in kinds.keys():
+		var parts: PackedStringArray = String(key).split(":")
+		if parts.size() != 2:
+			to_remove.append(key)
+			continue
+		var x := int(parts[0])
+		var y := int(parts[1])
+		if y < 0 or y >= grid.size() or x < 0 or x >= grid[y].size():
+			to_remove.append(key)
+			continue
+		var tile := int(grid[y][x])
+		if tile != Types.TILE_OBSTACLE and tile != Types.TILE_SPIKE:
+			to_remove.append(key)
+	for key in to_remove:
+		kinds.erase(key)
 
 # ============================================================
 # ОДИН БЛОК
@@ -116,11 +149,20 @@ static func _fill_block(grid: Array, room: Dictionary, block: Dictionary, protec
 	var available := _block_candidates(grid, room, bx, by, protected, occupied)
 	if available.is_empty():
 		return result
+	var theme := _theme_index(room)
+	if theme >= 2 and not room.has("obstacle_kinds"):
+		room["obstacle_kinds"] = {}
+	var obstacle_kinds: Dictionary = room.get("obstacle_kinds", {})
 	# Небольшой детерминированный разброс: иногда чуть меньше, иногда чуть больше.
 	var jitter := 0
 	if class_index > 0:
 		jitter = rng.next_int(-1, 1)
 	target = clampi(target + jitter, 0, available.size())
+	var hazard_chance := HAZARD_CHANCE
+	if theme == 2:
+		hazard_chance = 0.24
+	elif theme == 3:
+		hazard_chance = 0.26
 	var placed := 0
 	var guard := 0
 	while placed < target and guard < target * 6 + 8 and not available.is_empty():
@@ -128,21 +170,98 @@ static func _fill_block(grid: Array, room: Dictionary, block: Dictionary, protec
 		var seed_index: int = rng.next_int(0, available.size() - 1)
 		var seed: Vector2i = available[seed_index]
 		var cluster_size := mini(target - placed, 1 + rng.next_int(2, 4))
-		var cluster := _grow_cluster(grid, room, bx, by, seed, cluster_size, protected, occupied, rng)
+		var cluster: Array = []
+		if theme == 2 and rng.next_float() < 0.68:
+			# Материнская плата: прямые шины питания и ряды микросхем/конденсаторов.
+			cluster = _grow_bus_line(grid, bx, by, seed, cluster_size, protected, occupied, rng)
+		elif theme == 3 and rng.next_float() < 0.68:
+			# Рабочий стол: компактные оконные блоки 2x2 и симметричные иконки.
+			cluster = _grow_window_block(grid, bx, by, seed, cluster_size, protected, occupied, rng)
+		else:
+			cluster = _grow_cluster(grid, room, bx, by, seed, cluster_size, protected, occupied, rng)
 		if cluster.is_empty():
 			available.remove_at(seed_index)
 			continue
+		var is_hazard_strip := rng.next_float() < hazard_chance
+		var use_exclusive := theme >= 2 and rng.next_float() < 0.52
 		for cell in cluster:
 			occupied[_key(cell.x, cell.y)] = true
 			available.erase(cell)
-			if rng.next_float() < HAZARD_CHANCE:
-				grid[cell.y][cell.x] = Types.TILE_SPIKE if rng.next_float() < 0.5 else Types.TILE_PIT
+			var cell_key := "%d:%d" % [cell.x, cell.y]
+			var cell_hazard := is_hazard_strip if theme >= 2 else (rng.next_float() < hazard_chance)
+			if cell_hazard:
+				if theme == 2 and use_exclusive:
+					grid[cell.y][cell.x] = Types.TILE_SPIKE
+					obstacle_kinds[cell_key] = "bus_conduit"
+				elif theme == 3 and use_exclusive:
+					grid[cell.y][cell.x] = Types.TILE_SPIKE
+					obstacle_kinds[cell_key] = "glitch_tile"
+				else:
+					grid[cell.y][cell.x] = Types.TILE_SPIKE if rng.next_float() < 0.5 else Types.TILE_PIT
 				result["hazards"] = int(result["hazards"]) + 1
 			else:
 				grid[cell.y][cell.x] = Types.TILE_OBSTACLE
+				if theme == 2 and (use_exclusive or rng.next_float() < 0.42):
+					obstacle_kinds[cell_key] = "capacitor"
+				elif theme == 3 and (use_exclusive or rng.next_float() < 0.42):
+					obstacle_kinds[cell_key] = "firewall"
 				result["obstacles"] = int(result["obstacles"]) + 1
 			placed += 1
+	if theme >= 2:
+		room["obstacle_kinds"] = obstacle_kinds
 	return result
+
+## Этаж 2 («Материнская плата»): прямая горизонтальная или вертикальная линия
+## дорожек/конденсаторов вдоль шин платы.
+static func _grow_bus_line(grid: Array, bx: int, by: int, seed: Vector2i, size: int, protected: Dictionary, occupied: Dictionary, rng: RefCounted) -> Array:
+	var x0 := bx * RoomShape.BLOCK_WIDTH + 1
+	var x1 := bx * RoomShape.BLOCK_WIDTH + RoomShape.BLOCK_WIDTH - 2
+	var y0 := by * RoomShape.BLOCK_HEIGHT + 1
+	var y1 := by * RoomShape.BLOCK_HEIGHT + RoomShape.BLOCK_HEIGHT - 2
+	var horizontal: bool = rng.next_float() < 0.62
+	var dir: Vector2i = Vector2i(1, 0) if horizontal else Vector2i(0, 1)
+	if rng.next_float() < 0.5:
+		dir = -dir
+	var cluster: Array = [seed]
+	var cur := seed
+	for _step in range(size - 1):
+		var next := cur + dir
+		if next.x < x0 or next.x > x1 or next.y < y0 or next.y > y1:
+			break
+		if int(grid[next.y][next.x]) != Types.TILE_FLOOR:
+			break
+		if protected.has(_key(next.x, next.y)) or occupied.has(_key(next.x, next.y)):
+			break
+		cluster.append(next)
+		cur = next
+	return cluster
+
+## Этаж 3 («Рабочий стол»): прямоугольные блоки окон 2x2 или пары иконок.
+static func _grow_window_block(grid: Array, bx: int, by: int, seed: Vector2i, size: int, protected: Dictionary, occupied: Dictionary, rng: RefCounted) -> Array:
+	var x0 := bx * RoomShape.BLOCK_WIDTH + 1
+	var x1 := bx * RoomShape.BLOCK_WIDTH + RoomShape.BLOCK_WIDTH - 2
+	var y0 := by * RoomShape.BLOCK_HEIGHT + 1
+	var y1 := by * RoomShape.BLOCK_HEIGHT + RoomShape.BLOCK_HEIGHT - 2
+	var cluster: Array = [seed]
+	var dx_sign := 1 if rng.next_float() < 0.5 else -1
+	var dy_sign := 1 if rng.next_float() < 0.5 else -1
+	var offsets := [
+		Vector2i(dx_sign, 0),
+		Vector2i(0, dy_sign),
+		Vector2i(dx_sign, dy_sign)
+	]
+	for off in offsets:
+		if cluster.size() >= size:
+			break
+		var next: Vector2i = seed + off
+		if next.x < x0 or next.x > x1 or next.y < y0 or next.y > y1:
+			continue
+		if int(grid[next.y][next.x]) != Types.TILE_FLOOR:
+			continue
+		if protected.has(_key(next.x, next.y)) or occupied.has(_key(next.x, next.y)):
+			continue
+		cluster.append(next)
+	return cluster
 
 static func _block_candidates(grid: Array, room: Dictionary, bx: int, by: int, protected: Dictionary, occupied: Dictionary) -> Array:
 	var result: Array = []

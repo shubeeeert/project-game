@@ -7,8 +7,10 @@ const WALL_THICKNESS: float = 16.0
 const DOOR_WIDTH: float = 64.0
 const DOOR_DEPTH: float = 32.0
 
-# ⭐ ВИЗУАЛ — тёмная кибер-палитра
+# ⭐ ВИЗУАЛ — палитры этажей (1 — Подвал, 2 — Материнская плата, 3 — Рабочий стол)
 const FLOOR_COLOR: Color = Color(0.016, 0.070, 0.102)
+const FLOOR_COLOR_F2: Color = Color(0.024, 0.088, 0.052)
+const FLOOR_COLOR_F3: Color = Color(0.032, 0.068, 0.145)
 const WALL_COLOR: Color = Color(0.020, 0.086, 0.125)
 const DOOR_OPEN_COLOR: Color = Color(0.10, 0.85, 0.55, 0.45)
 const DOOR_CLOSED_COLOR: Color = Color(0.95, 0.18, 0.28, 0.80)
@@ -18,6 +20,23 @@ const RoomFeature = preload("res://scripts/room_feature.gd")
 const RoomShape = preload("res://scripts/generation/core/room_shape.gd")
 const FLOOR_TEXTURE: Texture2D = preload("res://sprites/cyber_floor.png")
 const WALL_TEXTURE: Texture2D = preload("res://sprites/cyber_wall.png")
+const FLOOR_TEXTURE_F2: Texture2D = preload("res://sprites/cyber_floor_f2.png")
+const WALL_TEXTURE_F2: Texture2D = preload("res://sprites/cyber_wall_f2.png")
+const FLOOR_TEXTURE_F3: Texture2D = preload("res://sprites/cyber_floor_f3.png")
+const WALL_TEXTURE_F3: Texture2D = preload("res://sprites/cyber_wall_f3.png")
+
+const THEMED_OBSTACLE_TEXTURES: Dictionary = {
+	2: {
+		"rock": preload("res://sprites/rock_f2.png"),
+		"pit": preload("res://sprites/pit_f2.png"),
+		"spike": preload("res://sprites/spike_f2.png"),
+	},
+	3: {
+		"rock": preload("res://sprites/rock_f3.png"),
+		"pit": preload("res://sprites/pit_f3.png"),
+		"spike": preload("res://sprites/spike_f3.png"),
+	},
+}
 
 # ⭐ ФИЗИЧЕСКИЕ СЛОИ
 ## Слой 8 зарезервирован за телами врагов. Стены, дверные блокеры и
@@ -81,7 +100,11 @@ var _shape_data: Dictionary = {}
 var obstacle_scenes: Dictionary = {
 	"rock": preload("res://scenes/obstacles/rock.tscn"),
 	"spike": preload("res://scenes/obstacles/spike.tscn"),
-	"pit": preload("res://scenes/obstacles/pit.tscn")
+	"pit": preload("res://scenes/obstacles/pit.tscn"),
+	"capacitor": preload("res://scenes/obstacles/capacitor.tscn"),
+	"bus_conduit": preload("res://scenes/obstacles/bus_conduit.tscn"),
+	"firewall": preload("res://scenes/obstacles/firewall.tscn"),
+	"glitch_tile": preload("res://scenes/obstacles/glitch_tile.tscn")
 }
 
 var enemy_scenes: Dictionary = {
@@ -95,7 +118,17 @@ var enemy_scenes: Dictionary = {
 	"healer": preload("res://scenes/enemies/HealerEnemy.tscn"),
 	"charger": preload("res://scenes/enemies/ChargerEnemy.tscn"),
 	"summoner": preload("res://scenes/enemies/SummonerEnemy.tscn"),
-	"spinner": preload("res://scenes/enemies/SpinnerEnemy.tscn")
+	"spinner": preload("res://scenes/enemies/SpinnerEnemy.tscn"),
+	"capacitor_enemy": preload("res://scenes/enemies/CapacitorEnemy.tscn"),
+	"resistor_enemy": preload("res://scenes/enemies/ResistorEnemy.tscn"),
+	"diode_enemy": preload("res://scenes/enemies/DiodeEnemy.tscn"),
+	"transistor_enemy": preload("res://scenes/enemies/TransistorEnemy.tscn"),
+	"overclock_enemy": preload("res://scenes/enemies/OverclockEnemy.tscn"),
+	"cursor_enemy": preload("res://scenes/enemies/CursorEnemy.tscn"),
+	"popup_enemy": preload("res://scenes/enemies/PopupEnemy.tscn"),
+	"folder_enemy": preload("res://scenes/enemies/FolderEnemy.tscn"),
+	"antivirus_enemy": preload("res://scenes/enemies/AntivirusEnemy.tscn"),
+	"trojan_enemy": preload("res://scenes/enemies/TrojanEnemy.tscn")
 }
 
 ## Босс выбирается по номеру этажа: 1 — Блёб, 2 — Раствор, 3 — Микросхема.
@@ -166,6 +199,44 @@ func _open_doors_delayed() -> void:
 			return
 	open_doors()
 
+func _theme_index() -> int:
+	var biome := String(room_data.get("biome_id", ""))
+	if biome == "motherboard":
+		return 2
+	if biome == "desktop":
+		return 3
+	if biome == "basement":
+		return 1
+	var fi := int(room_data.get("floor_index", MapGenerator.floor_index if MapGenerator != null else 1))
+	return ((maxi(1, fi) - 1) % 3) + 1
+
+func _floor_texture_for_theme() -> Texture2D:
+	match _theme_index():
+		2:
+			return FLOOR_TEXTURE_F2
+		3:
+			return FLOOR_TEXTURE_F3
+		_:
+			return FLOOR_TEXTURE
+
+func _wall_texture_for_theme() -> Texture2D:
+	match _theme_index():
+		2:
+			return WALL_TEXTURE_F2
+		3:
+			return WALL_TEXTURE_F3
+		_:
+			return WALL_TEXTURE
+
+func _floor_color_for_theme() -> Color:
+	match _theme_index():
+		2:
+			return FLOOR_COLOR_F2
+		3:
+			return FLOOR_COLOR_F3
+		_:
+			return FLOOR_COLOR
+
 # ============================================
 # ПОЛ
 # ============================================
@@ -173,7 +244,7 @@ func _setup_floor() -> void:
 	if floor is ColorRect:
 		floor.size = Vector2(room_width, room_height)
 		floor.position = Vector2(-room_width / 2, -room_height / 2)
-		floor.color = FLOOR_COLOR
+		floor.color = _floor_color_for_theme()
 	elif floor is Sprite2D and floor.texture:
 		var tex_size = floor.texture.get_size()
 		floor.scale = Vector2(room_width / tex_size.x, room_height / tex_size.y)
@@ -192,7 +263,7 @@ func _setup_floor() -> void:
 		floor_texture.name = "FloorTexture"
 		floor_texture.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		add_child(floor_texture)
-	floor_texture.texture = FLOOR_TEXTURE
+	floor_texture.texture = _floor_texture_for_theme()
 	floor_texture.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
 	floor_texture.stretch_mode = TextureRect.STRETCH_TILE
 	floor_texture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -610,11 +681,13 @@ func _create_wall_segment(parent: Node2D, center: Vector2, size: Vector2) -> voi
 	segment.position = center
 	parent.add_child(segment)
 	
+	var wall_tex := _wall_texture_for_theme()
 	var visual := Sprite2D.new()
-	visual.texture = WALL_TEXTURE
+	visual.texture = wall_tex
+	visual.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	visual.centered = true
 	visual.position = Vector2.ZERO
-	var tex_size: Vector2 = WALL_TEXTURE.get_size()
+	var tex_size: Vector2 = wall_tex.get_size()
 	visual.scale = Vector2(size.x / tex_size.x, size.y / tex_size.y)
 	segment.add_child(visual)
 	
@@ -978,6 +1051,13 @@ func _spawn_obstacle(type: String, position: Vector2) -> void:
 	
 	var scene = obstacle_scenes[type]
 	var obstacle = scene.instantiate()
+	var theme := _theme_index()
+	if THEMED_OBSTACLE_TEXTURES.has(theme):
+		var overrides: Dictionary = THEMED_OBSTACLE_TEXTURES[theme]
+		if overrides.has(type):
+			var sp := obstacle.get_node_or_null("Sprite2D") as Sprite2D
+			if sp != null:
+				sp.texture = overrides[type]
 	obstacle.global_position = position
 	obstacle_container.add_child(obstacle)
 
