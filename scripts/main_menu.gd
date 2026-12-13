@@ -133,23 +133,36 @@ func _build_settings_panel() -> PanelContainer:
 
 	box.add_child(_make_title("Настройки", 32))
 
-	# Громкость
-	var vol_label = Label.new()
-	vol_label.text = "Громкость"
-	vol_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	vol_label.add_theme_font_size_override("font_size", font_size)
-	vol_label.add_theme_color_override("font_color", COLOR_TEXT)
-	box.add_child(vol_label)
+	# Настройки звука (6 каналов, сохраняются в user://audio_settings.cfg)
+	var sm := get_node_or_null("/root/SoundManager")
+	var channels: Array = sm.VOLUME_CHANNELS if sm != null else [
+		{"id": "master", "label": "Общая громкость"},
+		{"id": "sfx", "label": "Звуковые эффекты"},
+		{"id": "enemies", "label": "Враги"},
+		{"id": "player", "label": "Игрок"},
+		{"id": "ui", "label": "Интерфейс (UI)"},
+		{"id": "ambient", "label": "Окружение (двери)"},
+	]
+	for ch in channels:
+		var ch_id := String(ch["id"])
+		var ch_label := String(ch["label"])
+		var cur_val: float = sm.get_volume(ch_id) if sm != null else db_to_linear(AudioServer.get_bus_volume_db(0))
+		var vol_label := Label.new()
+		vol_label.text = "%s: %d%%" % [ch_label, int(round(cur_val * 100.0))]
+		vol_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		vol_label.add_theme_font_size_override("font_size", 15)
+		vol_label.add_theme_color_override("font_color", COLOR_TEXT)
+		box.add_child(vol_label)
 
-	var slider = HSlider.new()
-	slider.min_value = 0.0
-	slider.max_value = 1.0
-	slider.step = 0.01
-	slider.value = db_to_linear(AudioServer.get_bus_volume_db(0))
-	slider.custom_minimum_size = Vector2(360, 28)
-	slider.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	slider.value_changed.connect(_on_volume_changed)
-	box.add_child(slider)
+		var slider := HSlider.new()
+		slider.min_value = 0.0
+		slider.max_value = 1.0
+		slider.step = 0.01
+		slider.value = cur_val
+		slider.custom_minimum_size = Vector2(360, 20)
+		slider.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		slider.value_changed.connect(_on_channel_volume_changed.bind(ch_id, ch_label, vol_label))
+		box.add_child(slider)
 
 	# Полный экран
 	var fs = CheckBox.new()
@@ -570,8 +583,22 @@ func _on_lobby_button_gui_input(event: InputEvent, ip: String, port: int) -> voi
 			_connect_to_lobby(ip, port)
 
 func _on_volume_changed(value: float) -> void:
-	AudioServer.set_bus_volume_db(0, linear_to_db(value))
-	AudioServer.set_bus_mute(0, value <= 0.001)
+	var sm := get_node_or_null("/root/SoundManager")
+	if sm != null and sm.has_method("set_volume"):
+		sm.set_volume("master", value)
+	else:
+		AudioServer.set_bus_volume_db(0, linear_to_db(value))
+		AudioServer.set_bus_mute(0, value <= 0.001)
+
+func _on_channel_volume_changed(value: float, channel_id: String, label_prefix: String, label: Label) -> void:
+	if label != null:
+		label.text = "%s: %d%%" % [label_prefix, int(round(value * 100.0))]
+	var sm := get_node_or_null("/root/SoundManager")
+	if sm != null and sm.has_method("set_volume"):
+		sm.set_volume(channel_id, value)
+	elif channel_id == "master":
+		AudioServer.set_bus_volume_db(0, linear_to_db(value))
+		AudioServer.set_bus_mute(0, value <= 0.001)
 
 func _on_fullscreen_toggled(enabled: bool) -> void:
 	if enabled:
