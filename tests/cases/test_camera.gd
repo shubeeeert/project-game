@@ -27,12 +27,12 @@ func _test_fixed_zoom() -> void:
 	assert_true(is_equal_approx(zoom.x, zoom.y),
 		"camera zoom must stay uniform")
 	var visible := VIEWPORT / zoom
-	assert_true(is_equal_approx(visible.y, NORMAL_SIZE.y),
-		"camera frame must be exactly as tall as a normal room")
+	assert_true(is_equal_approx(visible.y, GameCamera.BOARD_HEIGHT) and visible.y >= NORMAL_SIZE.y + 96.0,
+		"camera frame must be tall enough for the HUD and doorways")
 	assert_gt(visible.x, NORMAL_SIZE.x,
 		"a normal room must fit in the camera horizontally")
-	assert_true(is_equal_approx(GameCamera.ZOOM.y, VIEWPORT.y / NORMAL_SIZE.y),
-		"base zoom must make a normal room fill the frame vertically")
+	assert_true(is_equal_approx(GameCamera.ZOOM.y, VIEWPORT.y / GameCamera.BOARD_HEIGHT),
+		"base zoom must reserve HUD space")
 	assert_eq(GameCamera.zoom_for_viewport(VIEWPORT), zoom,
 		"every room must use the same viewport zoom")
 
@@ -55,7 +55,7 @@ func _test_normal_room_is_static() -> void:
 func _test_follow_centers_player() -> void:
 	var zoom := _zoom()
 	var visible := VIEWPORT / zoom
-	var player: Vector2 = CENTER + Vector2(180.0, -120.0)
+	var player: Vector2 = CENTER + Vector2(130.0, -120.0)
 	var target := GameCamera.solve_follow_target(
 		player, CENTER, BIG_SIZE, VIEWPORT, zoom.x)
 	assert_eq(target, player,

@@ -1,7 +1,7 @@
 [gd_scene format=3 uid="uid://xgebrkvus2nn"]
 
-[ext_resource type="Script" uid="uid://cb07g36w5rh5e" path="res://obstacle.gd" id="1_pit"]
-[ext_resource type="Texture2D" uid="uid://bonkxrvflstdi" path="res://sprites/pit_cyber.png" id="2_pit"]
+[ext_resource type="Script" path="res://obstacle.gd" id="1_pit"]
+[ext_resource type="Texture2D" path="res://sprites/abyss/frames/pit_cyber.png" id="2_pit"]
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_trigger"]
 size = Vector2(56, 56)

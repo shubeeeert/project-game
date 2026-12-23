@@ -1,7 +1,7 @@
 [gd_scene format=3 uid="uid://cvircsf4xav3e"]
 
-[ext_resource type="Script" uid="uid://cb07g36w5rh5e" path="res://obstacle.gd" id="1_spike"]
-[ext_resource type="Texture2D" uid="uid://nad02i200475" path="res://sprites/spike_cyber.png" id="2_spike"]
+[ext_resource type="Script" path="res://obstacle.gd" id="1_spike"]
+[ext_resource type="Texture2D" path="res://sprites/abyss/frames/spike_cyber.png" id="2_spike"]
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_trigger"]
 size = Vector2(56, 56)

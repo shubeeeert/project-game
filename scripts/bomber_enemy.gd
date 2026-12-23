@@ -63,6 +63,15 @@ func _physics_process(delta: float) -> void:
 	if sprite != null and absf(velocity.x) > 8.0:
 		sprite.flip_h = (velocity.x < 0.0)
 
+func network_cue() -> Variant:
+	return Vector2(_fuse_left,_pulse) if _fuse_left >= 0.0 and not _exploded else null
+
+func _read_cue(cue: Variant) -> void:
+	_fuse_left = cue.x if cue != null else -1.0
+	if cue != null:
+		_pulse = cue.y
+	queue_redraw()
+
 func _draw() -> void:
 	if _fuse_left < 0.0 or _exploded:
 		return
@@ -81,7 +90,7 @@ func _light_fuse() -> void:
 	queue_redraw()
 
 func _explode() -> void:
-	SoundManager.sfx(self, "explosion")
+	preload("res://scripts/audio_event.gd").sfx(self, "explosion")
 	if _exploded:
 		return
 	_exploded = true

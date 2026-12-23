@@ -1,7 +1,7 @@
 [gd_scene format=3 uid="uid://di4yl6i4k3ym1"]
 
 [ext_resource type="Script" uid="uid://ejm32sft6ixf" path="res://scripts/trojan_enemy.gd" id="1_yagjn"]
-[ext_resource type="Texture2D" uid="uid://bdukej7dl85ap" path="res://sprites/trojan_enemy.png" id="2_4at40"]
+[ext_resource type="Texture2D" path="res://sprites/abyss/frames/trojan_enemy.png" id="2_4at40"]
 [ext_resource type="Script" uid="uid://ddjw7nvxtwnlj" path="res://scripts/health_component.gd" id="3_sigrc"]
 [ext_resource type="Script" uid="uid://c7hm4pvppxsbc" path="res://scripts/hurtbox_component.gd" id="4_fa7u8"]
 [ext_resource type="Script" uid="uid://3u7fi4sjs8no" path="res://scripts/hitbox_component.gd" id="5_ojama"]

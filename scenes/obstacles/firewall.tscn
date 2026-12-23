@@ -1,7 +1,7 @@
 [gd_scene format=3 uid="uid://xl5ogibvv2fd"]
 
 [ext_resource type="Script" uid="uid://nv7kevv6anqq" path="res://scripts/obstacles/firewall_obstacle.gd" id="1_a54w2"]
-[ext_resource type="Texture2D" uid="uid://5rsgbapid4w" path="res://sprites/firewall_f3.png" id="2_igs27"]
+[ext_resource type="Texture2D" path="res://sprites/abyss/frames/firewall_f3.png" id="2_igs27"]
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_27bys"]
 size = Vector2(64, 64)

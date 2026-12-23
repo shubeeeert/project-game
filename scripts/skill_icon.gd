@@ -29,21 +29,8 @@ func _draw() -> void:
 		_draw_star(center)
 
 func _draw_lock(center: Vector2) -> void:
-	var scale_factor: float = clampf(minf(size.x, size.y) / 64.0, 0.45, 1.6)
-	var body_size := Vector2(30.0, 23.0) * scale_factor
-	var body_pos := center - body_size * 0.5 + Vector2(0, 5.0 * scale_factor)
-	# Дуга замка.
-	draw_arc(center + Vector2(0, -4.0 * scale_factor), 11.0 * scale_factor,
-		PI, TAU, 20, lock_color, 4.0 * scale_factor, true)
-	# Корпус.
-	draw_rect(Rect2(body_pos, body_size), lock_color, true)
-	draw_rect(Rect2(body_pos, body_size), Color(0.1, 0.12, 0.16, 0.9), false, 2.0 * scale_factor)
-	# Замочная скважина.
-	draw_circle(center + Vector2(0, 6.0 * scale_factor), 3.2 * scale_factor,
-		Color(0.08, 0.1, 0.14, 1.0))
-	draw_rect(Rect2(center + Vector2(-1.4 * scale_factor, 6.0 * scale_factor),
-		Vector2(2.8 * scale_factor, 8.0 * scale_factor)),
-		Color(0.08, 0.1, 0.14, 1.0), true)
+	var extent := Vector2.ONE * minf(size.x,size.y)*.74
+	draw_texture_rect(preload("res://sprites/abyss/frames/lock.png"),Rect2(center-extent*.5,extent),false,lock_color)
 
 func _draw_star(center: Vector2) -> void:
 	var radius: float = minf(size.x, size.y) * 0.40

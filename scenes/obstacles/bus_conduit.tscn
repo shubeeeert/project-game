@@ -1,7 +1,7 @@
 [gd_scene format=3 uid="uid://d3p7tnum36ov7"]
 
 [ext_resource type="Script" uid="uid://d0td8073spkl2" path="res://scripts/obstacles/bus_conduit_obstacle.gd" id="1_f6kdt"]
-[ext_resource type="Texture2D" uid="uid://cj20s0tecra5p" path="res://sprites/bus_conduit_f2.png" id="2_pnr0m"]
+[ext_resource type="Texture2D" path="res://sprites/abyss/frames/bus_conduit_f2.png" id="2_pnr0m"]
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_0jdgs"]
 size = Vector2(56, 56)

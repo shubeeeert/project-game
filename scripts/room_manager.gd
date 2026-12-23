@@ -1,6 +1,8 @@
 extends Node
 
 # ⭐ СИГНАЛ ДЛЯ МИНИ-КАРТЫ
+var next_seed: int = 0
+
 signal room_changed(new_pos: Vector2i, room_type: String)
 
 const EndChoiceScreenScript = preload("res://scripts/end_choice_screen.gd")
@@ -181,30 +183,38 @@ func spawn_reward_chest(global_pos: Vector2) -> void:
 
 ## Единая награда за комнату, в которой были враги. roll позволяет тестам
 ## задавать результат детерминированно; в игре используется randf().
-func grant_room_clear_reward(pos: Vector2i, roll: float = -1.0) -> String:
+func grant_room_clear_reward(pos: Vector2i, roll: float = -1.0, flawless: bool = false) -> String:
 	if not MapGenerator.mark_room_rewarded(pos):
 		return ""
+	GameManager.clear_count += 1
+	var big: bool = MapGenerator.rooms.get(pos, {}).get("shape", "") == "big"
+	XPComponent.award(get_tree(), XPComponent.clear_base(big, flawless))
+	var prefix := ""
+	if flawless:
+		GameManager.flawless_count += 1
+		prefix = "Без урона  +%d   ·   " % GameManager.grant_coins(5)
+		preload("res://scripts/audio_event.gd").sfx(self, "coin")
 	var kind := GameManager.roll_room_clear_reward(roll)
 	match kind:
 		"chest":
 			if current_room != null and is_instance_valid(current_room):
 				spawn_reward_chest(current_room.to_global(Vector2.ZERO))
-			GameManager.show_message("Награда за комнату: сундук!")
+			GameManager.show_message(prefix + "Награда за комнату: сундук!")
 		"coins":
 			var amount := GameManager.grant_coins(40)
-			GameManager.show_message("Награда за комнату: +%d монет" % amount)
+			GameManager.show_message(prefix + "Награда за комнату: +%d монет" % amount)
 		"key":
 			GameManager.add_key()
-			GameManager.show_message("Награда за комнату: ключ!")
+			GameManager.show_message(prefix + "Награда за комнату: ключ!")
 		_:
-			GameManager.show_message("Комната зачищена.")
+			GameManager.show_message(prefix + "Комната зачищена.")
 	return kind
 
 ## Загрузить комнату.
 ## entry_direction — направление перехода (куда шёл игрок).
 func load_room(pos: Vector2i, entry_direction: String = "") -> void:
 	if room_container == null:
-		print("ERROR: room_container is null!")
+		push_warning("ERROR: room_container is null!")
 		return
 
 	# Стартовую комнату кладём в историю, чтобы было куда возвращаться.
@@ -222,19 +232,19 @@ func load_room(pos: Vector2i, entry_direction: String = "") -> void:
 
 func _load_room_internal(pos: Vector2i, spawn_side: String) -> void:
 	if room_container == null:
-		print("ERROR: room_container is null!")
+		push_warning("ERROR: room_container is null!")
 		return
 
 	# Данных нет — комнату не трогаем, иначе останемся с пустой сценой.
 	var room_data = MapGenerator.get_room_data(pos)
 	if room_data.is_empty():
-		print("ERROR: Room not found at ", pos)
+		push_warning("ERROR: Room not found at ", pos)
 		return
 
 	var room_type = room_data["type"]
 	var scene = room_scenes.get(room_type)
 	if not scene:
-		print("ERROR: No scene for room type: ", room_type)
+		push_warning("ERROR: No scene for room type: ", room_type)
 		return
 
 	# Старую комнату убираем из контейнера и освобождаем.
@@ -251,6 +261,14 @@ func _load_room_internal(pos: Vector2i, spawn_side: String) -> void:
 
 	current_room.room_position = pos
 	current_room.setup(room_data)
+	# Прямая загрузка арены или возврат по истории могут не иметь парного
+	# входа. На боевой карте центр иногда занят ловушкой или самим боссом.
+	var exits: Dictionary = room_data.get("doors",{})
+	if not exits.get(spawn_side,false) and (spawn_side != "" or room_data.get("domain_type","") in ["NORMAL","BOSS"]):
+		for candidate in ["up","right","down","left"]:
+			if exits.get(candidate,false):
+				spawn_side = candidate
+				break
 
 	current_room_pos = pos
 	current_entry_side = spawn_side
@@ -272,15 +290,28 @@ func _load_room_internal(pos: Vector2i, spawn_side: String) -> void:
 		_place_player(spawn_side)
 
 	room_changed.emit(pos, room_type)
+	if room_data.get("rest", false) and not MapGenerator.is_room_cleared(pos):
+		_rest_party(pos)
 
-	var domain_type := String(room_data.get("domain_type", ""))
-	print("=== LOADED ROOM: ", room_type, " at ", pos, " | Spawn side: ", spawn_side,
-		" | domain=", domain_type)
 
 	if not _network_applying_room:
 		var network := get_node_or_null("/root/NetworkManager")
 		if network != null and network.has_method("is_host") and network.is_host():
 			network.host_room_loaded(pos, spawn_side)
+
+# В тесном узле без безопасной клетки для врага группа может передохнуть.
+func _rest_party(pos: Vector2i) -> void:
+	MapGenerator.mark_room_cleared(pos)
+	GameManager.show_message("Узел восстановления   ·   +10% здоровья")
+	preload("res://scripts/audio_event.gd").sfx(self, "heal")
+	for member in get_tree().get_nodes_in_group("player"):
+		var hp := member.get_node_or_null("HealthComponent")
+		if hp == null or hp.is_dead():
+			continue
+		var amount := mini(ceili(hp.max_health * 0.1), hp.max_health - hp.current_health)
+		if not _network_applying_room:
+			hp.heal(amount)
+		SkillVisuals.heal_pulse(current_room, member.global_position, amount)
 
 ## Переносит контейнер с текущей комнатой в точку на карте.
 ## Камера привязана к контейнеру и «переезжает» вместе с ним.
@@ -299,19 +330,28 @@ func _place_player(side: String) -> void:
 	var players := get_tree().get_nodes_in_group("player")
 	if players.is_empty():
 		return
-	var spawn_pos: Vector2 = room_container.global_position
+	var spawn_pos: Vector2 = current_room.get_center_spawn_position()
 	if side != "":
 		spawn_pos = current_room.get_door_spawn_position(side)
 	# Порядок по сетевому id одинаков на хосте и клиенте, поэтому первый
 	# игрок на обоих экранах оказывается в одной и той же точке.
 	players.sort_custom(func(a, b):
 		return int(a.get("network_id")) < int(b.get("network_id")))
-	var toward_center := (room_container.global_position - spawn_pos).normalized()
+	# Угловой вход в L-комнате не всегда направлен к центру прямоугольника.
+	var inward: Vector2 = {"left":Vector2.RIGHT,"right":Vector2.LEFT,"up":Vector2.DOWN,"down":Vector2.UP}.get(side,Vector2.ZERO)
 	for i in range(players.size()):
 		var player = players[i]
 		if player == null or not is_instance_valid(player):
 			continue
-		player.global_position = spawn_pos + toward_center * (48.0 * i)
+		if player.has_method("cancel_dash"):
+			player.cancel_dash()
+		if side == "" and players.size() == 2:
+			player.global_position = spawn_pos + Vector2(26.0 if i == 1 else -26.0, 0)
+		else:
+			player.global_position = spawn_pos + inward * (48.0 * i)
+		player.set("_last_safe_position", player.global_position)
+		player.set("_net_has_target", false)
+		player.set("network_input", {})
 		if "velocity" in player:
 			player.velocity = Vector2.ZERO
 		if player.has_method("apply_knockback"):
@@ -334,7 +374,7 @@ func transition_to_room(direction: String) -> void:
 		return
 	# За дверью может не быть комнаты — тогда перехода не делаем.
 	if not MapGenerator.rooms.has(new_pos):
-		print("WARNING: no room at ", new_pos, " (", direction, ")")
+		push_warning("WARNING: no room at ", new_pos, " (", direction, ")")
 		return
 	var now_ms := Time.get_ticks_msec()
 	if now_ms - _last_transition_ms < 300:
@@ -357,7 +397,7 @@ func network_load_room(room_pos: Vector2i, spawn_side: String, floor_index: int,
 	if MapGenerator.floor_index != floor_index:
 		MapGenerator.go_to_floor(floor_index)
 	if not MapGenerator.rooms.has(room_pos):
-		print("WARNING: network room not found: ", room_pos)
+		push_warning("WARNING: network room not found: ", room_pos)
 		return
 	_network_applying_room = true
 	_load_room_internal(room_pos, spawn_side)
@@ -386,7 +426,7 @@ func reset_run() -> void:
 ## Игрок появляется у двери, через которую он вошёл в комнату с ямой.
 func return_to_previous_room() -> bool:
 	if room_history.is_empty():
-		print("WARNING: no previous room to return to")
+		push_warning("WARNING: no previous room to return to")
 		return false
 
 	var previous_pos: Vector2i = room_history.pop_back()
@@ -396,4 +436,5 @@ func return_to_previous_room() -> bool:
 
 func on_enemy_died() -> void:
 	if current_room and current_room.has_method("on_enemy_died"):
+		GameManager.kills += 1
 		current_room.on_enemy_died()

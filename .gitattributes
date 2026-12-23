@@ -1,3 +1,7 @@
 # Normalize EOL for all files that Git considers text files.
 * text=auto eol=lf
 ill[[:space:]]try.exe filter=lfs diff=lfs merge=lfs -text
+
+build/Abyss.exe filter=lfs diff=lfs merge=lfs -text
+build/Abyss.pck filter=lfs diff=lfs merge=lfs -text
+build/Abyss-Windows.zip filter=lfs diff=lfs merge=lfs -text

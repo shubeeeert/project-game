@@ -1,7 +1,7 @@
 [gd_scene format=3 uid="uid://dw50urnpaa8fp"]
 
 [ext_resource type="Script" uid="uid://bj3tmwi5g5ia2" path="res://scripts/cursor_enemy.gd" id="1_l2yj3"]
-[ext_resource type="Texture2D" uid="uid://bna186tvlxnqf" path="res://sprites/cursor_enemy.png" id="2_bhd6x"]
+[ext_resource type="Texture2D" path="res://sprites/abyss/frames/cursor_enemy.png" id="2_bhd6x"]
 [ext_resource type="Script" uid="uid://ddjw7nvxtwnlj" path="res://scripts/health_component.gd" id="3_5yaga"]
 [ext_resource type="Script" uid="uid://c7hm4pvppxsbc" path="res://scripts/hurtbox_component.gd" id="4_affm2"]
 [ext_resource type="Script" uid="uid://3u7fi4sjs8no" path="res://scripts/hitbox_component.gd" id="5_r83qp"]

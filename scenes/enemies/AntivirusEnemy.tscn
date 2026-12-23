@@ -1,7 +1,7 @@
 [gd_scene format=3 uid="uid://d1bc6pi6aykgl"]
 
 [ext_resource type="Script" uid="uid://c26p72ecwq65l" path="res://scripts/antivirus_enemy.gd" id="1_oem4f"]
-[ext_resource type="Texture2D" uid="uid://b35cfkxn4y84u" path="res://sprites/antivirus_enemy.png" id="2_uqi0d"]
+[ext_resource type="Texture2D" path="res://sprites/abyss/frames/antivirus_enemy.png" id="2_uqi0d"]
 [ext_resource type="Script" uid="uid://ddjw7nvxtwnlj" path="res://scripts/health_component.gd" id="3_yt0pd"]
 [ext_resource type="Script" uid="uid://c7hm4pvppxsbc" path="res://scripts/hurtbox_component.gd" id="4_ihx6f"]
 [ext_resource type="Script" uid="uid://3u7fi4sjs8no" path="res://scripts/hitbox_component.gd" id="5_j00gb"]

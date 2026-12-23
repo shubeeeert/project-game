@@ -83,7 +83,7 @@ func _physics_process(delta: float) -> void:
 		sprite.flip_h = (velocity.x < 0.0)
 
 func _summon_minions() -> void:
-	SoundManager.sfx(self, "skill_ice")
+	preload("res://scripts/audio_event.gd").sfx(self, "skill_ice")
 	_summon_timer = SUMMON_INTERVAL
 	var room := get_parent()
 	if room == null:

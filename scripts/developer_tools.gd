@@ -53,6 +53,8 @@ static var _loaded: bool = false
 
 ## Включены ли инструменты разработчика. При первом обращении читает конфиг.
 static func is_enabled() -> bool:
+	if not OS.is_debug_build():
+		return false
 	_ensure_loaded()
 	return _enabled
 

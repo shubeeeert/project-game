@@ -1,7 +1,7 @@
 [gd_scene format=3 uid="uid://dwov0pbikrvia"]
 
 [ext_resource type="Script" uid="uid://0dqxtt21txhm" path="res://scripts/resistor_enemy.gd" id="1_plgqg"]
-[ext_resource type="Texture2D" uid="uid://d4f0cv65wurxi" path="res://sprites/resistor_enemy.png" id="2_c5idx"]
+[ext_resource type="Texture2D" path="res://sprites/abyss/frames/resistor_enemy.png" id="2_c5idx"]
 [ext_resource type="Script" uid="uid://ddjw7nvxtwnlj" path="res://scripts/health_component.gd" id="3_w8rdr"]
 [ext_resource type="Script" uid="uid://c7hm4pvppxsbc" path="res://scripts/hurtbox_component.gd" id="4_8x3qh"]
 [ext_resource type="Script" uid="uid://3u7fi4sjs8no" path="res://scripts/hitbox_component.gd" id="5_vtqma"]

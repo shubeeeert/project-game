@@ -97,6 +97,8 @@ static func _room_payload(room: Dictionary) -> Dictionary:
 		"grid_width": grid_size.x,
 		"grid_height": grid_size.y,
 		"enemies": _enemies(room),
+		"rest": room.get("type") == "NORMAL" and room.get("entities", []).is_empty()
+			and room.get("ai_entities", {}).get("evaluations", -1) == 0,
 		"obstacles": _obstacles(room),
 		"items": _items(room),
 		"npcs": _npcs(room),
@@ -289,10 +291,4 @@ static func side_to_direction(side: String) -> String:
 	return ""
 
 static func scene_type_for(domain_type: String) -> String:
-	match domain_type:
-		"START":
-			return "start"
-		"BOSS":
-			return "boss"
-		_:
-			return "normal"
+	return preload("res://scripts/generation/engine/room_scene_bridge.gd").scene_type_for(domain_type)

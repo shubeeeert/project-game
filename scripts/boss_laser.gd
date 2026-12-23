@@ -2,7 +2,7 @@ extends HitboxComponent
 
 ## Лазер третьего босса с 32-битным плазменным спрайтом и искрами при каждом отскоке.
 
-const TEX_LASER: Texture2D = preload("res://sprites/vfx/boss_laser_beam.png")
+const TEX_LASER: Texture2D = preload("res://sprites/abyss/frames/boss_laser_beam.png")
 
 const BULLET_LAYER: int = 32
 const WALL_LAYER: int = 16 | 128

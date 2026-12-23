@@ -5,8 +5,8 @@ extends RefCounted
 ## Тень лежит на полу и не зависит от прыжков спрайта, а мягкое свечение
 ## добавляет контраст на тёмном кибер-фоне.
 
-const SHADOW_TEXTURE: Texture2D = preload("res://sprites/shadow.png")
-const GLOW_TEXTURE: Texture2D = preload("res://sprites/entity_glow.png")
+const SHADOW_TEXTURE: Texture2D = preload("res://sprites/abyss/frames/shadow.png")
+const GLOW_TEXTURE: Texture2D = preload("res://sprites/abyss/frames/entity_glow.png")
 
 static func add_shadow(host: Node2D, source: Node2D,
 		color: Color = Color(0.0, 0.0, 0.0, 0.55),

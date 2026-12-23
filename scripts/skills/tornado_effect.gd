@@ -4,7 +4,8 @@ class_name TornadoEffect
 ## Летящий торнадо: анимированный 6-кадровый 32-битный вихрь, тянет врагов
 ## к центру, несёт их вперёд и наносит стихийный урон ветра порциями.
 
-const TEX_TORNADO: Texture2D = preload("res://sprites/vfx/tornado_vortex.png")
+var core: Sprite2D
+const TEX_TORNADO: Texture2D = preload("res://sprites/abyss/frames/tornado_vortex.png")
 
 const CELL: float = 64.0
 const SPEED: float = 340.0
@@ -55,7 +56,7 @@ func _ready() -> void:
 	add_child(_sprite)
 
 	# Внутренний плотный слой без ADD для читаемости вихря
-	var core := Sprite2D.new()
+	core = Sprite2D.new()
 	core.name = "TornadoCore"
 	core.texture = TEX_TORNADO
 	core.hframes = 6
@@ -80,7 +81,6 @@ func _physics_process(delta: float) -> void:
 	if _sprite != null:
 		_sprite.frame = int(_anim_time * 16.0) % 6
 		_sprite.rotation += delta * 5.2
-	var core := get_node_or_null("TornadoCore") as Sprite2D
 	if core != null:
 		core.frame = (int(_anim_time * 16.0) + 3) % 6
 		core.rotation -= delta * 7.5

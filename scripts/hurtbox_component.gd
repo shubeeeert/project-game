@@ -5,75 +5,60 @@ signal damage_taken(damage: int, hitbox: HitboxComponent, was_fatal: bool)
 
 @export var health_component: HealthComponent
 @export var damage_multiplier: float = 1.0
-@export var repeat_damage_interval: float = 0.7  # Интервал повторного урона
+@export var repeat_damage_interval: float = 0.7
 
-# Словарь: hitbox → оставшееся время до следующего удара
 var _tracked_hitboxes: Dictionary = {}
 
 func _ready() -> void:
+	set_physics_process(false)
 	area_entered.connect(_on_area_entered)
 	area_exited.connect(_on_area_exited)
 
 func _on_area_entered(area: Area2D) -> void:
-	if area is HitboxComponent:
-		var hitbox_owner = area.get_owner()
-		var hurtbox_owner = self.get_owner()
-		
-		# ⭐ НЕ НАНОСИМ УРОН САМИ СЕБЕ
-		if hitbox_owner == hurtbox_owner:
+	var hitbox := area as HitboxComponent
+	if not hitbox or _tracked_hitboxes.has(hitbox):
+		return
+	var source := hitbox.owner
+	if source and owner:
+		if source == owner:
 			return
-		
-		# ⭐ ВРАГИ НЕ НАНОСЯТ УРОН ДРУГ ДРУГУ
-		if hitbox_owner and hurtbox_owner and \
-				hitbox_owner.is_in_group("enemy") and hurtbox_owner.is_in_group("enemy"):
-			return
-
-		# ⭐ ИГРОКИ НЕ НАНОСЯТ УРОН ДРУГ ДРУГУ В КООПЕРАТИВЕ
-		if hitbox_owner and hurtbox_owner and \
-				hitbox_owner.is_in_group("player") and hurtbox_owner.is_in_group("player"):
-			return
-
-		# Клиент только отображает игру: урон и смерти считает хост,
-		# поэтому локальная симуляция клиента не меняет здоровье.
-		var network := get_node_or_null("/root/NetworkManager")
-		if network != null and network.has_method("is_client") and network.is_client():
-			return
-		
-		# Применяем урон сразу при входе
-		_apply_damage(area)
-		
-		# Добавляем в список отслеживания для повторного урона
-		_tracked_hitboxes[area] = repeat_damage_interval
+		for team in [&"enemy",&"player"]:
+			if source.is_in_group(team) and owner.is_in_group(team):
+				return
+	var net := get_node_or_null("/root/NetworkManager")
+	if net and net.is_client():
+		return
+	_tracked_hitboxes[hitbox] = repeat_damage_interval
+	set_physics_process(true)
+	_apply_damage(hitbox)
 
 func _on_area_exited(area: Area2D) -> void:
-	# Когда объект покидает зону — убираем его из списка
-	if _tracked_hitboxes.has(area):
-		_tracked_hitboxes.erase(area)
+	_tracked_hitboxes.erase(area)
+	if _tracked_hitboxes.is_empty():
+		set_physics_process(false)
 
 func _physics_process(delta: float) -> void:
-	# Уменьшаем таймеры для всех объектов в зоне
-	var keys = _tracked_hitboxes.keys()
-	for hitbox in keys:
-		if not is_instance_valid(hitbox):
+	for hitbox in _tracked_hitboxes.keys():
+		if not monitoring or not is_instance_valid(hitbox) or hitbox.is_queued_for_deletion():
 			_tracked_hitboxes.erase(hitbox)
 			continue
-		
 		_tracked_hitboxes[hitbox] -= delta
-		
-		# Если таймер истёк — наносим повторный урон только пока зоны
-		# действительно пересекаются. Иначе выключенный хитбокс (например,
-		# меч после взмаха) остаётся в списке и бьёт сам по себе.
-		if _tracked_hitboxes[hitbox] <= 0:
-			if hitbox is Area2D and (hitbox as Area2D).monitorable and overlaps_area(hitbox):
-				_apply_damage(hitbox)
-				_tracked_hitboxes[hitbox] = repeat_damage_interval  # Перезапускаем таймер
-			else:
-				_tracked_hitboxes.erase(hitbox)
+		if _tracked_hitboxes[hitbox] > 0:
+			continue
+		if not hitbox.monitorable or not overlaps_area(hitbox):
+			_tracked_hitboxes.erase(hitbox)
+			continue
+		_tracked_hitboxes[hitbox] = repeat_damage_interval
+		_apply_damage(hitbox)
+	if _tracked_hitboxes.is_empty():
+		set_physics_process(false)
 
-func _apply_damage(area: Area2D) -> void:
-	var hitbox: HitboxComponent = area
-	var final_damage = int(hitbox.damage * damage_multiplier)
-	
-	if health_component:
-		var was_fatal = health_component.take_damage(final_damage)
-		damage_taken.emit(final_damage, hitbox, was_fatal)
+func _apply_damage(hitbox: HitboxComponent) -> void:
+	if not health_component:
+		return
+	var amount := int(hitbox.damage * damage_multiplier)
+	var before := health_component.current_health
+	var fatal := health_component.take_damage(amount)
+	# Защищённое попадание не вызывает оглушение, звук и отбрасывание.
+	if fatal or health_component.current_health < before:
+		damage_taken.emit(mini(before,amount),hitbox,fatal)

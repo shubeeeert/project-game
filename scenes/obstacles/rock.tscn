@@ -1,7 +1,7 @@
 [gd_scene format=3 uid="uid://j7k52i04w0rj"]
 
-[ext_resource type="Script" uid="uid://cb07g36w5rh5e" path="res://obstacle.gd" id="1_gung0"]
-[ext_resource type="Texture2D" uid="uid://ctcs7nwhndhv4" path="res://sprites/rock_cyber.png" id="2_h5txw"]
+[ext_resource type="Script" path="res://obstacle.gd" id="1_gung0"]
+[ext_resource type="Texture2D" path="res://sprites/abyss/frames/rock_cyber.png" id="2_h5txw"]
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_3xd07"]
 size = Vector2(64, 64)

@@ -65,7 +65,7 @@ static func apply_lifesteal_on_hit(player: Node2D, fang_count: int, crown_count:
 		return 0
 	health.heal(total_heal)
 	health.health_changed.emit(health.current_health)
-	SoundManager.sfx(player, "heal")
+	preload("res://scripts/audio_event.gd").sfx(player, "heal")
 	return total_heal
 
 
@@ -104,7 +104,7 @@ static func try_critical(enemy: Node2D, base_damage: float, count: int,
 	if parent is Node2D and enemy.get_tree() != null:
 		SkillVisuals.hit_spark(parent as Node2D, enemy.global_position, Color(1.0, 0.86, 0.25, 1.0), 64.0)
 		SkillVisuals.damage_popup(parent as Node2D, enemy.global_position, int(round(extra)), true)
-		SoundManager.sfx(enemy, "crit_hit")
+		preload("res://scripts/audio_event.gd").sfx(enemy, "crit_hit")
 	return true
 
 

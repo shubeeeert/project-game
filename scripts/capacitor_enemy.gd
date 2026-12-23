@@ -102,6 +102,15 @@ func _fire_cross_discharge() -> void:
 		SkillVisuals.shockwave(room as Node2D, global_position, BULLET_COLOR, 48.0)
 
 
+func network_cue() -> Variant:
+	return _diagonal_phase if _charging else null
+
+func _read_cue(cue: Variant) -> void:
+	_charging = cue != null
+	if _charging:
+		_diagonal_phase = cue
+	queue_redraw()
+
 func _draw() -> void:
 	if not _charging:
 		return

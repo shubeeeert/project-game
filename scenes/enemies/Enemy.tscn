@@ -1,7 +1,7 @@
 [gd_scene format=3 uid="uid://bcafjifj58vtg"]
 
 [ext_resource type="Script" uid="uid://de2xqw7klyr1l" path="res://scripts/enemy.gd" id="1_4ra3w"]
-[ext_resource type="Texture2D" uid="uid://clvycbcik3xjd" path="res://sprites/igorik.png" id="2_5uy6h"]
+[ext_resource type="Texture2D" path="res://sprites/abyss/frames/igorik.png" id="2_5uy6h"]
 [ext_resource type="Script" uid="uid://ddjw7nvxtwnlj" path="res://scripts/health_component.gd" id="3_c4w8v"]
 [ext_resource type="Script" uid="uid://c7hm4pvppxsbc" path="res://scripts/hurtbox_component.gd" id="4_c4w8v"]
 [ext_resource type="Script" uid="uid://3u7fi4sjs8no" path="res://scripts/hitbox_component.gd" id="5_xwavj"]

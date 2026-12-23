@@ -60,6 +60,15 @@ func _on_damage_taken(damage: int, hitbox: HitboxComponent, was_fatal: bool) -> 
 	super._on_damage_taken(damage, hitbox, was_fatal)
 
 
+func network_cue() -> Variant:
+	return _pulse_phase if _shield_active else null
+
+func _read_cue(cue: Variant) -> void:
+	_shield_active = cue != null
+	if _shield_active:
+		_pulse_phase = cue
+	queue_redraw()
+
 func _draw() -> void:
 	if not _shield_active:
 		return

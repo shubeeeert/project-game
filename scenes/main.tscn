@@ -3,7 +3,7 @@
 [ext_resource type="Script" uid="uid://dupkutktnfia1" path="res://scripts/main.gd" id="1_tbgi4"]
 [ext_resource type="PackedScene" uid="uid://bfk7sodyaman" path="res://scenes/ui.tscn" id="2_tbgi4"]
 [ext_resource type="PackedScene" uid="uid://baq6w1dfq0hrt" path="res://scenes/player.tscn" id="2_tefeu"]
-[ext_resource type="PackedScene" uid="uid://c1m0gacamera01" path="res://scenes/game_camera.tscn" id="5_cam"]
+[ext_resource type="PackedScene" uid="uid://bu7j3x7ktwato" path="res://scenes/game_camera.tscn" id="5_cam"]
 
 [node name="Main" type="Node2D" unique_id=1736711897]
 script = ExtResource("1_tbgi4")

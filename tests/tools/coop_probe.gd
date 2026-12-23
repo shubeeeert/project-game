@@ -44,7 +44,7 @@ func _run() -> void:
 			_finish("client did not join the lobby")
 			return
 		_ok(network.has_lobby_client(), "host sees the joined client")
-		if not network.host_start_game():
+		if not network.host_start_game(777):
 			_finish("host_start_game failed")
 			return
 	else:
@@ -60,6 +60,7 @@ func _run() -> void:
 		_finish("game scene did not load")
 		return
 	_ok(true, "game scene loaded")
+	_ok(root.get_node("MapGenerator").generation_seed == 777, "both peers use the lobby map code")
 
 	var room_manager = root.get_node_or_null("/root/RoomManager")
 	if room_manager == null:
@@ -83,17 +84,70 @@ func _run() -> void:
 	var joined := _player_by_id(2)
 	var joined_sprite = joined.get_node_or_null("AnimatedSprite2D") if joined != null else null
 	_ok(joined_sprite != null
-			and joined_sprite.self_modulate.is_equal_approx(Color(1.0, 0.38, 0.38, 1.0)),
-		"joined player sprite is tinted red")
+			and joined_sprite.sprite_frames.get_frame_texture(&"idle",0).atlas.resource_path.ends_with("hero2.png"),
+		"joined player sprite uses the red hood")
 	var host_player := _player_by_id(1)
 	var host_sprite = host_player.get_node_or_null("AnimatedSprite2D") if host_player != null else null
-	_ok(host_sprite != null and host_sprite.self_modulate.is_equal_approx(Color.WHITE),
+	_ok(host_sprite != null and host_sprite.sprite_frames.get_frame_texture(&"idle",0).atlas.resource_path.ends_with("hero1.png"),
 		"host player sprite keeps its normal color")
 
 	if not await _wait_until(func(): return network.is_coop(), 3000):
 		_finish("co-op mode is not active")
 		return
 
+	var pause = get_first_node_in_group("pause_menu")
+	if _role == "client":
+		await create_timer(0.25).timeout
+		pause.open()
+	_ok(await _wait_until(func(): return paused and pause.visible, 2000), "both peers pause at the client's request")
+	if _role == "host":
+		await create_timer(0.35).timeout
+		pause.close()
+	_ok(await _wait_until(func(): return not paused and not pause.visible, 2000), "host resumes both peers")
+
+	# Нагрузка из 80 объектов гарантирует разбивку снимка на несколько пакетов.
+	var skills = joined.get_node("SkillManager")
+	skills.set_skill(0, SkillLibrary.create(&"cyclone"))
+	var first = _player_by_id(1)
+	first.get_node("SkillManager").set_skill(0,SkillLibrary.create(&"wind_dash"))
+	if _role == "host":
+		var scanner = load("res://scenes/enemies/AntivirusEnemy.tscn").instantiate()
+		room_manager.current_room.add_child(scanner)
+		scanner.set_physics_process(false)
+		scanner._scanning = true
+		scanner._aim_dir = Vector2.LEFT
+		first.get_node("SkillManager").use_skill(0)
+		var rain := Node2D.new()
+		room_manager.current_room.add_child(rain)
+		for index in 80:
+			var shot := Node2D.new()
+			rain.add_child(shot)
+			shot.add_to_group("network_projectile")
+			shot.position = Vector2(sin(index * 0.22), cos(index * 0.31)) * 220
+			shot.rotation = index * 0.2
+		await create_timer(1.0).timeout
+		_ok(network.largest_fragment == 1024, "large snapshots are split into bounded fragments")
+		_ok(joined.dodge_left > 0.0, "host accepted the second player's evade")
+		_ok(skills.get_skill(0).current_cooldown > 5.0, "host simulated the second player's spell")
+		skills.get_skill(0).update_cooldown(3.0)
+		rain.queue_free()
+		scanner.queue_free()
+		await create_timer(0.60).timeout
+	else:
+		await create_timer(0.28).timeout
+		_ok(room_manager.current_room._network_projectiles.size() == 80, "client reassembled 80 projectiles")
+		var telegraph := false
+		for enemy in get_nodes_in_group("enemy"):
+			if enemy.scene_file_path.ends_with("AntivirusEnemy.tscn"):
+				telegraph = enemy.network_mirror and enemy._scanning and enemy._aim_dir == Vector2.LEFT
+		_ok(telegraph,"client sees the host's targeting line")
+		_ok(not first.is_dashing and first.get_node("SkillManager").get_skill(0).current_cooldown > 0,"mirror renders dash without entering local dash physics")
+		skills.use_skill(0)
+		_ok(joined.try_dodge(Vector2.DOWN), "evade predicts immediately")
+		_ok(not joined.try_dodge(Vector2.LEFT), "evade cannot repeat before cooldown")
+		await create_timer(1.32).timeout
+		var cd: float = skills.get_skill(0).current_cooldown
+		_ok(cd > 0.0 and cd < 4.0, "client received authoritative cooldown reduction")
 	# Общие монеты, ключи и опыт идут от хоста клиенту.
 	if _role == "host":
 		var gm = root.get_node_or_null("/root/GameManager")
@@ -103,6 +157,9 @@ func _run() -> void:
 		gm.add_gold(7)
 		gm.add_key()
 		network.grant_shared_xp(1)
+		_ok(network.largest_fragment > 0 and network.largest_fragment <= 1024, "bounded packets")
+		var side := _first_available_direction(room_manager)
+		_player_by_id(2).global_position = room_manager.current_room.get_door_spawn_position(side)
 		# Ждём дольше клиента, чтобы он успел проверить награды до нашего quit().
 		await create_timer(3.0).timeout
 	else:
@@ -111,6 +168,7 @@ func _run() -> void:
 		if gm == null:
 			_finish("GameManager autoload is missing")
 			return
+		_ok(network.applied_frames > 0, "client decodes the host snapshots")
 		_ok(gm.gold == 7, "client received shared gold (got %d)" % gm.gold)
 		_ok(gm.get_key_count() == 1, "client received the shared key (got %d)" % gm.get_key_count())
 		var local_xp: float = 0.0
@@ -175,7 +233,7 @@ func _run() -> void:
 		network.grant_shared_xp(5)
 		await create_timer(1.5).timeout
 		_ok(network.is_level_round_active(), "host started the level-up round")
-		network.notify_level_up_menu_closed()
+		_choose_skill(1)
 		var finished: bool = await _wait_until(
 			func(): return not network.is_level_round_active(), 8000)
 		_ok(finished, "host finished the level-up round after both choices")
@@ -184,15 +242,14 @@ func _run() -> void:
 			func(): return network.is_level_round_active(), 8000)
 		_ok(opened, "client received the level-up round")
 		if opened:
-			var player := _player_by_id(2)
-			var manager = player.get_node_or_null("SkillManager") if player != null else null
-			if manager != null and manager.has_method("export_loadout"):
-				network.submit_loadout(manager.export_loadout())
-			network.notify_level_up_menu_closed()
+			await process_frame
+			_choose_skill(1)
 		var finished: bool = await _wait_until(
 			func(): return not network.is_level_round_active(), 8000)
 		_ok(finished, "client finished the level-up round")
 
+	_ok(_player_by_id(1).get_node("SkillManager").get_skill_count() == 2, "host choice replicated")
+	_ok(_player_by_id(2).get_node("SkillManager").get_skill_count() == 2, "client choice replicated")
 	# --- Возрождение после победы над боссом ---
 	if _role == "host":
 		await create_timer(0.5).timeout
@@ -244,7 +301,31 @@ func _run() -> void:
 		var client_loot := _boss_loot_count(room_manager.current_room)
 		_ok(client_loot == 2, "client received two boss loot items (got %d)" % client_loot)
 
+	# Повторный запуск в том же соединении.
+	var previous = current_scene.get_instance_id()
+	if _role == "host":
+		network.host_start_game()
+	var reloaded := await _wait_until(func(): return _in_game_scene() and current_scene.get_instance_id() != previous, 6000)
+	_ok(reloaded and network.is_coop(), "rematch retains the connection")
+	await create_timer(0.5).timeout
+	_ok(not paused and get_nodes_in_group("player").size() == 2, "rematch starts with both players")
+	if _role == "client":
+		await create_timer(0.8).timeout
+		network.reset_session()
+	else:
+		var solo := await _wait_until(func(): return not network.is_coop() and get_nodes_in_group("player").size() == 1, 4500)
+		_ok(solo and not paused, "host continues solo when the other player exits")
 	_finish("")
+
+func _choose_skill(slot: int) -> void:
+	var menu = current_scene.get_node("UI").level_up_menu
+	_ok(menu.visible, "skill offer is visible")
+	for i in menu._choices.size():
+		if not menu._manager.has_skill(menu._choices[i].skill_id):
+			menu._on_skill_selected(i)
+			menu._on_slot_pressed(slot)
+			break
+	_ok(not menu.visible, "selecting a skill closes the offer")
 
 ## Количество предметов боссового дропа в комнате (по префиксу claim id).
 func _boss_loot_count(room) -> int:
@@ -268,7 +349,7 @@ func _first_available_direction(room_manager) -> String:
 	var pos: Vector2i = room_manager.current_room_pos
 	for direction in ["up", "down", "left", "right"]:
 		var next: Vector2i = map.get_adjacent_room(pos, direction)
-		if next != pos and map.rooms.has(next):
+		if next != pos and map.rooms.has(next) and not room_manager.current_room._is_door_locked(direction):
 			return direction
 	return ""
 

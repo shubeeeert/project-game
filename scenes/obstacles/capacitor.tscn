@@ -1,7 +1,7 @@
 [gd_scene format=3 uid="uid://bnl3nmpd3jyi1"]
 
 [ext_resource type="Script" uid="uid://ddhs3cpe7q577" path="res://scripts/obstacles/capacitor_obstacle.gd" id="1_ed2to"]
-[ext_resource type="Texture2D" uid="uid://bmqt0io7hxrrx" path="res://sprites/capacitor_f2.png" id="2_q0f87"]
+[ext_resource type="Texture2D" path="res://sprites/abyss/frames/capacitor_f2.png" id="2_q0f87"]
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_oxa66"]
 size = Vector2(64, 64)

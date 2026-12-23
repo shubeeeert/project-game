@@ -1,7 +1,7 @@
 [gd_scene format=3 uid="uid://8rwjv8o1jio5"]
 
 [ext_resource type="Script" uid="uid://bers70yal548r" path="res://scripts/boss2.gd" id="1_boss2"]
-[ext_resource type="Texture2D" uid="uid://bcw5lq5iyhm87" path="res://sprites/boss2.png" id="2_boss2"]
+[ext_resource type="Texture2D" path="res://sprites/abyss/frames/boss2.png" id="2_boss2"]
 [ext_resource type="Script" uid="uid://ddjw7nvxtwnlj" path="res://scripts/health_component.gd" id="3_boss2"]
 [ext_resource type="Script" uid="uid://c7hm4pvppxsbc" path="res://scripts/hurtbox_component.gd" id="4_boss2"]
 [ext_resource type="Script" uid="uid://3u7fi4sjs8no" path="res://scripts/hitbox_component.gd" id="5_boss2"]

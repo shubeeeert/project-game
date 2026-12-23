@@ -145,10 +145,10 @@ func _test_item_rarities() -> void:
 	assert_eq(Items.rarity("nunchaku"), 3, "nunchaku must be rarity 3")
 	assert_eq(Items.rarity("lucky_horseshoe"), 4, "horseshoe must be rarity 4")
 	assert_eq(Items.rarity("critical_hit"), 4, "critical hit must be rarity 4")
-	assert_eq(Items.items_of_rarity(1), ["gamepad", "sharpener", "battery", "iron_plate"], "rarity 1 pool mismatch")
-	assert_eq(Items.items_of_rarity(2), ["interlude", "fire", "pill", "hoof", "vampire_fang", "long_cable", "overclock_paste"],
+	assert_eq(Items.items_of_rarity(1), ["loop_drive", "gamepad", "sharpener", "battery", "iron_plate"], "rarity 1 pool mismatch")
+	assert_eq(Items.items_of_rarity(2), ["hive", "mirror", "interlude", "fire", "pill", "hoof", "vampire_fang", "long_cable", "overclock_paste"],
 		"rarity 2 pool mismatch")
-	assert_eq(Items.items_of_rarity(3), ["sodom_apple", "electric_guitar", "nunchaku", "blood_chip", "cryo_core", "surge_coil"],
+	assert_eq(Items.items_of_rarity(3), ["heart_pin", "sodom_apple", "electric_guitar", "nunchaku", "blood_chip", "cryo_core", "surge_coil"],
 		"rarity 3 pool mismatch")
 	assert_eq(Items.items_of_rarity(4), ["lucky_horseshoe", "critical_hit", "quantum_heart", "vampiric_crown"],
 		"rarity 4 pool mismatch")
@@ -192,7 +192,7 @@ func _test_item_rarities() -> void:
 	# Подкова сдвигает границы: 83% без неё — редкость 2, с ней — редкость 3.
 	assert_eq(Items.roll_rarity(0, FixedRng.new(0.83)), 2, "83% without horseshoe must be rarity 2")
 	assert_eq(Items.roll_rarity(1, FixedRng.new(0.83)), 3, "83% with horseshoe must be rarity 3")
-	assert_eq(Items.random_item_id(null, FixedRng.new(0.0)), "gamepad",
+	assert_eq(Items.random_item_id(null, FixedRng.new(0.0)), "loop_drive",
 		"rarity-first roll must pick the first rarity 1 item")
 	assert_eq(Items.random_item_id(null, FixedRng.new(0.99)), "lucky_horseshoe",
 		"rarity-first roll must pick the first rarity 4 item")

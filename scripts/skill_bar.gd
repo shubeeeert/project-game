@@ -9,8 +9,8 @@ class_name SkillBar
 @export var font_size: int = 16
 
 # ⭐ ЦВЕТА (ретро 32-битный кибер-аркадный стиль)
-@export var icon_color: Color = Color(0.025, 0.065, 0.11, 0.96)
-@export var icon_border_color: Color = Color(0.24, 0.86, 0.98, 0.95)
+@export var icon_color: Color = Color("110d24ee")
+@export var icon_border_color: Color = Color("7d6a9c")
 @export var cooldown_overlay_color: Color = Color(0.01, 0.03, 0.07, 0.74)
 @export var text_color: Color = Color(0.95, 0.99, 1.0, 1.0)
 @export var ready_color: Color = Color(0.95, 0.99, 1.0, 1.0)
@@ -136,7 +136,9 @@ func _create_slot(index: int) -> Dictionary:
 	level_label.position = Vector2(icon_size - 34, 2)
 	level_label.size = Vector2(32, 18)
 	level_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	level_label.add_theme_font_size_override("font_size", 13)
+	level_label.add_theme_font_size_override("font_size", 16)
+	level_label.add_theme_constant_override("outline_size",5)
+	level_label.add_theme_color_override("font_outline_color",Color("190c2d"))
 	level_label.add_theme_color_override("font_color", Color(1.0, 0.9, 0.45))
 	level_label.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.9))
 	level_label.text = ""
@@ -191,71 +193,68 @@ func _create_borders(parent: Control) -> Array:
 # ПОДКЛЮЧЕНИЕ К ИГРОКУ
 # ============================================
 func _connect_skill_manager() -> void:
-	var player = get_tree().get_first_node_in_group("player")
-	if player:
-		_skill_manager = player.get_node_or_null("SkillManager")
-		if _skill_manager:
-			print("✅ SkillBar connected to SkillManager")
-			return
-	
-	print("⚠️ SkillManager not found, retrying...")
-	await get_tree().create_timer(0.2).timeout
-	_connect_skill_manager()
+	var local := CombatTargets.local_player(get_tree())
+	if local:
+		_skill_manager = local.get_node_or_null("SkillManager")
 
-# ============================================
-# ОБНОВЛЕНИЕ КУЛДАУНОВ
-# ============================================
+var _retry_after := 0.0
+
 func _process(delta: float) -> void:
-	if not _skill_manager:
+	if not is_instance_valid(_skill_manager):
+		_retry_after -= delta
+		if _retry_after <= 0.0:
+			_connect_skill_manager()
+			_retry_after = .25
 		return
-	
-	for i in range(min(_slots.size(), _skill_manager.skill_slots.size())):
-		var slot_ui = _slots[i]
+	for i in mini(_slots.size(), _skill_manager.skill_slots.size()):
+		var ui: Dictionary = _slots[i]
 		var skill: Skill = _skill_manager.skill_slots[i]
-		var status_icon: SkillIcon = slot_ui["status_icon"]
-
+		var level := skill.level if skill else 0
+		if ui.get("skill") != skill or ui.get("level",-1) != level:
+			ui.skill = skill
+			ui.level = level
+			ui.ready = false
+			_set_icon(ui,skill)
 		if not skill:
-			# Изначально все четыре кнопки показывают замок.
-			status_icon.visible = true
-			status_icon.configure_lock()
-			slot_ui["icon"].texture = null
-			slot_ui["overlay"].visible = false
-			slot_ui["cooldown_label"].text = ""
-			slot_ui["level_label"].text = ""
-			slot_ui["element_label"].text = ""
-			slot_ui["key_label"].modulate = ready_color
-			for b in slot_ui.get("borders", []):
-				b.color = Color(0.18, 0.34, 0.42, 0.78)
 			continue
+		var ready := skill.is_skill_ready()
+		if ui.ready == ready and ready:
+			continue
+		if ui.ready != ready or not ui.overlay.visible:
+			ui.ready = ready
+			ui.overlay.visible = not ready
+			ui.key_label.modulate = ready_color if ready else on_cooldown_color
+			var accent: Color = ui.accent
+			for border in ui.borders:
+				border.color = accent if ready else accent.darkened(.55)
+			if ready:
+				ui.cooldown_label.text = ""
+				preload("res://scripts/run_skin.gd").enter(ui.icon,0,1.32)
+				continue
+		var remaining := maxf(0,skill.get_current_cooldown())
+		var height := roundf(icon_size * minf(1,remaining/maxf(.1,skill.cooldown)))
+		ui.overlay.size.y = height
+		ui.overlay.position.y = icon_size-height
+		var tick := ceili(remaining*10)
+		if tick != ui.get("tick",-1) or ui.cooldown_label.text == "":
+			ui.tick = tick
+			ui.cooldown_label.text = "%.1f" % (tick * .1)
 
-		var primary_element: StringName = Elements.FIRE
-		if not skill.elements.is_empty():
-			primary_element = StringName(skill.elements[0])
-		status_icon.configure_skill(primary_element)
-		slot_ui["icon"].texture = skill.icon
-		status_icon.visible = (skill.icon == null)
-		slot_ui["level_label"].text = "Lv%d" % skill.level
-		slot_ui["element_label"].text = Elements.display_list(skill.elements)
-
-		var is_ready = skill.is_skill_ready()
-		var remaining = max(0.0, skill.get_current_cooldown())
-		var elem_col := Elements.color(primary_element)
-		for b in slot_ui.get("borders", []):
-			b.color = elem_col if is_ready else elem_col.darkened(0.55)
-
-		# Затемнение-шторка поверх иконки во время перезарядки.
-		var overlay: ColorRect = slot_ui["overlay"]
-		overlay.visible = not is_ready
-		if not is_ready:
-			var max_cd: float = maxf(0.1, float(skill.cooldown))
-			var cd_ratio := clampf(remaining / max_cd, 0.0, 1.0)
-			overlay.size.y = icon_size * cd_ratio
-			overlay.position.y = icon_size - overlay.size.y
-
-		# ⭐ ТАЙМЕР С ТОЧНОСТЬЮ ДО 0.1 СЕКУНДЫ
-		if is_ready:
-			slot_ui["cooldown_label"].text = ""
-			slot_ui["key_label"].modulate = ready_color
-		else:
-			slot_ui["cooldown_label"].text = "%.1f" % remaining
-			slot_ui["key_label"].modulate = on_cooldown_color
+func _set_icon(ui: Dictionary, skill: Skill) -> void:
+	ui.overlay.visible = false
+	ui.cooldown_label.text = ""
+	ui.icon.texture = skill.icon if skill else null
+	ui.status_icon.visible = not ui.icon.texture
+	ui.level_label.text = str(skill.level) if skill else ""
+	ui.element_label.text = ""
+	ui.key_label.modulate = ready_color
+	if skill:
+		var element := StringName(skill.elements[0]) if not skill.elements.is_empty() else Elements.FIRE
+		ui.status_icon.configure_skill(element)
+		ui.accent = Elements.color(element)
+		ui.key_label.add_theme_color_override("font_color",ui.accent)
+	else:
+		ui.status_icon.configure_lock()
+		ui.key_label.add_theme_color_override("font_color",Color("ac9fcf"))
+		for border in ui.borders:
+			border.color = Color("695687")

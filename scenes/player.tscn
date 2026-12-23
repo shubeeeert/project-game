@@ -6,8 +6,8 @@
 [ext_resource type="Script" uid="uid://caqvhil4lqguf" path="res://scripts/xp_component.gd" id="4_smehm"]
 [ext_resource type="Script" uid="uid://c2gjl1vsdm7ed" path="res://scripts/skill_manager.gd" id="5_smehm"]
 [ext_resource type="Script" uid="uid://c7hm4pvppxsbc" path="res://scripts/hurtbox_component.gd" id="5_tuyoq"]
-[ext_resource type="Texture2D" uid="uid://87r0ade0fean" path="res://sprites/GlavGeroi.png" id="7_fjrip"]
-[ext_resource type="Texture2D" uid="uid://b8f22gtpouffw" path="res://sprites/Sword.png" id="7_smehm"]
+[ext_resource type="Texture2D" path="res://sprites/abyss/frames/hero1.png" id="7_fjrip"]
+[ext_resource type="Texture2D" path="res://sprites/abyss/frames/Sword.png" id="7_smehm"]
 [ext_resource type="Script" uid="uid://bd036n3gj6dir" path="res://scripts/sword_trail.gd" id="9_swordtrail"]
 
 [sub_resource type="CircleShape2D" id="CircleShape2D_player_body"]

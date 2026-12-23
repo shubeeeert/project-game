@@ -27,7 +27,7 @@ func run() -> void:
 			var metadata: Dictionary = floor_data.get("metadata", {})
 			if String(metadata.get("validator_status", "")) != "PASS":
 				failures += 1
-				print("       FAIL seed=%d floor=%d status=%s issues=%s" % [seed_value, floor_index, String(metadata.get("validator_status", "")), str(metadata.get("validator_issues", metadata.get("validation_errors", [])))])
+				print("       FAIL seed=%d floor=%d status=%s issues=%s" % [seed_value, floor_index, String(metadata.get("validator_status", "")), str(metadata.get("warnings", []))])
 			if int(metadata.get("attempt", 0)) > 0:
 				retried += 1
 			if bool(metadata.get("fallback", false)):

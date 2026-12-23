@@ -2,7 +2,7 @@ class_name ItemSprites
 extends RefCounted
 
 ## Уникальные спрайты предметов. Для каждого предмета используется свой
-## нарисованный спрайт из res://sprites/items/<id>.png. Если файла нет,
+## нарисованный спрайт из res://sprites/abyss/frames/<id>.png. Если файла нет,
 ## используется простой запасной вариант.
 
 const SIZE: int = 32
@@ -21,16 +21,13 @@ static func texture_for(item_id: String) -> ImageTexture:
 	return texture
 
 static func _load_item_image(item_id: String) -> Image:
-	var path := "res://sprites/items/%s.png" % item_id
-	var abs_path := ProjectSettings.globalize_path(path)
-	if not FileAccess.file_exists(path) and not FileAccess.file_exists(abs_path):
+	var path := "res://sprites/abyss/frames/%s.png" % item_id
+	if not ResourceLoader.exists(path):
 		return null
-	var image := Image.new()
-	var err := image.load(abs_path)
-	if err != OK:
-		err = image.load(path)
-	if err != OK:
+	var source := load(path) as Texture2D
+	if not source:
 		return null
+	var image := source.get_image()
 	if image.get_width() != SIZE or image.get_height() != SIZE:
 		image.resize(SIZE, SIZE, Image.INTERPOLATE_NEAREST)
 	return image

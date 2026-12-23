@@ -57,6 +57,8 @@ func show_custom(source: Object, title: String, description: String,
 		_rarity = rarity_value
 		_apply_content()
 	_place_at_mouse()
+	if not _panel.visible:
+		preload("res://scripts/run_skin.gd").enter(_panel,0,.96)
 	_panel.visible = true
 
 ## Скрывает окно, только если его показывает указанный источник.
@@ -80,7 +82,7 @@ func _build_panel() -> void:
 	_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_panel.custom_minimum_size = Vector2(TOOLTIP_WIDTH, 0.0)
 	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.02, 0.055, 0.095, 0.97)
+	style.bg_color = Color("180e2cfb")
 	style.border_color = Color(0.24, 0.86, 0.98, 0.96)
 	style.set_border_width_all(2)
 	style.border_width_bottom = 3

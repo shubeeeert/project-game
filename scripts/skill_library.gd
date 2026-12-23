@@ -13,6 +13,12 @@ const TornadoSkill = preload("res://scripts/skills/tornado_skill.gd")
 const EarthPulseSkill = preload("res://scripts/skills/earth_pulse_skill.gd")
 const EarthWallSkill = preload("res://scripts/skills/earth_wall_skill.gd")
 
+const Pattern = preload("res://scripts/skills/pulse_pattern.gd")
+const PHOENIX := &"phoenix"
+const PERMAFROST := &"permafrost"
+const CYCLONE := &"cyclone"
+const FAULT := &"fault"
+
 const FIREBALL: StringName = &"fireball"
 const FIRE_BIND: StringName = &"fire_bind"
 const ICE_SLASH: StringName = &"ice_slash"
@@ -24,10 +30,10 @@ const EARTH_WALL: StringName = &"earth_wall"
 
 ## Порядок элементов и навыков внутри элемента задаёт порядок в справочнике.
 const BY_ELEMENT: Dictionary = {
-	Elements.FIRE: [FIREBALL, FIRE_BIND],
-	Elements.ICE: [ICE_SLASH, ICE_LANCE],
-	Elements.WIND: [WIND_DASH, TORNADO],
-	Elements.EARTH: [EARTH_PULSE, EARTH_WALL],
+	Elements.FIRE: [FIREBALL, FIRE_BIND, PHOENIX],
+	Elements.ICE: [ICE_SLASH, ICE_LANCE, PERMAFROST],
+	Elements.WIND: [WIND_DASH, TORNADO, CYCLONE],
+	Elements.EARTH: [EARTH_PULSE, EARTH_WALL, FAULT],
 }
 
 const ALL: Array = [
@@ -35,6 +41,7 @@ const ALL: Array = [
 	ICE_SLASH, ICE_LANCE,
 	WIND_DASH, TORNADO,
 	EARTH_PULSE, EARTH_WALL,
+	PHOENIX, PERMAFROST, CYCLONE, FAULT,
 ]
 
 ## Справочник способностей. Файл генерируется из этого реестра, поэтому новые
@@ -68,6 +75,8 @@ static func skills_for_element(element: StringName) -> Array:
 static func create(skill_id: StringName) -> Skill:
 	var skill: Skill
 	match skill_id:
+		PHOENIX, PERMAFROST, CYCLONE, FAULT:
+			skill = Pattern.new(skill_id)
 		FIREBALL:
 			skill = FireballSkill.new()
 		FIRE_BIND:
@@ -86,7 +95,7 @@ static func create(skill_id: StringName) -> Skill:
 			skill = EarthWallSkill.new()
 		_:
 			skill = FireballSkill.new()
-	var icon_path := "res://sprites/skills/%s.png" % String(skill_id)
+	var icon_path := "res://sprites/abyss/frames/%s.png" % String(skill_id)
 	if ResourceLoader.exists(icon_path):
 		skill.icon = load(icon_path)
 	return skill

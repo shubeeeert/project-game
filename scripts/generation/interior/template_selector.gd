@@ -5,7 +5,7 @@ extends RefCounted
 const Types = preload("res://scripts/generation/core/generation_types.gd")
 
 static func select(repository: RefCounted, room: Dictionary, config: Dictionary, rng: RefCounted) -> RefCounted:
-	var mask := _room_door_mask(room)
+	var mask := Types.RoomShape.door_mask(room)
 	var candidates: Array = repository.get_by_door_mask(String(room.get("type", "NORMAL")), mask)
 	if candidates.is_empty():
 		candidates = repository.get_by_type(String(room.get("type", "NORMAL")))
@@ -30,17 +30,3 @@ static func score(template: RefCounted, room: Dictionary, target_difficulty: flo
 		if template.tags.has(tag):
 			result += 6.0
 	return clampf(result, 1.0, 100.0)
-
-static func _room_door_mask(room: Dictionary) -> int:
-	var mask := 0
-	for door in room.get("doors", []):
-		match String(door.get("side", "")):
-			"north":
-				mask |= 1
-			"south":
-				mask |= 2
-			"west":
-				mask |= 4
-			"east":
-				mask |= 8
-	return mask

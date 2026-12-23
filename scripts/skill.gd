@@ -18,9 +18,11 @@ class_name Skill
 var current_cooldown: float = 0.0
 var is_ready: bool = true
 
-func _init() -> void:
-	current_cooldown = 0.0
-	is_ready = true
+func _aim_of(user: Node2D) -> Vector2:
+	var raw: Variant = user.get("aim_direction")
+	if raw is Vector2 and raw.is_finite() and raw.length_squared() > .0001:
+		return raw.normalized()
+	return Vector2.RIGHT
 
 # ⭐ ГЛАВНЫЙ МЕТОД — вызывается при использовании скилла
 func use(user: Node2D) -> void:
@@ -37,7 +39,7 @@ func use(user: Node2D) -> void:
 			sfx_id = "skill_wind"
 		elif Elements.has(elements, Elements.EARTH):
 			sfx_id = "skill_earth"
-		SoundManager.sfx(user, sfx_id)
+		preload("res://scripts/audio_event.gd").sfx(user, sfx_id)
 	_start_cooldown()
 
 # ⭐ ЛОГИКА СКИЛЛА — переопределяется в наследниках

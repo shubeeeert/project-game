@@ -1,4 +1,4 @@
-extends "res://scripts/enemy.gd"
+extends "res://scripts/boss_base.gd"
 
 ## Третий босс: «Микросхема» — тёмно-бардовый трёхглазый блоб 2x2 клетки.
 ##
@@ -20,9 +20,6 @@ enum State {
 	JUMP_PAUSE,
 }
 
-const CELL: float = 64.0
-const FOOTPRINT_CELLS: int = 2
-const FOOTPRINT_SIZE: float = CELL * FOOTPRINT_CELLS
 
 # Атака 1: рычание.
 const ROAR_DURATION: float = 5.0
@@ -104,7 +101,13 @@ func _ready() -> void:
 	_state = State.COOLDOWN
 	_state_timer = 0.0
 
+func network_cue() -> Variant:
+	if _state == State.JUMP_AIR:
+		return Vector3(_jump_end.x,_jump_end.y,FOOTPRINT_SIZE*.5)
+	return null
+
 func _physics_process(delta: float) -> void:
+	queue_redraw()
 	if is_respawning:
 		return
 
@@ -158,9 +161,6 @@ func _player() -> Node2D:
 	var p := CombatTargets.nearest_player(get_tree(), global_position)
 	return p as Node2D if p is Node2D else null
 
-func _room() -> Node2D:
-	return get_parent() as Node2D
-
 func _random_cooldown() -> void:
 	_cooldown_left = _rng.randf_range(COOLDOWN_MIN, COOLDOWN_MAX)
 	_state = State.COOLDOWN
@@ -174,21 +174,6 @@ func _reset_visual() -> void:
 		sprite.position = _base_sprite_pos
 		sprite.rotation = _base_sprite_rotation
 		sprite.modulate = status_tint()
-
-func _clamp_to_room(global_pos: Vector2) -> Vector2:
-	var room := _room()
-	if room == null:
-		return global_pos
-	var local := room.to_local(global_pos)
-	return room.to_global(_clamp_boss_center_local(local))
-
-func _clamp_boss_center_local(local_pos: Vector2) -> Vector2:
-	var half := FOOTPRINT_SIZE * 0.5
-	var min_x := -RoomGrid.ROOM_WIDTH * 0.5 + RoomGrid.WALL_THICKNESS + half
-	var max_x := RoomGrid.ROOM_WIDTH * 0.5 - RoomGrid.WALL_THICKNESS - half
-	var min_y := -RoomGrid.ROOM_HEIGHT * 0.5 + RoomGrid.WALL_THICKNESS + half
-	var max_y := RoomGrid.ROOM_HEIGHT * 0.5 - RoomGrid.WALL_THICKNESS - half
-	return Vector2(clampf(local_pos.x, min_x, max_x), clampf(local_pos.y, min_y, max_y))
 
 func _shake_ground(strength: float, duration: float) -> void:
 	if not is_inside_tree():
@@ -213,7 +198,7 @@ func _spawn_shockwave(radius: float, duration: float, color: Color) -> void:
 func _process_cooldown(delta: float) -> void:
 	velocity = Vector2.ZERO
 	_reset_visual()
-	_cooldown_left -= action_delta(delta)
+	_cooldown_left -= action_delta(delta) * (1.18 if second_phase() else 1.0)
 	if _cooldown_left > 0.0:
 		return
 	_choose_attack()
@@ -247,7 +232,7 @@ func _shuffle_attack_bag() -> void:
 # ============================================
 
 func _start_roar() -> void:
-	SoundManager.sfx(self, "boss_death")
+	preload("res://scripts/audio_event.gd").sfx(self, "boss_death")
 	_state = State.ROAR
 	_state_timer = ROAR_DURATION
 	_debris_timer = 0.25
@@ -331,7 +316,7 @@ func _fire_laser_at_player() -> void:
 	_fire_laser(dir, LASER_DAMAGE, LASER_COLOR)
 
 func _fire_laser(direction: Vector2, base_damage: int, color: Color) -> void:
-	SoundManager.sfx(self, "skill_ice")
+	preload("res://scripts/audio_event.gd").sfx(self, "skill_ice")
 	var room := _room()
 	if room == null:
 		return
@@ -368,7 +353,7 @@ func _process_jump_prep(delta: float) -> void:
 		_start_jump_air()
 
 func _start_jump_air() -> void:
-	SoundManager.sfx(self, "dash")
+	preload("res://scripts/audio_event.gd").sfx(self, "dash")
 	_state = State.JUMP_AIR
 	_jump_start = global_position
 	_jump_end = _pick_jump_target()
@@ -392,7 +377,7 @@ func _process_jump_air(delta: float) -> void:
 		_land_jump()
 
 func _land_jump() -> void:
-	SoundManager.sfx(self, "explosion")
+	preload("res://scripts/audio_event.gd").sfx(self, "explosion")
 	if _jump_landed:
 		return
 	_jump_landed = true
@@ -422,6 +407,8 @@ func _process_jump_pause(delta: float) -> void:
 	if _state_timer <= 0.0:
 		_start_jump_air()
 
+var _cross_next := true
+
 func _fire_jump_lasers() -> void:
 	var directions: Array[Vector2] = [
 		Vector2(1.0, 1.0).normalized(),
@@ -429,8 +416,11 @@ func _fire_jump_lasers() -> void:
 		Vector2(-1.0, -1.0).normalized(),
 		Vector2(1.0, -1.0).normalized(),
 	]
+	var cross := second_phase() and _cross_next
+	if second_phase():
+		_cross_next = not _cross_next
 	for dir in directions:
-		_fire_laser(dir, JUMP_LASER_DAMAGE, JUMP_LASER_COLOR)
+		_fire_laser(dir.rotated(PI / 4.0) if cross else dir, JUMP_LASER_DAMAGE, JUMP_LASER_COLOR)
 
 ## Выбирает случайную точку комнаты, не занятую камнем и не совпадающую
 ## с текущей позицией босса или клеткой игрока.

@@ -23,7 +23,7 @@ enum Mode { NONE, HOST, CLIENT }
 
 const GAME_PORT: int = 24565
 const DISCOVERY_PORT: int = 24566
-const DISCOVERY_REQUEST: String = "ILLTRY_DISCOVER_V1"
+const DISCOVERY_REQUEST: String = "ILLTRY_DISCOVER_V2"
 const SNAPSHOT_INTERVAL: float = 0.033
 const INPUT_INTERVAL: float = 0.016
 const DISCOVERY_INTERVAL: float = 0.8
@@ -49,6 +49,18 @@ var _lan_lobbies: Dictionary = {}
 
 var _lobby_name: String = ""
 
+# Комната меняется надёжным сообщением. Кадры из предыдущей комнаты
+# или незаконченные серии фрагментов никогда не применяются к новой.
+const FRAGMENT_BYTES := 1024
+const MAX_FRAME := 524288
+var _room_epoch := 0
+var _frame_id := 0
+var _parts: Dictionary = {}
+var _last_input_ms := 0
+var _loadout_received := false
+var action_serial := 0
+var applied_frames := 0
+var largest_fragment := 0
 var _snapshot_timer: float = 0.0
 var _input_timer: float = 0.0
 var _last_sent_move: Vector2 = Vector2.ZERO
@@ -80,9 +92,14 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	_poll_discovery(delta)
 
-	if not _game_started:
+	if not _game_started or get_tree().current_scene == null:
 		return
 	if _mode == Mode.HOST and _client_peer_id > 0:
+		if _last_input_ms > 0 and Time.get_ticks_msec() - _last_input_ms > 250:
+			var remote := _player_by_network_id(2)
+			if remote:
+				remote.network_input = {"aim": remote.aim_direction}
+			_last_input_ms = 0
 		_snapshot_timer -= delta
 		if _snapshot_timer <= 0.0:
 			_snapshot_timer = SNAPSHOT_INTERVAL
@@ -175,10 +192,10 @@ func join_lobby(address: String, port: int = GAME_PORT) -> bool:
 	_lobby_active = true
 	return true
 
-func host_start_game() -> bool:
+func host_start_game(map_code: int = 0) -> bool:
 	if not is_host() or not has_lobby_client():
 		return false
-	start_seed = _make_seed()
+	start_seed = map_code if map_code != 0 else _make_seed()
 	_game_started = true
 	_lobby_active = false
 	_stop_discovery()
@@ -191,6 +208,13 @@ func client_scene_ready() -> void:
 		rpc_id(1, "_server_client_scene_ready")
 
 func reset_session() -> void:
+	_room_epoch = 0
+	_frame_id = 0
+	_parts.clear()
+	applied_frames = 0
+	action_serial = 0
+	largest_fragment = 0
+	_last_input_ms = 0
 	_stop_discovery()
 	var peer := multiplayer.multiplayer_peer
 	if peer != null:
@@ -214,7 +238,41 @@ func leave_lobby() -> void:
 
 func _enter_game_scene() -> void:
 	if get_tree() != null:
+		_level_round_active = false
+		_loadout_received = false
+		_host_level_chosen = false
+		_client_level_chosen = false
+		_parts.clear()
+		get_tree().paused = false
 		get_tree().change_scene_to_file(MAIN_SCENE)
+
+func request_pause(enabled: bool) -> void:
+	if not is_coop():
+		return
+	if is_client():
+		rpc_id(1, "_request_party_pause", enabled, _room_epoch)
+	elif _set_party_pause(enabled):
+		rpc_id(_client_peer_id, "_client_party_pause", enabled)
+
+@rpc("any_peer", "call_remote", "reliable")
+func _request_party_pause(enabled: bool, epoch: int) -> void:
+	if is_host() and multiplayer.get_remote_sender_id() == _client_peer_id and epoch == _room_epoch:
+		request_pause(enabled)
+
+@rpc("authority", "call_remote", "reliable")
+func _client_party_pause(enabled: bool) -> void:
+	if is_client() and is_coop():
+		_set_party_pause(enabled)
+
+func _set_party_pause(enabled: bool) -> bool:
+	var menu := get_tree().get_first_node_in_group("pause_menu")
+	if not menu or _level_round_active or menu.visible == enabled:
+		return false
+	# Не снимаем остановку игры у других экранов, например после поражения.
+	if get_tree().paused and not menu.visible:
+		return false
+	menu.display_pause(enabled)
+	return true
 
 func _return_to_menu(reason: String) -> void:
 	if get_tree() == null:
@@ -250,7 +308,9 @@ func _on_peer_disconnected(peer_id: int) -> void:
 		_host_level_chosen = false
 		_client_level_chosen = false
 		if get_tree() != null:
-			get_tree().paused = false
+			var pause := get_tree().get_first_node_in_group("pause_menu")
+			if not pause or not pause.visible:
+				get_tree().paused = false
 		lobby_state_changed.emit()
 		if _game_started:
 			var gm := get_node_or_null("/root/GameManager")
@@ -419,6 +479,9 @@ func _server_receive_input(x: float, y: float, aim: Vector2) -> void:
 	var player := _player_by_network_id(2)
 	if player == null:
 		return
+	if not is_finite(x) or not is_finite(y) or not aim.is_finite():
+		return
+	_last_input_ms = Time.get_ticks_msec()
 	player.network_input = {
 		"x": clampf(x, -1.0, 1.0),
 		"y": clampf(y, -1.0, 1.0),
@@ -426,13 +489,15 @@ func _server_receive_input(x: float, y: float, aim: Vector2) -> void:
 	}
 
 @rpc("any_peer", "call_remote", "reliable")
-func _server_client_attack(aim: Vector2) -> void:
-	if not is_host():
+func _server_client_attack(aim: Vector2, epoch: int) -> void:
+	if not is_host() or epoch != _room_epoch:
 		return
 	if multiplayer.get_remote_sender_id() != _client_peer_id:
 		return
 	var player := _player_by_network_id(2)
 	if player == null:
+		return
+	if not aim.is_finite() or get_tree().paused:
 		return
 	if aim.length_squared() > 0.0001:
 		player.aim_direction = aim.normalized()
@@ -441,7 +506,7 @@ func _server_client_attack(aim: Vector2) -> void:
 		player.start_attack()
 
 @rpc("any_peer", "call_remote", "reliable")
-func _server_client_skill(slot_index: int, aim: Vector2 = Vector2.ZERO) -> void:
+func _server_client_skill(slot_index: int, aim: Vector2, epoch: int, serial: int) -> void:
 	if not is_host():
 		return
 	if multiplayer.get_remote_sender_id() != _client_peer_id:
@@ -449,33 +514,71 @@ func _server_client_skill(slot_index: int, aim: Vector2 = Vector2.ZERO) -> void:
 	var player := _player_by_network_id(2)
 	if player == null:
 		return
+	action_serial = serial
+	if epoch != _room_epoch or not aim.is_finite() or get_tree().paused:
+		return
 	if aim.length_squared() > 0.0001:
 		player.aim_direction = aim.normalized()
 		player.network_input["aim"] = player.aim_direction
 	var manager := player.get_node_or_null("SkillManager")
-	if manager != null and manager.has_method("network_use"):
-		manager.network_use(slot_index)
+	if manager != null:
+		manager.use_skill(slot_index)
+
+func send_dodge(direction: Vector2) -> void:
+	if is_client():
+		action_serial += 1
+		rpc_id(1, "_request_dodge", direction, _room_epoch, action_serial)
+	elif is_host() and _client_peer_id > 0:
+		rpc_id(_client_peer_id, "_mirror_dodge", direction)
+
+@rpc("any_peer", "call_remote", "reliable")
+func _request_dodge(direction: Vector2, epoch: int, serial: int) -> void:
+	if not is_host() or multiplayer.get_remote_sender_id() != _client_peer_id:
+		return
+	action_serial = serial
+	if epoch != _room_epoch:
+		return
+	var player := _player_by_network_id(2)
+	if player and direction.is_finite() and not get_tree().paused:
+		player.try_dodge(direction)
+
+@rpc("authority", "call_remote", "reliable")
+func _mirror_dodge(direction: Vector2) -> void:
+	var player := _player_by_network_id(1)
+	if player and is_client():
+		SkillVisuals.wind_gust(player.get_parent(), player.global_position, direction)
+		SoundManager.play("dash")
 
 func client_send_attack(aim: Vector2) -> void:
 	if is_client() and _client_connected:
-		rpc_id(1, "_server_client_attack", aim)
+		rpc_id(1, "_server_client_attack", aim, _room_epoch)
 
 func client_send_skill(slot_index: int, aim: Vector2 = Vector2.ZERO) -> void:
 	if is_client() and _client_connected:
-		rpc_id(1, "_server_client_skill", slot_index, aim)
+		action_serial += 1
+		rpc_id(1, "_server_client_skill", slot_index, aim, _room_epoch, action_serial)
 
 func client_request_transition(direction: String) -> void:
 	if is_client() and _client_connected:
-		rpc_id(1, "_server_client_transition", direction)
+		rpc_id(1, "_server_client_transition", direction, _room_epoch)
 
 @rpc("any_peer", "call_remote", "reliable")
-func _server_client_transition(direction: String) -> void:
+func _server_client_transition(direction: String, epoch: int) -> void:
 	if not is_host():
 		return
 	if multiplayer.get_remote_sender_id() != _client_peer_id:
 		return
 	var room_manager := get_node_or_null("/root/RoomManager")
-	if room_manager != null:
+	if room_manager == null or epoch != _room_epoch or get_tree().paused:
+		return
+	var room = room_manager.current_room
+	var player := _player_by_network_id(2)
+	if not is_instance_valid(room) or not room.doors_opened or not player or player.is_dead:
+		return
+	if not room.doors.get(direction, {}).get("exists", false) or room._is_door_locked(direction):
+		return
+	# Допуск на задержку ввода. Контакт с дверью также обрабатывает сам хост.
+	if player.global_position.distance_to(room.get_door_spawn_position(direction)) <= 150.0:
 		room_manager.transition_to_room(direction)
 
 func host_broadcast_attack(player_id: int, aim: Vector2) -> void:
@@ -514,7 +617,7 @@ func _client_remote_skill(player_id: int, slot_index: int, aim: Vector2 = Vector
 # RPC: СНАПШОТЫ
 # ============================================
 func _send_snapshot() -> void:
-	if not is_host() or _client_peer_id <= 0:
+	if not is_host() or _client_peer_id <= 0 or not is_instance_valid(RoomManager.current_room) or not RoomManager.current_room.is_inside_tree():
 		return
 	var players: Array = []
 	for node in get_tree().get_nodes_in_group("player"):
@@ -537,17 +640,57 @@ func _send_snapshot() -> void:
 				projectiles = room.network_projectile_states()
 			if "doors_opened" in room:
 				doors_open = bool(room.doors_opened)
-	rpc_id(_client_peer_id, "_client_apply_snapshot", {
+	if _room_epoch == 0:
+		return
+	var raw := var_to_bytes({
+		"score": Vector3i(GameManager.kills,GameManager.clear_count,GameManager.flawless_count),
 		"players": players,
 		"enemies": enemies,
 		"projectiles": projectiles,
 		"doors_open": doors_open,
 	})
 
-@rpc("authority", "call_remote", "unreliable_ordered")
-func _client_apply_snapshot(payload: Dictionary) -> void:
-	if not is_client():
+	var packet := raw.compress(FileAccess.COMPRESSION_ZSTD)
+	_frame_id += 1
+	var count := ceili(float(packet.size()) / FRAGMENT_BYTES)
+	for i in count:
+		var part := packet.slice(i * FRAGMENT_BYTES, (i + 1) * FRAGMENT_BYTES)
+		largest_fragment = maxi(largest_fragment, part.size())
+		rpc_id(_client_peer_id, "_receive_frame", _room_epoch, _frame_id, i, count, raw.size(), part)
+
+@rpc("authority", "call_remote", "unreliable", 1)
+func _receive_frame(epoch: int, seq: int, index: int, count: int, size: int, part: PackedByteArray) -> void:
+	if not is_client() or epoch != _room_epoch or seq <= _frame_id:
 		return
+	if index < 0 or index >= count or count > 512 or size < 1 or size > MAX_FRAME or part.size() > FRAGMENT_BYTES:
+		return
+	if not _parts.has(seq):
+		_parts[seq] = {}
+	var frame: Dictionary = _parts[seq]
+	frame[index] = part
+	for old in _parts.keys():
+		if old < seq - 3:
+			_parts.erase(old)
+	if frame.size() != count:
+		return
+	var packet := PackedByteArray()
+	for i in count:
+		packet.append_array(frame[i])
+	_parts.erase(seq)
+	var data: Variant = bytes_to_var(packet.decompress(size, FileAccess.COMPRESSION_ZSTD))
+	if data is Dictionary:
+		_frame_id = seq
+		applied_frames += 1
+		_client_apply_snapshot(data)
+
+func _client_apply_snapshot(payload: Dictionary) -> void:
+	if not is_client() or not is_instance_valid(RoomManager.current_room) or not RoomManager.current_room.is_inside_tree():
+		return
+	if payload.has("score"):
+		var score: Vector3i = payload.score
+		GameManager.kills = score.x
+		GameManager.clear_count = score.y
+		GameManager.flawless_count = score.z
 	var players: Array = payload.get("players", [])
 	for state in players:
 		if not (state is Dictionary):
@@ -573,10 +716,9 @@ func _send_input() -> void:
 	var player := _player_by_network_id(2)
 	if player == null or not is_instance_valid(player):
 		return
-	var x := Input.get_axis("a", "d")
-	var y := Input.get_axis("w", "s")
+	var movement := Input.get_vector("a","d","w","s") if player.get("_window_focused") != false else Vector2.ZERO
 	var aim: Vector2 = player.aim_direction
-	rpc_id(1, "_server_receive_input", x, y, aim)
+	rpc_id(1, "_server_receive_input", movement.x, movement.y, aim)
 
 func _player_by_network_id(network_id: int) -> Node2D:
 	for node in get_tree().get_nodes_in_group("player"):
@@ -605,7 +747,9 @@ func host_room_loaded(room_pos: Vector2i, spawn_side: String) -> void:
 				features = room.network_feature_states()
 			if "doors_opened" in room:
 				doors_open = bool(room.doors_opened)
+	_room_epoch += 1
 	rpc("_client_load_room", {
+		"epoch": _room_epoch,
 		"floor": int(GameManager.current_floor),
 		"time": float(GameManager.run_time),
 		"pos": room_pos,
@@ -627,6 +771,8 @@ func _client_load_room(payload: Dictionary) -> void:
 	var room_manager := get_node_or_null("/root/RoomManager")
 	if room_manager == null:
 		return
+	_room_epoch = int(payload["epoch"])
+	_parts.clear()
 	room_manager.network_load_room(
 		payload.get("pos", Vector2i.ZERO),
 		String(payload.get("side", "")),
@@ -733,30 +879,26 @@ func _current_room():
 # ============================================
 # ОБЩИЕ НАГРАДЫ
 # ============================================
-func grant_shared_xp(amount: int) -> void:
+func grant_shared_xp(amount: float, fixed := false) -> void:
 	if not is_host() or not is_coop() or amount <= 0:
 		return
+	var reward := amount if fixed else XPComponent.scaled_xp_for(amount, GameManager.get_difficulty())
 	for node in get_tree().get_nodes_in_group("player"):
 		var xp := node.get_node_or_null("XPComponent")
 		if xp != null:
-			xp.add_xp(amount)
-	# Опыт общий: у клиента свои узлы игроков, поэтому начисляем ему отдельно.
-	# Своя копия второго игрока на хосте зеркалит только позиции и бой,
-	# опыт ей начисляется локально без отправки обратно.
-	if _client_peer_id > 0:
-		rpc("_client_grant_shared_xp", amount)
+			xp.add_xp(reward, true)
+			if _client_peer_id > 0 and node == _player_by_network_id(2):
+				rpc("_client_shared_xp", xp.current_level, xp.current_xp)
 
 @rpc("authority", "call_remote", "reliable")
-func _client_grant_shared_xp(amount: int) -> void:
+func _client_shared_xp(level: int, remaining: float) -> void:
 	if not is_client():
 		return
-	# Второй игрок — локальный на клиенте; зеркало хоста опыт не получает.
 	var player := _player_by_network_id(2)
-	if player == null:
-		return
-	var xp := player.get_node_or_null("XPComponent")
-	if xp != null:
-		xp.add_xp(amount)
+	if player != null:
+		var xp := player.get_node_or_null("XPComponent")
+		if xp != null:
+			xp.set_network_state(level, remaining)
 
 func revive_players() -> void:
 	if not is_host():
@@ -802,6 +944,7 @@ func is_level_round_active() -> bool:
 func host_begin_level_round() -> void:
 	if not is_host() or not is_coop() or _level_round_active:
 		return
+	_loadout_received = false
 	_level_round_active = true
 	_host_level_chosen = false
 	_client_level_chosen = false
@@ -817,6 +960,7 @@ func host_begin_level_round() -> void:
 func _client_level_up_requested(new_level: int) -> void:
 	if not is_client():
 		return
+	_loadout_received = false
 	_level_round_active = true
 	_client_level_chosen = false
 	level_up_requested.emit(new_level)
@@ -835,8 +979,13 @@ func _server_submit_loadout(loadout: Array) -> void:
 	if player == null:
 		return
 	var manager := player.get_node_or_null("SkillManager")
-	if manager != null and manager.has_method("apply_loadout"):
+	if manager == null or not _level_round_active or _loadout_received:
+		return
+	if manager.valid_upgrade(loadout):
 		manager.apply_loadout(loadout)
+		_loadout_received = true
+	else:
+		rpc_id(_client_peer_id, "_client_apply_loadout", 2, manager.export_loadout())
 
 func notify_level_up_menu_closed() -> void:
 	if not is_coop():

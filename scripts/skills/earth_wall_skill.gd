@@ -30,9 +30,3 @@ func _execute(user: Node2D) -> void:
 	parent.add_child(wall)
 	wall.setup(user, direction, damage_for(user), elements)
 	wall.global_position = user.global_position + direction * 64.0
-
-func _aim_of(user: Node2D) -> Vector2:
-	var value = user.get("aim_direction")
-	if value is Vector2 and (value as Vector2).length_squared() > 0.0001:
-		return (value as Vector2).normalized()
-	return Vector2.RIGHT

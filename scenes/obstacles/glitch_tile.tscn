@@ -1,7 +1,7 @@
 [gd_scene format=3 uid="uid://c1kawvg2qc0ya"]
 
 [ext_resource type="Script" uid="uid://gyysjxaoirnp" path="res://scripts/obstacles/glitch_tile_obstacle.gd" id="1_i2xko"]
-[ext_resource type="Texture2D" uid="uid://c862plb10oncb" path="res://sprites/glitch_tile_f3.png" id="2_qipx1"]
+[ext_resource type="Texture2D" path="res://sprites/abyss/frames/glitch_tile_f3.png" id="2_qipx1"]
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_ho5gg"]
 size = Vector2(56, 56)

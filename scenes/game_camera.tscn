@@ -1,9 +1,7 @@
-[gd_scene format=3 uid="uid://c1m0gacamera01"]
+[gd_scene format=3 uid="uid://bu7j3x7ktwato"]
 
 [ext_resource type="Script" uid="uid://d1arh70mgvg1i" path="res://scripts/game_camera.gd" id="1_gcam"]
 
-[node name="GameCamera" type="Camera2D"]
+[node name="GameCamera" type="Camera2D" unique_id=2036442593]
 zoom = Vector2(1.5, 1.5)
-ignore_rotation = true
-position_smoothing_enabled = false
 script = ExtResource("1_gcam")

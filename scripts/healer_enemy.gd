@@ -16,6 +16,7 @@ const SkillVisuals = preload("res://scripts/skill_visuals.gd")
 
 var _heal_timer: float = 0.0
 var _cast_left: float = 0.0
+var _remote_endpoint := Vector2.ZERO
 var _heal_target: Node2D = null
 var _base_scale: Vector2 = Vector2.ONE
 
@@ -75,9 +76,18 @@ func _physics_process(delta: float) -> void:
 	if sprite != null and absf(velocity.x) > 8.0:
 		sprite.flip_h = (velocity.x < 0.0)
 
+func network_cue() -> Variant:
+	return _heal_target.global_position if _cast_left > 0 and is_instance_valid(_heal_target) else null
+
+func _read_cue(cue: Variant) -> void:
+	_cast_left = 1.0 if cue != null else 0.0
+	if cue != null:
+		_remote_endpoint = cue
+	queue_redraw()
+
 func _draw() -> void:
-	if _cast_left > 0.0 and is_instance_valid(_heal_target):
-		var target_local := to_local(_heal_target.global_position)
+	if _cast_left > 0.0 and (network_mirror or is_instance_valid(_heal_target)):
+		var target_local := to_local(_remote_endpoint if network_mirror else _heal_target.global_position)
 		draw_line(Vector2.ZERO, target_local, Color(0.35, 1.0, 0.65, 0.45), 6.0, false)
 		draw_line(Vector2.ZERO, target_local, Color(0.88, 1.0, 0.94, 0.85), 2.0, false)
 

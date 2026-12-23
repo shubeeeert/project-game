@@ -134,12 +134,8 @@ func _test_connection_endpoints() -> void:
 ## Фон — прозрачный чёрный с затемнением ровно на 25%, а сами комнаты
 ## остаются полностью непрозрачными, чтобы не сливаться с миром.
 func _test_background_transparency() -> void:
-	assert_true(is_equal_approx(MinimapScript.COLOR_BACKGROUND.a, 0.25),
-		"minimap background must darken the game by exactly 25%")
-	assert_true(is_zero_approx(MinimapScript.COLOR_BACKGROUND.r)
-		and is_zero_approx(MinimapScript.COLOR_BACKGROUND.g)
-		and is_zero_approx(MinimapScript.COLOR_BACKGROUND.b),
-		"minimap background must be neutral transparent black")
+	assert_true(MinimapScript.COLOR_BACKGROUND.is_equal_approx(Color("100c23e5")),
+		"minimap must have the translucent indigo background")
 	for color in [
 		MinimapScript.COLOR_CURRENT,
 		MinimapScript.COLOR_VISITED,

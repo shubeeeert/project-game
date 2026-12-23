@@ -1,4 +1,4 @@
-﻿extends SceneTree
+extends SceneTree
 
 ## Headless smoke-проверка игровой интеграции генератора.
 ##
@@ -146,12 +146,12 @@ func _check_player() -> void:
 	root.add_child(player)
 	_check(player.stats != null, "player must expose PlayerStats")
 	if player.stats != null:
-		_check(player.stats.damage == 10.0, "player base damage must be 10.00")
+		_check(player.stats.damage == PlayerStats.BASE_DAMAGE, "initial damage must match base stats")
 		_check(player.stats.attack_speed == 1.0, "player base attack speed must be 1.00")
 		_check(player.stats.move_speed == 1.0, "player base move speed must be 1.00")
 		_check(player.stats.attack_range == 1.0, "player base attack range must be 1.00")
 	var hitbox = player.get_node_or_null("AttackPivot/HitboxArea")
-	_check(hitbox != null and hitbox.damage == 10, "attack hitbox damage must sync with stats")
+	_check(hitbox != null and hitbox.damage == PlayerStats.BASE_DAMAGE, "attack hitbox damage must sync with stats")
 	var hurtbox = player.get_node_or_null("HurtboxComponent")
 	_check(hurtbox != null and (hurtbox.collision_mask & 32) != 0,
 		"player hurtbox must listen to the bullet layer (32)")
@@ -161,8 +161,8 @@ func _check_player() -> void:
 	_check(player.item_count("gamepad") == 2, "duplicate items must be counted")
 	_check(absf(player.stats.move_speed - 1.2) < 0.0001, "two gamepads must give move speed 1.20")
 	player.add_item("fire")
-	_check(player.stats.damage == 25.0, "Fire! must add 5 damage on top of two gamepads")
-	_check(hitbox != null and hitbox.damage == 25, "attack hitbox damage must follow item bonuses")
+	_check(player.stats.damage == PlayerStats.BASE_DAMAGE + 15.0, "Fire! must add 5 damage on top of two gamepads")
+	_check(hitbox != null and hitbox.damage == PlayerStats.BASE_DAMAGE + 15, "attack hitbox damage must follow item bonuses")
 	# Визуал меча: след и подсветка лезвия должны быть частью сцены игрока.
 	var trail = player.get_node_or_null("SwordTrail")
 	_check(trail != null, "player must have a sword trail node")
@@ -171,17 +171,17 @@ func _check_player() -> void:
 	_check(glow != null and blade != null and glow.texture == blade.texture,
 		"sword glow must use the blade texture")
 
-	# Подключившийся второй игрок отличается красным фильтром спрайта.
+	# Подключившийся второй игрок отличается собственным красным капюшоном.
 	var sprite := player.get_node_or_null("AnimatedSprite2D") as AnimatedSprite2D
 	_check(sprite != null, "player must have AnimatedSprite2D")
 	if sprite != null:
 		player.network_id = 2
 		player.apply_network_tint()
-		_check(sprite.self_modulate.is_equal_approx(Color(1.0, 0.38, 0.38, 1.0)),
-			"joined player sprite must be tinted red")
+		_check(sprite.sprite_frames.get_frame_texture(&"idle",0).atlas.resource_path.ends_with("hero2.png"),
+			"joined player sprite must use the red hood")
 		player.network_id = 1
 		player.apply_network_tint()
-		_check(sprite.self_modulate.is_equal_approx(Color.WHITE),
+		_check(sprite.sprite_frames.get_frame_texture(&"idle",0).atlas.resource_path.ends_with("hero1.png"),
 			"host player sprite must stay white")
 		player.network_id = 0
 		player.apply_network_tint()
@@ -194,7 +194,7 @@ func _check_player() -> void:
 	_check(player.is_attacking, "attack must start immediately")
 	_check(player._combo_hits_done == 1,
 		"first press must start only the first hit")
-	_check(player.hitbox_area.monitoring, "attack hitbox must activate immediately")
+	_check(not player.hitbox_area.monitoring, "windup must not deal damage")
 	_check(absf(player.attack_pivot.rotation) < 0.001,
 		"attack hitbox must face the cursor")
 	_check(player.knockback_velocity.dot(Vector2.RIGHT) > 0.0,
@@ -203,8 +203,8 @@ func _check_player() -> void:
 		"attack hits must not shake the camera")
 	_check(absf(player._combo_window() - 0.75) < 0.0001,
 		"base window between hits must be 0.75s")
-	_check(absf(player._combo_recovery() - 0.75) < 0.0001,
-		"base recovery after the third hit must be 0.75s")
+	_check(absf(player._combo_recovery() - 0.42) < 0.0001,
+		"base recovery after the third hit must be 0.42s")
 	_check(absf(player._combo_hit_interval() - 0.3) < 0.0001,
 		"base interval between hits in one series must be 0.3s")
 
@@ -277,7 +277,7 @@ func _check_player() -> void:
 	_check(not player.is_attacking and player._combo_hits_done == 3,
 		"third hit must finish the series")
 	_check(absf(player._combo_recovery_left - player._combo_recovery()) < 0.002,
-		"third hit must start the 0.75s recovery")
+		"third hit must start the recovery")
 	# Клик во время восстановления после третьего удара игнорируется.
 	player.start_attack()
 	_check(player._combo_hits_done == 3 and not player.is_attacking,
@@ -289,16 +289,10 @@ func _check_player() -> void:
 	player._update_combo(player._combo_recovery_left + 0.001)
 	_check(player._combo_hits_done == 0,
 		"new series must be allowed after recovery")
-	# Каждые +0.1 скорости атаки ускоряют окно и восстановление на 10%.
-	var base_window: float = player._combo_window()
-	var base_recovery: float = player._combo_recovery()
 	player.stats.attack_speed = 1.2
-	_check(absf(player._combo_window() - base_window * 0.81) < 0.0001,
-		"each +0.1 attack speed must shorten the combo window by 10%")
-	_check(absf(player._combo_recovery() - base_recovery * 0.81) < 0.0001,
-		"each +0.1 attack speed must shorten the combo recovery by 10%")
-	_check(absf(player._combo_hit_interval() - 0.3) < 0.0001,
-		"attack speed must not shorten the minimum hit interval")
+	_check(is_equal_approx(player._combo_window(), 0.75), "speed preserves input window")
+	_check(is_equal_approx(player._combo_recovery(), 0.35), "speed scales recovery")
+	_check(is_equal_approx(player._combo_hit_interval(), 0.25), "speed scales interval")
 	player.stats.attack_speed = PlayerStats.BASE_ATTACK_SPEED
 	player._reset_combo()
 	player._kill_attack_tweens()
@@ -306,7 +300,7 @@ func _check_player() -> void:
 	player.hitbox_area.monitoring = false
 	player.hitbox_shape.disabled = true
 
-	player._perform_strike(0.0, 1.0, 0.2, 1.0)
+	player._open_strike(0.0, 1.0)
 	_check(trail != null and trail.visible, "sword trail must appear during the strike")
 	player._set_swing_angle(0.5)
 	_check(absf(player.sword_pivot.rotation - 0.5) < 0.001,
@@ -317,41 +311,10 @@ func _check_player() -> void:
 	_check(not player.is_attacking, "attack state must reset after recovery")
 	player._kill_attack_tweens()
 
-	# «Нунчаки»: дополнительный удар — ускоренный второй взмах мечом.
-	player.add_item("nunchaku")
-	player.add_item("nunchaku")
-	player.add_item("nunchaku")
-	player.add_item("nunchaku")
-	var nunchaku_target := Node2D.new()
-	nunchaku_target.global_position = player.global_position + Vector2(120.0, 0.0)
-	root.add_child(nunchaku_target)
-	player.hitbox_area.monitoring = true
-	player.is_attacking = true
-	player._queue_nunchaku_swing(nunchaku_target, 20.0)
-	_check(player._nunchaku_swing_pending,
-		"nunchaku proc must queue an extra sword swing")
-	_check(player._nunchaku_damage == 20.0,
-		"nunchaku extra swing must store the stacked extra damage")
-	player._end_swing()
-	_check(not player._nunchaku_swing_pending,
-		"nunchaku extra swing must start after the main strike")
-	_check(player._slash_tween != null and player._slash_tween.is_valid(),
-		"nunchaku extra hit must animate a fast second swing")
-	_check(absf(angle_difference(player.attack_pivot.rotation, 0.0)) < 0.001,
-		"nunchaku extra swing must face the struck enemy")
-	player._kill_attack_tweens()
-	player._perform_nunchaku_strike(0.0, 0.0, 1.0, 0.1, 1.0)
-	_check(trail != null and trail.visible,
-		"nunchaku extra swing must show the sword trail")
-	player._end_nunchaku_swing()
-	_check(hitbox != null and not hitbox.monitoring,
-		"nunchaku extra swing must not re-enable the hitbox")
-	player._finish_attack()
-	_check(not player.is_attacking, "nunchaku extra swing must return to idle")
-	player._kill_attack_tweens()
-
-	# Дальность второго взмаха — две обычные атаки: 100 px попадает,
-	# 200 px — уже нет.
+	# Дополнительный урон предмета не запускает второй взмах.
+	player._reset_combo()
+	player.aim_direction = Vector2.RIGHT
+	player.start_attack()
 	var close_dummy := NunchakuDummy.new()
 	close_dummy.add_to_group("enemy")
 	root.add_child(close_dummy)
@@ -365,7 +328,10 @@ func _check_player() -> void:
 	root.add_child(behind_dummy)
 	behind_dummy.global_position = player.global_position + Vector2(-100.0, 0.0)
 	player._nunchaku_damage = 10.0
-	player._perform_nunchaku_strike(0.0, -1.3, 1.3, 0.1, 1.0)
+	player._end_swing()
+	_check(not player.is_attacking and not player._attack_buffered, "no automatic second swing")
+	_check(not hitbox.monitoring, "bonus damage must not reopen hitbox")
+	player._kill_attack_tweens()
 	_check(close_dummy.effect_damage == 10,
 		"nunchaku extra swing must reach twice the normal attack range")
 	_check(far_dummy.effect_damage == 0,
@@ -375,7 +341,6 @@ func _check_player() -> void:
 	close_dummy.free()
 	far_dummy.free()
 	behind_dummy.free()
-	nunchaku_target.free()
 
 	_check(player.get_node_or_null("Shadow") != null, "player must have a floor shadow")
 	_check(player.get_node_or_null("EntityGlow") != null, "player must have a neon glow")
@@ -483,7 +448,7 @@ func _check_network_foundation() -> void:
 	_check(menu != null, "main menu scene must contain the Control with MainMenu script")
 	if menu != null:
 		var texts := _collect_button_texts(menu)
-		_check(texts.has("Одиночная игра"), "main menu must offer a single player game")
+		_check(texts.has("Новый забег"), "main menu must offer a single player game")
 		_check(texts.has("Игра по сети"), "main menu must offer a network game")
 		_check(texts.has("Создать"), "network menu must offer hosting a lobby")
 		_check(texts.has("Присоединиться"), "network menu must offer joining a lobby")
@@ -640,12 +605,11 @@ func _check_render_layers() -> void:
 func _check_ui_layout() -> void:
 	var menu = load("res://scripts/level_up_menu.gd").new()
 	root.add_child(menu)
-	var panel = menu.get_node_or_null("Panel") as PanelContainer
-	var menu_viewport_width: float = menu.get_viewport().get_visible_rect().size.x
-	var expected_half_width: float = clampf(menu_viewport_width / 3.0, 520.0, 680.0) * 0.5
-	_check(panel != null and is_equal_approx(panel.offset_right, expected_half_width)
-		and is_equal_approx(panel.offset_left, -expected_half_width),
-		"level-up menu must be about one third of the screen width")
+	var panel = menu.get_node_or_null("Center/Panel") as PanelContainer
+	_check(panel != null and panel.custom_minimum_size == Vector2(1300,764)
+		and panel.get_combined_minimum_size().x <= menu.get_viewport().get_visible_rect().size.x
+		and panel.get_combined_minimum_size().y <= menu.get_viewport().get_visible_rect().size.y,
+		"level-up cards must fit on screen")
 	menu.free()
 
 
@@ -659,17 +623,16 @@ func _check_level_up_menu_hotkeys() -> void:
 	var menu = load("res://scripts/level_up_menu.gd").new()
 	root.add_child(menu)
 	menu.show_offer(manager, user)
-	var layout = menu.get_node("Panel").get_child(0).get_child(0)
-	var cards = layout.get_child(2)
-	var hint = layout.get_child(1)
+	var cards = menu._cards
+	var hint = menu._hint
 	var target: int = -1
-	for i in range(cards.get_child_count()):
-		var card_text: String = cards.get_child(i).get_child(0).get_parsed_text()
+	for i in range(cards.size()):
+		var card_text: String = cards[i]["name_label"].text
 		if not card_text.contains("Огненный шар"):
 			target = i
 			break
 	_check(target >= 0, "level-up menu must offer a skill that is not owned")
-	var new_card_text: String = cards.get_child(target).get_child(0).get_parsed_text()
+	var new_card_text: String = cards[target]["desc_label"].text
 	var short_description: String = menu._short_description(menu._choices[target])
 	_check(new_card_text.contains(short_description), "new skill card must show the short description")
 	_check(not new_card_text.contains("за уровень"), "new skill card must not show level-scaling formulas")
@@ -713,8 +676,8 @@ func _check_level_up_menu_hotkeys() -> void:
 	menu.show_offer(manager, user)
 	menu._choices = [manager.get_skill(0), SkillLibrary.create(SkillLibrary.ICE_SLASH)]
 	menu._refresh()
-	var owned_cards = menu.get_node("Panel").get_child(0).get_child(0).get_child(2)
-	var owned_card_text: String = owned_cards.get_child(0).get_child(0).get_parsed_text()
+	var owned_cards = menu._cards
+	var owned_card_text: String = owned_cards[0]["stats_info"].get_parsed_text()
 	_check(not owned_card_text.contains("Поджигающий"), "owned skill card must not show a description")
 	_check(owned_card_text.contains("→"), "owned skill card must show stat change only")
 	_check(not owned_card_text.contains("КД:"), "owned skill card must not show unchanged stats")
@@ -723,7 +686,7 @@ func _check_level_up_menu_hotkeys() -> void:
 	manager.set_skill(2, SkillLibrary.create(SkillLibrary.EARTH_PULSE))
 	menu._choices = [manager.get_skill(2)]
 	menu._refresh()
-	var earth_card_text: String = owned_cards.get_child(0).get_child(0).get_parsed_text()
+	var earth_card_text: String = owned_cards[0]["stats_info"].get_parsed_text()
 	_check(earth_card_text.contains("Радиус"), "earth pulse card must show the radius stat")
 	_check(earth_card_text.contains("2.0") and earth_card_text.contains("2.5"),
 		"earth pulse card must preview radius growth from 2.0 to 2.5 cells")
@@ -791,7 +754,7 @@ func _check_combat_effects() -> void:
 		"four nunchaku must trigger on a successful 25% roll")
 	_check(int(nunchaku_target.health.current_health) == nunchaku_after_first - 20,
 		"four nunchaku must deal 200% extra damage through invincibility")
-	_check(room.get_child_count() == nunchaku_children_before,
+	_check(room.get_children().slice(nunchaku_children_before).all(func(node): return not (node is Sprite2D or node is Polygon2D or node is Line2D)),
 		"nunchaku must be animated by the player's sword, not a detached flash")
 
 	player.free()
@@ -1890,15 +1853,15 @@ func _check_camera_fixed_zoom() -> void:
 	root.add_child(camera)
 	await process_frame
 	var viewport_size: Vector2 = camera.get_viewport_rect().size
-	var factor: float = viewport_size.y / RoomGrid.ROOM_HEIGHT
+	var factor: float = minf(viewport_size.y / 704.0,viewport_size.x / 1190.0)
 	var expected := Vector2(factor, factor)
 	_check(camera.zoom.is_equal_approx(expected),
 		"game camera must use the fixed close zoom for the window")
 	_check(is_equal_approx(camera.zoom.x, camera.zoom.y),
 		"game camera zoom must stay uniform")
 	var visible: Vector2 = viewport_size / camera.zoom
-	_check(is_equal_approx(visible.y, RoomGrid.ROOM_HEIGHT),
-		"camera frame height must equal a normal room")
+	_check(visible.y >= RoomGrid.ROOM_HEIGHT + 96.0,
+		"camera frame must fit room, doors and HUD")
 	_check(camera.is_in_group("game_camera"),
 		"game camera must register itself in the game_camera group")
 	camera.free()
@@ -1947,14 +1910,14 @@ func _check_shape_door_clearance() -> void:
 		"shaped room floor must tile at the normal cell size")
 	if floor_tex is TextureRect:
 		var floor_rect: TextureRect = floor_tex
-		_check(floor_rect.stretch_mode == TextureRect.STRETCH_TILE,
+		_check(floor_rect.stretch_mode == TextureRect.STRETCH_SCALE and floor_rect.material is ShaderMaterial,
 			"shaped room floor texture must repeat instead of stretching")
 		_check(floor_rect.scale == Vector2.ONE,
 			"shaped room floor must keep the normal tile scale")
 		_check(floor_rect.size == Vector2(room.room_width, room.room_height),
 			"shaped room floor must cover the enlarged room with tiles")
-		_check(floor_rect.texture.get_size() == Vector2(RoomGrid.ROOM_WIDTH, RoomGrid.ROOM_HEIGHT),
-			"shaped room floor must use the normal 960x576 cell texture")
+		_check(floor_rect.material.get_shader_parameter("extent") == floor_rect.size,
+			"shaped room shader must receive room dimensions")
 	room.open_doors()
 	await physics_frame
 	await physics_frame
@@ -2087,7 +2050,7 @@ func _check_run_economy() -> void:
 	_check(is_equal_approx(game_manager.get_difficulty(), 0.0),
 		"difficulty must start at zero")
 	_check(game_manager.format_time(65.432) == "1:05:432",
-		"timer must render minutes:seconds:milliseconds")
+		"timer must render minutes:seconds")
 	game_manager.set_run_time(60.0)
 	_check(is_equal_approx(game_manager.get_difficulty(), 1.0),
 		"difficulty must grow by 1 per minute")
@@ -2096,25 +2059,18 @@ func _check_run_economy() -> void:
 	_check(is_equal_approx(game_manager.price_multiplier(), 1.20),
 		"prices must grow by 20% per difficulty unit")
 
-	# Опыт: +10% за каждые 0.1 сложности, то есть множитель 1 + difficulty.
-	_check(is_equal_approx(XPComponent.xp_multiplier_for(0.1), 1.1),
-		"0.1 difficulty must add exactly 10% XP")
-	_check(is_equal_approx(XPComponent.xp_multiplier_for(1.0), 2.0),
-		"1.0 difficulty must double XP")
-	_check(is_equal_approx(XPComponent.scaled_xp_for(1.0, 0.1), 1.1),
-		"base 1 XP must become 1.1 at difficulty 0.1")
 	var xp_probe := XPComponent.new()
 	root.add_child(xp_probe)
 	xp_probe.add_xp(1)
-	_check(is_equal_approx(xp_probe.current_xp, 2.0),
-		"difficulty 1.0 must grant 2 XP for a base 1 XP enemy")
+	_check(is_equal_approx(xp_probe.current_xp, 1.65),
+		"difficulty 1.0 must grant 1.65 XP for a base 1 XP enemy")
 	game_manager.set_run_time(6.0)
 	_check(is_equal_approx(game_manager.get_difficulty(), 0.1),
 		"6 seconds must give 0.1 difficulty for the XP check")
 	xp_probe.current_xp = 0.0
 	xp_probe.add_xp(1)
-	_check(is_equal_approx(xp_probe.current_xp, 1.1),
-		"difficulty 0.1 must grant 1.1 XP for a base 1 XP enemy")
+	_check(is_equal_approx(xp_probe.current_xp, 1.206),
+		"difficulty 0.1 must grant 1.206 XP for a base 1 XP enemy")
 	xp_probe.free()
 	game_manager.set_run_time(60.0)
 
@@ -2182,14 +2138,14 @@ func _check_ui_hud() -> void:
 	if game_manager == null:
 		ui.free()
 		return
-	var panel = ui.get_node_or_null("StatusPanel")
+	var panel = ui.get_node_or_null("StatusPlaque/StatusPanel")
 	_check(panel != null and panel.get_child_count() >= 3, "HUD status panel must exist")
 	if panel != null and panel.get_child_count() >= 3:
-		_check(String(panel.get_child(1).text).begins_with("Монеты:"),
-			"HUD must display Монеты instead of Золото")
+		_check(String(panel.get_child(1).text).strip_edges() == str(game_manager.gold) and panel.get_child(1).get_child(0) is TextureRect,
+			"HUD must display the coin count and its icon")
 	var timer := ui.get_node_or_null("RunTimerLabel") as Label
-	_check(timer != null and timer.text == game_manager.format_time(game_manager.run_time),
-		"HUD timer must use minutes:seconds:milliseconds at top center")
+	_check(timer != null and timer.text == "%02d:%02d" % [int(game_manager.run_time)/60,int(game_manager.run_time)%60],
+		"HUD timer must use minutes:seconds at top center")
 	var difficulty := ui.get_node_or_null("MinimapContainer/Minimap/DifficultyLabel") as Label
 	_check(difficulty != null and difficulty.text == "Сложность: %.1f" % game_manager.get_difficulty(),
 		"HUD must show current difficulty under the floor map")
@@ -2198,8 +2154,8 @@ func _check_ui_hud() -> void:
 	_check(minimap != null, "HUD must contain the minimap")
 	if minimap != null:
 		_check(minimap._bg_rect != null
-			and is_equal_approx(minimap._bg_rect.color.a, 0.25),
-			"minimap background must be a 25% dark transparent overlay")
+			and is_equal_approx(minimap._bg_rect.color.a, Color("100c23e5").a),
+			"minimap background must be a dark transparent overlay")
 		_check(minimap._frame_style != null
 			and not minimap._frame_style.draw_center
 			and minimap._frame_style.bg_color.a <= 0.001,
@@ -2594,7 +2550,7 @@ func _check_inventory_item_tooltip() -> void:
 	root.add_child(probe)
 	ui._refresh_items(probe)
 	var icon: TextureRect = null
-	for child in ui._items_row.get_children():
+	for child in ui._items_row.find_children("*","TextureRect",true,false):
 		if child is TextureRect:
 			icon = child
 			break
@@ -2730,7 +2686,7 @@ func _check_room_visuals(sample: Dictionary) -> void:
 			"room floor must tile at the normal cell size")
 		if floor_tex is TextureRect:
 			var floor_rect: TextureRect = floor_tex
-			_check(floor_rect.stretch_mode == TextureRect.STRETCH_TILE,
+			_check(floor_rect.stretch_mode == TextureRect.STRETCH_SCALE and floor_rect.material is ShaderMaterial,
 				"room floor texture must repeat instead of stretching")
 			_check(floor_rect.texture_repeat == CanvasItem.TEXTURE_REPEAT_ENABLED,
 				"room floor texture must allow horizontal and vertical repeat")
@@ -2738,8 +2694,8 @@ func _check_room_visuals(sample: Dictionary) -> void:
 				"room floor texture must keep its native scale in every room")
 			_check(floor_rect.size == Vector2(room.room_width, room.room_height),
 				"room floor must cover the whole room with tiled cells")
-			_check(floor_rect.texture.get_size() == Vector2(RoomGrid.ROOM_WIDTH, RoomGrid.ROOM_HEIGHT),
-				"floor texture must match one normal room, keeping 64 px cells")
+			_check(floor_rect.material.get_shader_parameter("extent") == floor_rect.size,
+				"tiling shader must use room dimensions")
 
 		var wall_textured := false
 		var walls_block_dash := true

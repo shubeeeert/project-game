@@ -98,7 +98,7 @@ static func descriptor(room: Dictionary) -> Dictionary:
 	var max_x := 0
 	var max_y := 0
 	for value in raw_blocks:
-		var c := _cell_from(value)
+		var c := cell_from(value)
 		var bx := int(c.x)
 		var by := int(c.y)
 		if bx < 0 or by < 0:
@@ -182,14 +182,14 @@ static func _geometry_key(shape: String, orientation: int, raw_blocks: Array) ->
 		if bx < 0 or by < 0 or bx > 63 or by > 63 or shift + 12 > 64:
 			var signature := "%s|%d|" % [shape, int(orientation)]
 			for raw_value in raw_blocks:
-				var raw := _cell_from(raw_value)
+				var raw := cell_from(raw_value)
 				signature += "%d,%d;" % [int(raw.x), int(raw.y)]
 			return signature
 		key |= ((bx & 0x3F) | ((by & 0x3F) << 6)) << shift
 		shift += 12
 	return key
 
-static func _cell_from(value: Variant) -> Dictionary:
+static func cell_from(value: Variant) -> Dictionary:
 	if value is Dictionary:
 		return {"x": int(value.get("x", 0)), "y": int(value.get("y", 0))}
 	if value is Vector2i:
@@ -222,7 +222,7 @@ static func area_ratio(room: Dictionary) -> float:
 	return maxf(1.0, float(descriptor(room)["playable"]) / float(BASE_PLAYABLE))
 
 static func block_of_cell(room: Dictionary, cell_value: Variant) -> Vector2i:
-	var c := _cell_from(cell_value)
+	var c := cell_from(cell_value)
 	return Vector2i(int(c.x) / BLOCK_WIDTH, int(c.y) / BLOCK_HEIGHT)
 
 static func has_block(room: Dictionary, bx: int, by: int) -> bool:
@@ -230,7 +230,7 @@ static func has_block(room: Dictionary, bx: int, by: int) -> bool:
 	return (d["occupied"] as Dictionary).has("%d:%d" % [bx, by])
 
 static func is_inside(room: Dictionary, cell_value: Variant) -> bool:
-	var c := _cell_from(cell_value)
+	var c := cell_from(cell_value)
 	var x := int(c.x)
 	var y := int(c.y)
 	var d := descriptor(room)
@@ -239,7 +239,7 @@ static func is_inside(room: Dictionary, cell_value: Variant) -> bool:
 	return int((d["inside_mask"] as PackedByteArray)[y * int(d["width"]) + x]) != 0
 
 static func is_wall(room: Dictionary, cell_value: Variant) -> bool:
-	var c := _cell_from(cell_value)
+	var c := cell_from(cell_value)
 	var d := descriptor(room)
 	var x := int(c.x)
 	var y := int(c.y)
@@ -267,7 +267,7 @@ static func _is_wall_in(cols: int, rows: int, occupied: Dictionary, x: int, y: i
 	return false
 
 static func cell_index(room: Dictionary, cell_value: Variant) -> int:
-	var c := _cell_from(cell_value)
+	var c := cell_from(cell_value)
 	return int(c.y) * width(room) + int(c.x)
 
 static func cell_from_index(room: Dictionary, index: int) -> Dictionary:
@@ -379,7 +379,7 @@ static func door_mask(room: Dictionary) -> int:
 static func door_cell_from_data(door: Dictionary, room: Dictionary) -> Dictionary:
 	var raw: Variant = door.get("cell", null)
 	if raw is Dictionary and not (raw as Dictionary).is_empty():
-		return _cell_from(raw)
+		return cell_from(raw)
 	return door_cell(room, String(door.get("side", "")))
 
 ## Размер игровой сетки комнаты: доменная сетка плюс рамка в одну клетку.
@@ -389,7 +389,7 @@ static func game_size(room: Dictionary) -> Vector2i:
 ## Занята ли клетка игровой сетки телом комнаты. Игровая рамка в одну клетку
 ## и блоки, которых нет в форме, считаются пустотой/стеной.
 static func game_cell_is_floor(room: Dictionary, cell_value: Variant) -> bool:
-	var c := _cell_from(cell_value)
+	var c := cell_from(cell_value)
 	var size := game_size(room)
 	var gx := int(c.x)
 	var gy := int(c.y)

@@ -97,8 +97,10 @@ func _test_boss3_attack_contract() -> void:
 	assert_eq(int(Boss3Script.JUMP_LASERS), 4, "boss3 must release four lasers per landing")
 	assert_eq(int(Boss3Script.JUMP_LASER_DAMAGE), 30, "boss3 jump lasers must deal 30 base damage")
 	var probe = Boss3Script.new()
-	assert_eq(probe.get_script().get_base_script().resource_path,
-		"res://scripts/enemy.gd", "boss3 must implement its own behaviour")
+	var shared = probe.get_script().get_base_script()
+	assert_eq(shared.resource_path,"res://scripts/boss_base.gd","boss3 must not inherit another boss's attacks")
+	assert_eq(shared.get_base_script().resource_path,"res://scripts/enemy.gd","all bosses retain enemy combat")
+	assert_true(probe.has_method("_fire_jump_lasers") and not shared.has_method("_fire_jump_lasers"),"boss3 owns its landing pattern")
 	probe.free()
 
 func _test_orb_steering() -> void:

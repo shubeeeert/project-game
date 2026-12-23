@@ -1,5 +1,14 @@
 {
   "$schema": "https://opencode.ai/config.json",
+  "providers": {
+    "openrouter": {
+      "models": {
+        "qwen/qwen3-coder-plus": {
+          "name": "Qwen3 Coder Plus (OpenRouter)"
+        }
+      }
+    }
+  },
   "mcp": {
     "servers": {
       "godot": {

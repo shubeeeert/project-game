@@ -2,7 +2,7 @@ extends HitboxComponent
 
 ## Падающий кусок микросхемы третьего босса с 32-битным спрайтом и мигающим прицелом.
 
-const TEX_DEBRIS: Texture2D = preload("res://sprites/vfx/boss_debris_chip.png")
+const TEX_DEBRIS: Texture2D = preload("res://sprites/abyss/frames/boss_debris_chip.png")
 
 const BULLET_LAYER: int = 32
 const WALL_LAYER: int = 16 | 128

@@ -11,10 +11,10 @@ func run() -> void:
 		"element lookup must reject wind")
 	assert_true(InputMap.has_action("4"), "fourth skill hotkey must be registered")
 
-	assert_eq(SkillLibrary.ids().size(), 8, "exactly eight skills must be defined")
+	assert_eq(SkillLibrary.ids().size(), 12, "exactly twelve skills must be defined")
 	for element in Elements.ALL:
-		assert_eq(SkillLibrary.skills_for_element(element).size(), 2,
-			"every element must have two skills")
+		assert_eq(SkillLibrary.skills_for_element(element).size(), 3,
+			"every element must have three skills")
 	_test_reference_document()
 	var stats := PlayerStats.new()
 	stats.damage = 10.0

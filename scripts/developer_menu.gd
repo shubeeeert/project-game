@@ -224,7 +224,7 @@ func _style_panel(panel: PanelContainer, background: Color, border: Color, borde
 	style.bg_color = background
 	style.border_color = border
 	style.set_border_width_all(border_width)
-	style.set_corner_radius_all(radius)
+	style.set_corner_radius_all(0)
 	style.set_content_margin_all(0)
 	panel.add_theme_stylebox_override("panel", style)
 
@@ -240,6 +240,7 @@ func _make_button(text: String, callback: Callable) -> Button:
 	button.text = text
 	button.custom_minimum_size = Vector2(110, 38)
 	button.add_theme_font_size_override("font_size", 15)
+	preload("res://scripts/run_skin.gd").decorate(button)
 	button.pressed.connect(callback)
 	return button
 
@@ -247,6 +248,7 @@ func _make_button(text: String, callback: Callable) -> Button:
 # СЕКЦИИ
 # ============================================
 func _show_section(section_id: String) -> void:
+	preload("res://scripts/run_skin.gd").enter(_content,0,.98)
 	_current_section = section_id
 	_set_section_buttons(section_id)
 	_clear_content()

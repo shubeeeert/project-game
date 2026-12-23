@@ -45,6 +45,20 @@ func _test_model_runtime() -> void:
 	assert_eq(int(meta.get("room_type_index", {}).get("SHOP", -1)), 4, "model room type index must preserve SHOP=4")
 
 func _test_deterministic_inference() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7331
+	var features := PackedFloat32Array()
+	features.resize(8)
+	var worst := 0.0
+	for sample in 1024:
+		for i in 8:
+			features[i] = rng.randf()
+		var reference := Runtime.forward_packed("enemy",features)
+		var optimized := Runtime.forward_enemy_score(features)
+		worst = maxf(worst,absf(reference[0]-optimized))
+	assert_lt(worst,.00001,"batched matrix math must match dense enemy model")
+	assert_true(Runtime.forward_packed("enemy",PackedFloat32Array([0.0])).is_empty(),"invalid feature count")
+	print("       enemy model max error on 1024 inputs = ",worst)
 	var tile_input: Array = [0.3, 0.7, 1.0, 0.11, 0.22, 0.33, 0.44, 0.55, 0.66, 1.0]
 	var a: PackedFloat32Array = Runtime.forward("tile", tile_input)
 	var b: PackedFloat32Array = Runtime.forward("tile", tile_input)

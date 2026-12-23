@@ -4,7 +4,7 @@ class_name SkillProjectile
 ## Снаряд «Огненный шар»: анимированный 32-битный спрайт с хвостом искр.
 ## Летит до врага/стены и взрывается с пиксельным взрывом по площади.
 
-const TEX_FIREBALL: Texture2D = preload("res://sprites/vfx/fireball_proj.png")
+const TEX_FIREBALL: Texture2D = preload("res://sprites/abyss/frames/fireball_proj.png")
 
 var user: Node2D = null
 var direction: Vector2 = Vector2.RIGHT

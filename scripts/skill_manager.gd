@@ -22,7 +22,7 @@ func _input(event: InputEvent) -> void:
 	if get_tree() != null and get_tree().paused:
 		return
 	var user := get_parent()
-	if user != null and bool(user.get("network_remote")):
+	if user != null and user.get("network_remote") == true:
 		return
 	for i in range(mini(skill_slots.size(), skill_keys.size())):
 		if event.is_action_pressed(skill_keys[i]):
@@ -40,6 +40,10 @@ func use_skill(slot_index: int) -> void:
 	if user != null and "is_falling" in user and user.is_falling:
 		return
 	if user != null and user.has_method("can_act") and not user.can_act():
+		return
+	if user == null or (skill.skill_id in [SkillLibrary.WIND_DASH,SkillLibrary.ICE_LANCE] and user.get("is_dashing") == true):
+		return
+	if not skill.is_ready:
 		return
 	_sync_skill_cast(slot_index, user)
 	skill.use(user)
@@ -179,7 +183,34 @@ func export_loadout() -> Array:
 
 ## Восстанавливает набор навыков из сетевого описания. Используется, когда
 ## второй игрок выбирает улучшение: хост должен видеть его способности.
+func valid_upgrade(loadout: Array) -> bool:
+	if loadout.size() != skill_slots.size():
+		return false
+	var seen := {}
+	var gains := 0
+	for i in skill_slots.size():
+		var entry: Variant = loadout[i]
+		if not entry is Dictionary or not entry.get("slot") is int or entry.get("slot") != i:
+			return false
+		var id := StringName(str(entry.get("skill_id", "")))
+		var rank: Variant = entry.get("level")
+		if not rank is int or (skill_slots[i] and id != skill_slots[i].skill_id):
+			return false
+		if id == &"":
+			if rank != 0:
+				return false
+			continue
+		if id not in SkillLibrary.ALL or seen.has(id):
+			return false
+		seen[id] = true
+		var prev := skill_slots[i].level if skill_slots[i] else 0
+		if rank <= 0 or rank < prev or rank > prev + 1:
+			return false
+		gains += rank - prev
+	return gains <= 1
+
 func apply_loadout(loadout: Array) -> void:
+	var previous := skill_slots.duplicate()
 	for i in range(skill_slots.size()):
 		skill_slots[i] = null
 	for entry in loadout:
@@ -193,6 +224,9 @@ func apply_loadout(loadout: Array) -> void:
 			continue
 		var skill := SkillLibrary.create(skill_id)
 		skill.level = maxi(1, int(entry.get("level", 1)))
-		skill.reset_cooldown()
+		var old: Skill = previous[slot]
+		if old and old.skill_id == skill.skill_id:
+			skill.current_cooldown = old.current_cooldown
+			skill.is_ready = old.is_ready
 		skill_slots[slot] = skill
 	skills_changed.emit()

@@ -3,7 +3,7 @@ extends HitboxComponent
 ## Пуля врагов (стрелок, вертушка, босс 1): анимированный 32-битный спрайт-орб
 ## с пиксельной вспышкой при попадании в игрока, камень или стену.
 
-const TEX_ORB: Texture2D = preload("res://sprites/vfx/enemy_bullet_orb.png")
+const TEX_ORB: Texture2D = preload("res://sprites/abyss/frames/enemy_bullet_orb.png")
 
 const BULLET_LAYER: int = 32
 const LIFETIME: float = 2.5
@@ -35,7 +35,7 @@ func _ready() -> void:
 	z_index = 7
 	add_to_group("enemy_bullet")
 	add_to_group("network_projectile")
-	SoundManager.sfx(self, "enemy_shoot")
+	preload("res://scripts/audio_event.gd").sfx(self, "enemy_shoot")
 
 	_shape = CollisionShape2D.new()
 	var circle := CircleShape2D.new()

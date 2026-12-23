@@ -1,5 +1,6 @@
 extends CanvasLayer
 class_name LevelUpMenu
+const RunSkin := preload("res://scripts/run_skin.gd")
 
 ## Ретро 32-битное меню выбора навыка при повышении уровня.
 ## Три горизонтальные карточки с крупными пиксельными иконками стихий,
@@ -22,7 +23,7 @@ const COLOR_UPGRADE: Color = Color(0.35, 1.0, 0.56)
 const COLOR_OLD: Color = Color(0.58, 0.68, 0.78)
 const COLOR_TITLE: Color = Color(1.0, 0.88, 0.36)
 const COLOR_BODY: Color = Color(0.84, 0.92, 0.98)
-const COLOR_HINT: Color = Color(0.45, 0.94, 1.0)
+const COLOR_HINT: Color = Color("67ffdf")
 const COLOR_WARNING: Color = Color(1.0, 0.42, 0.40)
 
 const SHORT_DESCRIPTIONS: Dictionary = {
@@ -76,7 +77,7 @@ func _build() -> void:
 
 	_panel = PanelContainer.new()
 	_panel.name = "Panel"
-	_panel.custom_minimum_size = Vector2(960, 590)
+	_panel.custom_minimum_size = Vector2(1300, 764)
 	_style_panel(_panel)
 	center.add_child(_panel)
 
@@ -96,11 +97,11 @@ func _build() -> void:
 	header_box.add_theme_constant_override("separation", 6)
 	layout.add_child(header_box)
 
-	_title = _make_label("НОВЫЙ УРОВЕНЬ!", 24, COLOR_TITLE)
+	_title = _make_label("НОВЫЙ УРОВЕНЬ!", 28, COLOR_TITLE)
 	_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	header_box.add_child(_title)
 
-	_hint = _make_label("Выберите навык.", 12, COLOR_HINT)
+	_hint = _make_label("Выберите навык.", 15, COLOR_HINT)
 	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	header_box.add_child(_hint)
@@ -124,7 +125,7 @@ func _build() -> void:
 		_cards.append(card)
 
 	# Нижний док выбора слота [1..4] с превью текущих иконок
-	var dock_label := _make_label("АКТИВНЫЕ СЛОТЫ  [ 1 • 2 • 3 • 4 ]", 11, Color(0.62, 0.84, 0.94))
+	var dock_label := _make_label("АКТИВНЫЕ СЛОТЫ  [ 1 • 2 • 3 • 4 ]", 14, Color(0.62, 0.84, 0.94))
 	dock_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	layout.add_child(dock_label)
 
@@ -143,10 +144,11 @@ func _build() -> void:
 func _build_skill_card(index: int) -> Dictionary:
 	var button := Button.new()
 	button.name = "SkillChoice_%d" % (index + 1)
-	button.custom_minimum_size = Vector2(288, 344)
+	button.custom_minimum_size = Vector2(370, 466)
 	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	button.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	button.text = ""
+	button.add_child(preload("res://scripts/button_trim.gd").new())
 	button.pressed.connect(_on_skill_selected.bind(index))
 
 	var inner := MarginContainer.new()
@@ -168,11 +170,11 @@ func _build_skill_card(index: int) -> Dictionary:
 	top_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vbox.add_child(top_bar)
 
-	var elem_badge := _make_label("ОГОНЬ", 10, Color.WHITE)
+	var elem_badge := _make_label("ОГОНЬ", 13, Color.WHITE)
 	elem_badge.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top_bar.add_child(elem_badge)
 
-	var level_badge := _make_label("НОВЫЙ", 11, COLOR_UPGRADE)
+	var level_badge := _make_label("НОВЫЙ", 13, COLOR_UPGRADE)
 	level_badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	top_bar.add_child(level_badge)
 
@@ -183,7 +185,7 @@ func _build_skill_card(index: int) -> Dictionary:
 
 	var icon_socket := PanelContainer.new()
 	icon_socket.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	icon_socket.custom_minimum_size = Vector2(84, 84)
+	icon_socket.custom_minimum_size = Vector2(104, 104)
 	icon_center.add_child(icon_socket)
 
 	var icon_pad := CenterContainer.new()
@@ -193,31 +195,31 @@ func _build_skill_card(index: int) -> Dictionary:
 	var icon_rect := TextureRect.new()
 	icon_rect.name = "SkillIcon"
 	icon_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	icon_rect.custom_minimum_size = Vector2(68, 68)
+	icon_rect.custom_minimum_size = Vector2(84, 84)
 	icon_rect.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	icon_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	icon_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	icon_pad.add_child(icon_rect)
 
 	# Название навыка
-	var name_label := _make_label("Навык", 14, COLOR_TITLE)
+	var name_label := _make_label("Навык", 18, COLOR_TITLE)
 	name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	name_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	vbox.add_child(name_label)
 
 	# Описание + статы
-	var desc_label := _make_label("", 10, COLOR_BODY)
+	var desc_label := _make_label("", 16, COLOR_BODY)
 	desc_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	desc_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	desc_label.custom_minimum_size = Vector2(0, 38)
+	desc_label.custom_minimum_size = Vector2(0, 94)
 	vbox.add_child(desc_label)
 
 	var stats_panel := PanelContainer.new()
 	stats_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	stats_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	var st_box := StyleBoxFlat.new()
-	st_box.bg_color = Color(0.012, 0.032, 0.058, 0.92)
-	st_box.border_color = Color(0.16, 0.48, 0.62, 0.7)
+	st_box.bg_color = Color("0a0719db")
+	st_box.border_color = Color("584675")
 	st_box.set_border_width_all(1)
 	st_box.set_corner_radius_all(0)
 	st_box.set_content_margin_all(8)
@@ -234,7 +236,7 @@ func _build_skill_card(index: int) -> Dictionary:
 	stats_panel.add_child(stats_info)
 
 	# Нижний индикатор действия
-	var action_label := _make_label("ВЫБРАТЬ", 10, COLOR_HINT)
+	var action_label := _make_label("ВЫБРАТЬ", 14, COLOR_HINT)
 	action_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vbox.add_child(action_label)
 
@@ -254,9 +256,10 @@ func _build_skill_card(index: int) -> Dictionary:
 func _build_slot_button(index: int) -> Dictionary:
 	var button := Button.new()
 	button.name = "SlotChoice_%d" % (index + 1)
-	button.custom_minimum_size = Vector2(214, 62)
+	button.custom_minimum_size = Vector2(288, 76)
 	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	button.text = ""
+	button.add_child(preload("res://scripts/button_trim.gd").new())
 	button.pressed.connect(_on_slot_pressed.bind(index))
 
 	var hbox := HBoxContainer.new()
@@ -289,11 +292,11 @@ func _build_slot_button(index: int) -> Dictionary:
 	text_col.add_theme_constant_override("separation", 2)
 	hbox.add_child(text_col)
 
-	var title_lbl := _make_label("Свободен", 10, Color.WHITE)
+	var title_lbl := _make_label("Свободен", 13, Color.WHITE)
 	title_lbl.clip_text = true
 	text_col.add_child(title_lbl)
 
-	var sub_lbl := _make_label("Клавиша %d" % (index + 1), 9, COLOR_OLD)
+	var sub_lbl := _make_label("Клавиша %d" % (index + 1), 11, COLOR_OLD)
 	sub_lbl.clip_text = true
 	text_col.add_child(sub_lbl)
 
@@ -307,8 +310,8 @@ func _build_slot_button(index: int) -> Dictionary:
 
 func _style_panel(panel: PanelContainer) -> void:
 	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.02, 0.055, 0.095, 0.97)
-	style.border_color = Color(0.24, 0.88, 0.98, 0.96)
+	style.bg_color = Color("130e27fc")
+	style.border_color = Color("8171aa")
 	style.set_border_width_all(3)
 	style.border_width_bottom = 5
 	style.set_corner_radius_all(0)
@@ -358,18 +361,14 @@ func show_offer(manager: SkillManager, user: Node = null) -> void:
 	if get_tree() != null:
 		get_tree().paused = true
 	_refresh()
-	if _panel != null:
-		_panel.pivot_offset_ratio = Vector2(0.5, 0.5)
-		_panel.scale = Vector2(0.92, 0.92)
-		_panel.modulate.a = 0.0
-		var tw := create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS).set_parallel(true)
-		tw.tween_property(_panel, "scale", Vector2.ONE, 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-		tw.tween_property(_panel, "modulate:a", 1.0, 0.14)
-
+	RunSkin.enter(_panel)
+	for i in mini(_choices.size(),_cards.size()):
+		RunSkin.enter(_cards[i].button,.055 * (i+1),.85)
+	_cards[0].button.grab_focus()
 
 func _refresh() -> void:
 	if _selected == null:
-		_set_hint("Изученный навык улучшается одним кликом. Новый — выберите карточку и нажмите слот 1–4.", COLOR_HINT)
+		_set_hint("Выберите навык и нажмите 1–4. Для улучшения нажмите на знакомую карточку.", COLOR_HINT)
 	else:
 		_set_hint("Выберите свободный слот [1–4] для «%s»." % _selected.skill_name, COLOR_TITLE)
 
@@ -390,7 +389,7 @@ func _refresh() -> void:
 		var sub_lbl: Label = slot_data["sub_lbl"]
 
 		var current: Skill = _manager.get_skill(i) if _manager != null else null
-		icon_rect.texture = current.icon if current != null else null
+		icon_rect.texture = current.icon if current != null else preload("res://sprites/abyss/frames/lock.png")
 
 		if _manager == null or _selected == null:
 			button.disabled = false
@@ -455,8 +454,8 @@ func _render_card(card: Dictionary, skill: Skill) -> void:
 	var new_damage: int = preview.damage_for(_user)
 
 	# Стиль карточки с подсветкой стихии и рамкой выбранной карточки
-	var bg_normal := Color(0.03, 0.08, 0.13, 0.96).lerp(elem_color, 0.08)
-	var bg_hover := Color(0.05, 0.14, 0.21, 0.98).lerp(elem_color, 0.18)
+	var bg_normal := Color("170d2a").lerp(elem_color, 0.08)
+	var bg_hover := Color("32204c").lerp(elem_color, 0.18)
 	var border_normal := COLOR_TITLE if is_selected else elem_color.lerp(Color(0.24, 0.86, 0.98), 0.3)
 	var border_hover := Color(1.0, 0.94, 0.55) if is_selected else elem_color.lightened(0.35)
 	button.add_theme_stylebox_override("normal", _card_style(bg_normal, border_normal, 3 if is_selected else 2))
@@ -476,7 +475,7 @@ func _render_card(card: Dictionary, skill: Skill) -> void:
 	# Назначение 32-битной пиксельной иконки навыка
 	var tex: Texture2D = skill.icon
 	if tex == null:
-		var fallback_path := "res://sprites/skills/%s.png" % String(skill.skill_id)
+		var fallback_path := "res://sprites/abyss/frames/%s.png" % String(skill.skill_id)
 		if ResourceLoader.exists(fallback_path):
 			tex = load(fallback_path)
 	icon_rect.texture = tex
@@ -511,21 +510,36 @@ func _render_card(card: Dictionary, skill: Skill) -> void:
 	_push_style(info, COLOR_OLD, 10)
 	info.add_text("Перезарядка: %s с" % String.num(preview.cooldown, 1))
 	_pop_style(info)
+	if not show_old:
+		info.newline()
+		info.newline()
+		_push_style(info, elem_color, 10)
+		info.add_text(_reaction_tip(skill))
+		_pop_style(info)
 
 	if owned != null:
 		action_label.text = "[ УЛУЧШИТЬ ]"
 		action_label.add_theme_color_override("font_color", COLOR_UPGRADE)
 	elif is_selected:
-		action_label.text = "[ ★ ВЫБРАНО — ЖМИ 1–4 ]"
+		action_label.text = "[ ВЫБРАНО  ·  1–4 ]"
 		action_label.add_theme_color_override("font_color", COLOR_TITLE)
 	else:
 		action_label.text = "[ ВЫБРАТЬ НАВЫК ]"
 		action_label.add_theme_color_override("font_color", COLOR_HINT)
 
 
+func _reaction_tip(skill: Skill) -> String:
+	if Elements.has(skill.elements, Elements.FIRE):
+		return "По обмороженной цели урон удваивается."
+	if Elements.has(skill.elements, Elements.ICE):
+		return "По горящей цели урон удваивается."
+	if Elements.has(skill.elements, Elements.WIND):
+		return "После льда замораживает цель на 1 с."
+	return "Гасит горение. Сначала используйте огонь и лёд."
+
 func _short_description(skill: Skill) -> String:
 	var text: String = String(SHORT_DESCRIPTIONS.get(skill.skill_id, ""))
-	return text if not text.is_empty() else skill.description
+	return text if not text.is_empty() else skill.flavor
 
 
 func _render_stat_line(info: RichTextLabel, label: String, old_value: String, new_value: String,
@@ -549,7 +563,7 @@ func _render_stat_line(info: RichTextLabel, label: String, old_value: String, ne
 
 func _push_style(info: RichTextLabel, color: Color, font_size: int) -> void:
 	info.push_color(color)
-	info.push_font_size(font_size)
+	info.push_font_size(font_size + 5)
 
 
 func _pop_style(info: RichTextLabel) -> void:
@@ -570,6 +584,7 @@ func _on_skill_selected(index: int) -> void:
 		return
 	var skill: Skill = _choices[index]
 	_selected = skill
+	RunSkin.enter(_cards[index].icon_rect,0.0,1.22)
 
 	if _manager != null:
 		var slot := _manager.slot_for_skill(skill.skill_id)

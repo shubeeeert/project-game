@@ -25,6 +25,9 @@ static func apply_attack(target: Node2D, elements: Array, damage: int,
 	if not is_instance_valid(target):
 		return 0
 
+	if target.get("network_mirror") == true:
+		_play_effect(target,elements)
+		return 0
 	var has_burn := _call_bool(target, "is_burning")
 	var has_chill := _call_bool(target, "is_chilled")
 	var fire := Elements.has(elements, Elements.FIRE)

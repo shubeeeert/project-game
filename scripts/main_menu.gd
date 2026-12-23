@@ -1,19 +1,20 @@
 extends Control
 class_name MainMenu
+const RunSkin := preload("res://scripts/run_skin.gd")
 
 # Путь к игровой сцене (меняется в Инспекторе)
 @export_file("*.tscn") var game_scene: String = "res://scenes/main.tscn"
 
 @export var title_text: String = "Аппараты обеспечены"
-@export var about_text: String = "Аппараты обеспечены\nВерсия 0.1\n\nНеоновое подземелье с процедурными комнатами, стихиями и опасными аппаратами.\nУправление: WASD — движение, ЛКМ — атака, 1/2/3/4 — навыки, TAB — карта."
-@export var button_size: Vector2 = Vector2(360, 52)
-@export var font_size: int = 16
+@export_multiline var about_text := "Пробейся к ядру заражённого компьютера. Собирай ключи и открывай сундуки. Три этажа отделяют тебя от выбора — уйти или спуститься ещё глубже.\n\nWASD    Движение\nЛКМ     Один клик — один взмах\nПробел  Уклонение\n1–4     Способности\nTab     Карта этажа\nEsc     Пауза"
+@export var button_size: Vector2 = Vector2(426, 58)
+@export var font_size: int = 19
 
-const MENU_BACKGROUND: Texture2D = preload("res://sprites/menu_background.png")
+const MENU_BACKGROUND: Texture2D = preload("res://sprites/abyss/cover.png")
 
-const COLOR_CYAN: Color = Color(0.24, 0.88, 0.96)
-const COLOR_CYAN_DIM: Color = Color(0.10, 0.48, 0.58)
-const COLOR_PANEL: Color = Color(0.02, 0.08, 0.13, 0.88)
+const COLOR_CYAN: Color = Color("59ffe0")
+const COLOR_CYAN_DIM: Color = Color("685893")
+const COLOR_PANEL: Color = Color("120c26f4")
 const COLOR_TEXT: Color = Color(0.88, 0.97, 1.0)
 
 var _main_box: PanelContainer
@@ -40,6 +41,11 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_network = get_node_or_null("/root/NetworkManager")
 	_build_ui()
+	SoundManager.music("menu")
+	if "--audit-game" in OS.get_cmdline_user_args():
+		var audit := preload("res://scripts/build_audit.gd").new()
+		get_tree().root.add_child.call_deferred(audit)
+		return
 	_connect_network()
 	_show_panel(_main_box)
 
@@ -55,19 +61,21 @@ func _build_ui() -> void:
 	background.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	background.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(background)
+	background.add_child(preload("res://scripts/menu_sky.gd").new())
 
 	var shade := ColorRect.new()
-	shade.color = Color(0.0, 0.02, 0.05, 0.18)
+	shade.color = Color(0.04, 0.01, 0.10, 0.05)
 	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(shade)
 
 	var center := CenterContainer.new()
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	center.anchor_right = 0.48
 	add_child(center)
 
 	var stack := Control.new()  # сюда кладём панели одну поверх другой
-	stack.custom_minimum_size = Vector2(640, 560)
+	stack.custom_minimum_size = Vector2(692, 708)
 	center.add_child(stack)
 
 	_main_box = _build_main_box()
@@ -98,81 +106,91 @@ func _build_ui() -> void:
 	stack.add_child(_join_wait_panel)
 	_panels.append(_join_wait_panel)
 
+var _seed_input: LineEdit
+var _host_seed: LineEdit
+
 func _build_main_box() -> PanelContainer:
 	var panel := PanelContainer.new()
 	panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_style_panel(panel)
-
+	panel.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 	var box := VBoxContainer.new()
 	box.alignment = BoxContainer.ALIGNMENT_CENTER
-	box.add_theme_constant_override("separation", 14)
+	box.add_theme_constant_override("separation", 13)
 	panel.add_child(box)
 
-	box.add_child(_make_title(title_text, 30))
+	var title := VBoxContainer.new()
+	title.add_theme_constant_override("separation", -5)
+	box.add_child(title)
+	var words := title_text.to_upper().split(" ", false, 1)
+	for i in words.size():
+		var line := _make_title(words[i], 81 if i == 0 else 65)
+		line.add_theme_color_override("font_color", Color("fff5ed") if i == 0 else COLOR_CYAN)
+		line.add_theme_color_override("font_shadow_color", Color("943778") if i == 0 else Color("185372"))
+		line.add_theme_constant_override("shadow_offset_x", 0)
+		line.add_theme_constant_override("shadow_offset_y", 8)
+		line.add_theme_constant_override("shadow_outline_size", 0)
+		title.add_child(line)
+	var bar := HBoxContainer.new()
+	bar.alignment = BoxContainer.ALIGNMENT_CENTER
+	bar.custom_minimum_size.y = 54
+	bar.add_theme_constant_override("separation", 14)
+	box.add_child(bar)
+	for i in 5:
+		var chip := ColorRect.new()
+		chip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		chip.custom_minimum_size = [Vector2(150,3), Vector2(6,6), Vector2(12,12), Vector2(6,6), Vector2(150,3)][i]
+		chip.color = [COLOR_CYAN_DIM,COLOR_CYAN,Color("ff548f"),COLOR_CYAN,COLOR_CYAN_DIM][i]
+		bar.add_child(chip)
 
-	var spacer := Control.new()
-	spacer.custom_minimum_size = Vector2(0, 34)
-	box.add_child(spacer)
-
-	box.add_child(_make_button("Одиночная игра", _on_play_pressed))
+	var start := _make_button("Новый забег", _on_play_pressed)
+	start.add_theme_stylebox_override("normal", RunSkin.frame(COLOR_CYAN, Color("258781")))
+	start.add_theme_stylebox_override("hover", RunSkin.frame(Color("b6fff1"), Color("4ccab7")))
+	start.add_theme_color_override("font_focus_color", Color("150d2a"))
+	start.add_theme_color_override("font_color", Color("150d2a"))
+	start.add_theme_color_override("font_hover_color", Color("150d2a"))
+	box.add_child(start)
 	box.add_child(_make_button("Игра по сети", func(): _show_panel(_network_menu)))
 	box.add_child(_make_button("Настройки", func(): _show_panel(_settings_panel)))
-	box.add_child(_make_button("Об игре", func(): _show_panel(_about_panel)))
-	box.add_child(_make_button("Выйти", _on_quit_pressed))
+	box.add_child(_make_button("Как играть", func(): _show_panel(_about_panel)))
+	box.add_child(_make_button("Выход", _on_quit_pressed))
+
+	_seed_input = LineEdit.new()
+	_seed_input.placeholder_text = "Код карты  /  случайный"
+	_seed_input.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_seed_input.max_length = 19
+	_seed_input.custom_minimum_size = Vector2(426, 46)
+	_seed_input.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_seed_input.add_theme_font_size_override("font_size", 16)
+	_seed_input.add_theme_color_override("font_placeholder_color", Color("b0a7d8"))
+	_seed_input.add_theme_stylebox_override("normal", RunSkin.frame(Color("120c26aa"),Color("534070")))
+	_seed_input.text_submitted.connect(func(_value): _on_play_pressed())
+	box.add_child(_seed_input)
 	return panel
+
+func _unhandled_key_input(event: InputEvent) -> void:
+	if event.is_action_pressed("ui_cancel"):
+		if _create_panel.visible or _join_wait_panel.visible or _join_panel.visible:
+			_on_cancel_network_pressed()
+		elif _network_menu.visible:
+			_on_network_back_pressed()
+		elif _about_panel.visible or _settings_panel.visible:
+			_show_panel(_main_box)
+		elif _main_box.visible and _seed_input.has_focus():
+			_seed_input.release_focus()
 
 func _build_settings_panel() -> PanelContainer:
 	var panel := PanelContainer.new()
 	panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_style_panel(panel)
+	RunSkin.panel_style(panel)
 
 	var box := VBoxContainer.new()
 	box.alignment = BoxContainer.ALIGNMENT_CENTER
-	box.add_theme_constant_override("separation", 16)
+	box.add_theme_constant_override("separation", 9)
 	panel.add_child(box)
 
 	box.add_child(_make_title("Настройки", 32))
 
-	# Настройки звука (6 каналов, сохраняются в user://audio_settings.cfg)
-	var sm := get_node_or_null("/root/SoundManager")
-	var channels: Array = sm.VOLUME_CHANNELS if sm != null else [
-		{"id": "master", "label": "Общая громкость"},
-		{"id": "sfx", "label": "Звуковые эффекты"},
-		{"id": "enemies", "label": "Враги"},
-		{"id": "player", "label": "Игрок"},
-		{"id": "ui", "label": "Интерфейс (UI)"},
-		{"id": "ambient", "label": "Окружение (двери)"},
-	]
-	for ch in channels:
-		var ch_id := String(ch["id"])
-		var ch_label := String(ch["label"])
-		var cur_val: float = sm.get_volume(ch_id) if sm != null else db_to_linear(AudioServer.get_bus_volume_db(0))
-		var vol_label := Label.new()
-		vol_label.text = "%s: %d%%" % [ch_label, int(round(cur_val * 100.0))]
-		vol_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		vol_label.add_theme_font_size_override("font_size", 15)
-		vol_label.add_theme_color_override("font_color", COLOR_TEXT)
-		box.add_child(vol_label)
-
-		var slider := HSlider.new()
-		slider.min_value = 0.0
-		slider.max_value = 1.0
-		slider.step = 0.01
-		slider.value = cur_val
-		slider.custom_minimum_size = Vector2(360, 20)
-		slider.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		slider.value_changed.connect(_on_channel_volume_changed.bind(ch_id, ch_label, vol_label))
-		box.add_child(slider)
-
-	# Полный экран
-	var fs = CheckBox.new()
-	fs.text = "Полный экран"
-	fs.add_theme_font_size_override("font_size", font_size)
-	fs.add_theme_color_override("font_color", COLOR_TEXT)
-	fs.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	fs.button_pressed = DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
-	fs.toggled.connect(_on_fullscreen_toggled)
-	box.add_child(fs)
+	preload("res://scripts/mixer_panel.gd").populate(box, get_node_or_null("/root/SoundManager"))
 
 	box.add_child(_make_button("Назад", func(): _show_panel(_main_box)))
 	return panel
@@ -180,24 +198,42 @@ func _build_settings_panel() -> PanelContainer:
 func _build_about_panel() -> PanelContainer:
 	var panel := PanelContainer.new()
 	panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_style_panel(panel)
+	RunSkin.panel_style(panel)
 
 	var box := VBoxContainer.new()
 	box.alignment = BoxContainer.ALIGNMENT_CENTER
 	box.add_theme_constant_override("separation", 16)
 	panel.add_child(box)
 
-	box.add_child(_make_title("Об игре", 32))
+	box.add_child(_make_title("Как играть", 32))
 
-	var text := Label.new()
-	text.text = about_text
-	text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	text.custom_minimum_size = Vector2(520, 180)
-	text.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	text.add_theme_font_size_override("font_size", font_size - 4)
-	text.add_theme_color_override("font_color", COLOR_TEXT)
-	box.add_child(text)
+	var sections := about_text.split("\n\n",false,1)
+	var story := _make_label(sections[0],17)
+	story.add_theme_constant_override("line_spacing",10)
+	box.add_child(story)
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation",24)
+	grid.add_theme_constant_override("v_separation",9)
+	grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	box.add_child(grid)
+	if sections.size() > 1:
+		for entry in sections[1].split("\n",false):
+			var pair := entry.split("  ",false,1)
+			if pair.size() != 2:
+				continue
+			var key := Label.new()
+			key.text = pair[0]
+			key.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			key.add_theme_font_size_override("font_size",16)
+			key.add_theme_color_override("font_color",COLOR_CYAN)
+			key.add_theme_stylebox_override("normal",RunSkin.frame(Color("322052"),COLOR_CYAN_DIM))
+			grid.add_child(key)
+			var action := Label.new()
+			action.text = pair[1].strip_edges()
+			action.add_theme_font_size_override("font_size",17)
+			action.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			grid.add_child(action)
 
 	box.add_child(_make_button("Назад", func(): _show_panel(_main_box)))
 	return panel
@@ -205,17 +241,29 @@ func _build_about_panel() -> PanelContainer:
 func _build_network_menu() -> PanelContainer:
 	var panel := PanelContainer.new()
 	panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_style_panel(panel)
+	RunSkin.panel_style(panel)
 
 	var box := VBoxContainer.new()
 	box.alignment = BoxContainer.ALIGNMENT_CENTER
 	box.add_theme_constant_override("separation", 16)
 	panel.add_child(box)
 
+	var team := HBoxContainer.new()
+	team.alignment = BoxContainer.ALIGNMENT_CENTER
+	team.add_theme_constant_override("separation",10)
+	box.add_child(team)
+	RunSkin.badge(team,RunSkin.hero_icon(false),112)
+	var link := Label.new()
+	link.text = "+"
+	link.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	link.add_theme_font_size_override("font_size",28)
+	link.add_theme_color_override("font_color",COLOR_CYAN)
+	team.add_child(link)
+	RunSkin.badge(team,RunSkin.hero_icon(true),112)
 	box.add_child(_make_title("Игра по сети", 38))
 	box.add_child(_make_label(
 		"Хост создаёт лобби, второй игрок находит его в локальной сети\n"
-		+ "или вводит IP вручную.", font_size - 6))
+		+ "или вводит IP вручную.", font_size - 4))
 
 	var spacer := Control.new()
 	spacer.custom_minimum_size = Vector2(0, 12)
@@ -233,7 +281,7 @@ func _build_network_menu() -> PanelContainer:
 func _build_create_panel() -> PanelContainer:
 	var panel := PanelContainer.new()
 	panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_style_panel(panel)
+	RunSkin.panel_style(panel)
 
 	var box := VBoxContainer.new()
 	box.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -246,6 +294,15 @@ func _build_create_panel() -> PanelContainer:
 	_create_status.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	box.add_child(_create_status)
 
+	_host_seed = LineEdit.new()
+	_host_seed.max_length = 19
+	_host_seed.placeholder_text = "Код карты  /  случайный"
+	_host_seed.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_host_seed.add_theme_font_size_override("font_size", 17)
+	_host_seed.custom_minimum_size = Vector2(480, 52)
+	_host_seed.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	box.add_child(_host_seed)
+
 	_create_start_button = _make_button("Начать игру", _on_start_game_pressed)
 	_create_start_button.disabled = true
 	box.add_child(_create_start_button)
@@ -255,7 +312,7 @@ func _build_create_panel() -> PanelContainer:
 func _build_join_panel() -> PanelContainer:
 	var panel := PanelContainer.new()
 	panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_style_panel(panel)
+	RunSkin.panel_style(panel)
 
 	var box := VBoxContainer.new()
 	box.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -312,7 +369,7 @@ func _build_join_panel() -> PanelContainer:
 func _build_join_wait_panel() -> PanelContainer:
 	var panel := PanelContainer.new()
 	panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_style_panel(panel)
+	RunSkin.panel_style(panel)
 
 	var box := VBoxContainer.new()
 	box.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -350,52 +407,18 @@ func _make_label(text: String, size: int = 0) -> Label:
 	return label
 
 func _make_button(text: String, callback: Callable) -> Button:
-	var b := Button.new()
-	b.text = text
-	b.custom_minimum_size = button_size
-	b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	b.add_theme_font_size_override("font_size", font_size)
-	b.add_theme_color_override("font_color", COLOR_TEXT)
-	b.add_theme_color_override("font_hover_color", Color.WHITE)
-	b.add_theme_color_override("font_pressed_color", COLOR_CYAN)
-	b.add_theme_stylebox_override("normal", _button_style(Color(0.03, 0.18, 0.24, 0.94), COLOR_CYAN_DIM))
-	b.add_theme_stylebox_override("hover", _button_style(Color(0.05, 0.30, 0.38, 0.98), COLOR_CYAN))
-	b.add_theme_stylebox_override("pressed", _button_style(Color(0.02, 0.42, 0.50, 1.0), COLOR_CYAN))
-	b.pressed.connect(callback)
-	return b
-
-func _button_style(bg: Color, border: Color) -> StyleBoxFlat:
-	var style := StyleBoxFlat.new()
-	style.bg_color = bg
-	style.border_color = border
-	style.set_border_width_all(2)
-	style.border_width_bottom = 4
-	style.set_corner_radius_all(0)
-	style.shadow_color = Color(0.0, 0.0, 0.0, 0.58)
-	style.shadow_size = 3
-	style.shadow_offset = Vector2(3, 3)
-	style.set_content_margin_all(12)
-	return style
-
-func _style_panel(panel: PanelContainer) -> void:
-	var style := StyleBoxFlat.new()
-	style.bg_color = COLOR_PANEL
-	style.border_color = Color(0.24, 0.88, 0.98, 0.88)
-	style.set_border_width_all(2)
-	style.border_width_bottom = 4
-	style.set_corner_radius_all(0)
-	style.shadow_color = Color(0.0, 0.0, 0.0, 0.65)
-	style.shadow_size = 5
-	style.shadow_offset = Vector2(4, 4)
-	style.set_content_margin(SIDE_LEFT, 34)
-	style.set_content_margin(SIDE_RIGHT, 34)
-	style.set_content_margin(SIDE_TOP, 30)
-	style.set_content_margin(SIDE_BOTTOM, 30)
-	panel.add_theme_stylebox_override("panel", style)
+	return RunSkin.button(text,callback,button_size,font_size)
 
 func _show_panel(panel: Control) -> void:
 	for entry in _panels:
 		entry.visible = (entry == panel)
+	RunSkin.enter(panel)
+	var first := panel.find_children("*", "Button", true, false)
+	if panel == _main_box:
+		for i in first.size():
+			RunSkin.enter(first[i],.045 * i, .88)
+	if not first.is_empty() and not first[0].disabled:
+		first[0].grab_focus.call_deferred()
 	# Поиск лобби работает только на экране присоединения.
 	if panel == _join_panel:
 		if _network != null and _network.has_method("start_lan_discovery"):
@@ -407,7 +430,20 @@ func _show_panel(panel: Control) -> void:
 # ============================================
 # ДЕЙСТВИЯ
 # ============================================
+func _valid_code(field: LineEdit) -> bool:
+	var code := field.text.strip_edges()
+	if code.is_empty() or (code.is_valid_int() and int(code) != 0 and str(int(code)) == code):
+		return true
+	field.grab_focus()
+	field.placeholder_text = "Нужно целое число, кроме 0"
+	field.text = ""
+	SoundManager.play("ui_error")
+	return false
+
 func _on_play_pressed() -> void:
+	if not _valid_code(_seed_input):
+		return
+	RoomManager.next_seed = int(_seed_input.text.strip_edges())
 	# Сама генерация произойдёт в main.gd при старте забега.
 	# RoomManager и MapGenerator — автозагрузки, поэтому состояние
 	# переживает смену сцены и его нужно сбросить вручную.
@@ -442,6 +478,7 @@ func _on_create_lobby_pressed() -> void:
 	if _network_status != null:
 		_network_status.text = ""
 	if _network.host_lobby():
+		_host_seed.text = _seed_input.text
 		_show_panel(_create_panel)
 		_refresh_create_state()
 	else:
@@ -466,7 +503,9 @@ func _on_cancel_network_pressed() -> void:
 
 func _on_start_game_pressed() -> void:
 	if _network != null and _network.has_method("host_start_game"):
-		if not _network.host_start_game():
+		if not _valid_code(_host_seed):
+			return
+		if not _network.host_start_game(int(_host_seed.text.strip_edges())):
 			_refresh_create_state()
 
 func _refresh_create_state() -> void:
@@ -571,37 +610,7 @@ func _on_lobbies_changed(entries: Array) -> void:
 		button.custom_minimum_size = Vector2(520, 46)
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		button.add_theme_font_size_override("font_size", font_size - 6)
-		button.tooltip_text = "Двойной клик — подключиться"
+		RunSkin.decorate(button)
+		button.tooltip_text = "Подключиться"
 		button.pressed.connect(_connect_to_lobby.bind(ip, port))
-		button.gui_input.connect(_on_lobby_button_gui_input.bind(ip, port))
 		_lobby_list.add_child(button)
-
-func _on_lobby_button_gui_input(event: InputEvent, ip: String, port: int) -> void:
-	if event is InputEventMouseButton:
-		var mouse := event as InputEventMouseButton
-		if mouse.button_index == MOUSE_BUTTON_LEFT and mouse.double_click:
-			_connect_to_lobby(ip, port)
-
-func _on_volume_changed(value: float) -> void:
-	var sm := get_node_or_null("/root/SoundManager")
-	if sm != null and sm.has_method("set_volume"):
-		sm.set_volume("master", value)
-	else:
-		AudioServer.set_bus_volume_db(0, linear_to_db(value))
-		AudioServer.set_bus_mute(0, value <= 0.001)
-
-func _on_channel_volume_changed(value: float, channel_id: String, label_prefix: String, label: Label) -> void:
-	if label != null:
-		label.text = "%s: %d%%" % [label_prefix, int(round(value * 100.0))]
-	var sm := get_node_or_null("/root/SoundManager")
-	if sm != null and sm.has_method("set_volume"):
-		sm.set_volume(channel_id, value)
-	elif channel_id == "master":
-		AudioServer.set_bus_volume_db(0, linear_to_db(value))
-		AudioServer.set_bus_mute(0, value <= 0.001)
-
-func _on_fullscreen_toggled(enabled: bool) -> void:
-	if enabled:
-		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
-	else:
-		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)

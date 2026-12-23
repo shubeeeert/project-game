@@ -5,7 +5,7 @@ class_name IceLanceTracker
 ## прерывается и игрок отскакивает назад. Пока идёт рывок — перед игроком
 ## рендерится анимированное 32-битное ледяное копьё!
 
-const TEX_ICE_LANCE: Texture2D = preload("res://sprites/vfx/ice_lance_spear.png")
+const TEX_ICE_LANCE: Texture2D = preload("res://sprites/abyss/frames/ice_lance_spear.png")
 const BOUNCE_FORCE: float = 900.0
 
 var user: Node2D = null

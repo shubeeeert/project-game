@@ -60,15 +60,15 @@ func _is_hoverable_feature() -> bool:
 		or (feature_kind == "chest" and _opened and _loot_available)
 
 func _process(delta: float) -> void:
-	if feature_kind in ["pickup", "shop_good", "chest"]:
+	if feature_kind in ["pickup","shop_good","chest","stairs","key","shop_key"]:
 		_anim_time += delta
 		queue_redraw()
 	if _opened and _loot_available and not _is_network_client() \
 			and Time.get_ticks_msec() >= _loot_ready_at_ms:
 		# Игрок может остаться стоять на сундуке: как только 0.5 с истекли,
 		# предмет подбирается без повторного входа в зону.
-		for player in get_tree().get_nodes_in_group("player"):
-			if player is Node2D and overlaps_body(player):
+		for player in get_overlapping_bodies():
+			if player.is_in_group("player") and player.get("is_dead") != true and player.get("is_falling") != true:
 				_collect_chest_loot(player)
 				break
 	if not _is_hoverable_feature():
@@ -90,7 +90,9 @@ func _build_label() -> void:
 	_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_label.position = Vector2(-72, 24)
 	_label.size = Vector2(144, 32)
-	_label.add_theme_font_size_override("font_size", 10)
+	_label.add_theme_font_size_override("font_size", 12)
+	_label.add_theme_constant_override("outline_size",3)
+	_label.add_theme_color_override("font_outline_color",Color("130d26"))
 	var item_id := String(data.get("reward_item_id", ""))
 	var label_color := Color(1, 1, 1, 0.92)
 	if item_id != "":
@@ -222,24 +224,33 @@ func _title() -> String:
 # ============================================
 # ВИЗУАЛ
 # ============================================
+const OPEN = preload("res://sprites/abyss/frames/open.png")
+const RARE_CHEST = preload("res://sprites/abyss/frames/royal_chest.png")
+const RARE_OPEN = preload("res://sprites/abyss/frames/royal_open.png")
+const CHEST = preload("res://sprites/abyss/frames/chest.png")
+const KEY = preload("res://sprites/abyss/frames/key.png")
+const PORTAL = preload("res://sprites/abyss/frames/portal.png")
+const VENDOR = preload("res://sprites/abyss/frames/vendor.png")
+
+func _pedestal() -> void:
+	var id := String(data.get("reward_item_id",""))
+	var tint := Items.rarity_color(Items.rarity(id)) if id != "" else Color("83ffdc")
+	draw_rect(Rect2(-20,8,40,12),Color("0c071a"))
+	draw_rect(Rect2(-18,10,36,7),tint.darkened(.58))
+	draw_rect(Rect2(-18,8,36,3),tint)
+	for i in 4:
+		var step := fposmod(_anim_time*.46+i*.25,1.0)
+		var pos := Vector2((14+i*2)*(-1 if i%2 else 1),7-step*42)
+		draw_rect(Rect2(pos.round(),Vector2.ONE*3),Color(tint,sin(step*PI)))
+
 func _draw() -> void:
 	match feature_kind:
-		"key":
-			draw_circle(Vector2.ZERO, 13.0, Color(0.95, 0.78, 0.2, 0.95))
-			draw_rect(Rect2(8, -4, 20, 8), Color(0.98, 0.85, 0.3, 0.95))
-			draw_rect(Rect2(22, -4, 6, 12), Color(0.98, 0.85, 0.3, 0.95))
-			draw_circle(Vector2(-2, -2), 5.0, Color(0.55, 0.4, 0.05, 0.9))
+		"key", "shop_key":
+			draw_texture(KEY,Vector2(-32,-32+roundf(3*sin(_anim_time*3))))
 		"chest":
 			var float_y := sin(_anim_time * 2.2) * 4.0
 			if _opened:
-				# Открытый сундук остаётся на месте: крышка откинута назад,
-				# а предмет медленно левитирует над сундуком.
-				draw_rect(Rect2(-20, -8, 40, 24), Color(0.45, 0.25, 0.08, 0.98))
-				draw_rect(Rect2(-20, -8, 40, 5), Color(0.72, 0.52, 0.18, 0.98))
-				draw_rect(Rect2(-4, 4, 8, 10), Color(1.0, 0.86, 0.3, 1.0))
-				draw_rect(Rect2(-20, -24, 40, 8), Color(0.58, 0.36, 0.12, 0.98))
-				draw_rect(Rect2(-20, -24, 40, 3), Color(0.92, 0.72, 0.28, 0.95))
-				draw_circle(Vector2(0, -2), 26.0, Color(1.0, 0.85, 0.35, 0.10))
+				draw_texture(RARE_OPEN if data.get("rarity") == "rare" else OPEN, Vector2(-32,-32))
 				if _loot_available:
 					var chest_item := ItemSprites.texture_for(_loot_item_id) if _loot_item_id != "" else null
 					var icon_pos := Vector2(0, -46 + float_y)
@@ -250,18 +261,10 @@ func _draw() -> void:
 					else:
 						draw_circle(icon_pos, 11.0, Color(0.98, 0.82, 0.28, 1.0))
 			else:
-				draw_rect(Rect2(-20, -13, 40, 26), Color(0.45, 0.25, 0.08, 0.98))
-				draw_rect(Rect2(-20, -13, 40, 9), Color(0.72, 0.52, 0.18, 0.98))
-				draw_rect(Rect2(-4, -2, 8, 10), Color(1.0, 0.86, 0.3, 1.0))
-				draw_rect(Rect2(-22, -8, 44, 3), Color(0.2, 0.1, 0.03, 0.9))
-		"shop_key":
-			draw_circle(Vector2.ZERO, 13.0, Color(0.95, 0.78, 0.2, 0.95))
-			draw_rect(Rect2(8, -4, 20, 8), Color(0.98, 0.85, 0.3, 0.95))
-			draw_rect(Rect2(22, -4, 6, 12), Color(0.98, 0.85, 0.3, 0.95))
-			draw_circle(Vector2(-2, -2), 5.0, Color(0.55, 0.4, 0.05, 0.9))
+				draw_texture(RARE_CHEST if data.get("rarity") == "rare" else CHEST, Vector2(-32,-32))
 		"shop_good":
 			var shop_float := sin(_anim_time * 2.2 + 0.7) * 5.0
-			draw_rect(Rect2(-16, 6, 32, 10), Color(0.4, 0.4, 0.45, 0.95))
+			_pedestal()
 			var item_id := String(data.get("reward_item_id", ""))
 			if item_id != "":
 				var tex := ItemSprites.texture_for(item_id)
@@ -277,15 +280,12 @@ func _draw() -> void:
 				draw_circle(Vector2(0, -6 + shop_float), 11.0, color)
 				draw_circle(Vector2(-4, -10 + shop_float), 4.0, Color(1, 1, 1, 0.45))
 		"shop_npc":
-			draw_circle(Vector2(0, -8), 12.0, Color(0.25, 0.55, 0.3, 0.95))
-			draw_circle(Vector2(0, -8), 7.0, Color(0.95, 0.8, 0.65, 1.0))
-			draw_rect(Rect2(-13, 4, 26, 18), Color(0.2, 0.4, 0.25, 0.95))
-			draw_rect(Rect2(-17, -18, 34, 6), Color(0.85, 0.7, 0.2, 0.95))
+			draw_texture(VENDOR, Vector2(-32,-32))
 		"pickup":
 			# Предмет на земле: светящийся пьедестал и левитирующая иконка.
 			var pickup_float := sin(_anim_time * 2.2) * 5.0
 			draw_circle(Vector2(0, 4), 18.0, Color(0.95, 0.78, 0.25, 0.22))
-			draw_rect(Rect2(-15, 8, 30, 8), Color(0.5, 0.32, 0.1, 0.95))
+			_pedestal()
 			var pickup_id := String(data.get("reward_item_id", ""))
 			var pickup_texture := ItemSprites.texture_for(pickup_id) if pickup_id != "" else null
 			if pickup_texture:
@@ -294,10 +294,10 @@ func _draw() -> void:
 				draw_circle(Vector2(0, -7 + pickup_float), 12.0, Color(0.98, 0.82, 0.28, 1.0))
 				draw_circle(Vector2(-4, -11 + pickup_float), 4.0, Color(1, 1, 1, 0.5))
 		"stairs":
-			draw_circle(Vector2.ZERO, 22.0, Color(0.15, 0.3, 0.85, 0.55))
-			draw_circle(Vector2.ZERO, 15.0, Color(0.3, 0.55, 1.0, 0.8))
-			draw_circle(Vector2.ZERO, 7.0, Color(0.85, 0.95, 1.0, 0.95))
-			draw_arc(Vector2.ZERO, 19.0, 0.0, TAU * 0.75, 24, Color(1, 1, 1, 0.7), 2.0)
+			draw_texture_rect(PORTAL, Rect2(-44,-44,88,88), false)
+			for i in 12:
+				var p := Vector2.from_angle(i*TAU/12 + _anim_time*.84) * (37+sin(_anim_time*2+i)*6)
+				draw_rect(Rect2(p.round(),Vector2.ONE*4),Color("68fbe0"))
 		_:
 			draw_circle(Vector2.ZERO, 12.0, Color(0.9, 0.9, 0.9, 0.7))
 
@@ -305,7 +305,7 @@ func _draw() -> void:
 # ВЗАИМОДЕЙСТВИЕ
 # ============================================
 func _on_body_entered(body: Node2D) -> void:
-	if not body.is_in_group("player"):
+	if not body.is_in_group("player") or body.get("is_dead") == true or body.get("is_falling") == true:
 		return
 	# Клиент не взаимодействует с объектами: всё решает хост, а клиент
 	# получает состояние сундуков и предметов по сети.
@@ -344,13 +344,13 @@ func _on_body_entered(body: Node2D) -> void:
 	_despawn_feature()
 
 func _is_network_client() -> bool:
-	var network := get_node_or_null("/root/NetworkManager")
+	var network := get_node_or_null("/root/NetworkManager") if is_inside_tree() else null
 	return network != null and network.has_method("is_client") and network.is_client()
 
 ## Убирает объект из комнаты и, если это хост, сообщает клиенту.
 func _despawn_feature() -> void:
 	_hide_feature_tooltip()
-	var network := get_node_or_null("/root/NetworkManager")
+	var network := get_node_or_null("/root/NetworkManager") if is_inside_tree() else null
 	if network != null and network.has_method("host_feature_removed"):
 		network.host_feature_removed(uid)
 	queue_free()
@@ -400,6 +400,7 @@ func _try_open_chest(body: Node2D) -> bool:
 ## появляется над открытым сундуком. Первые 0.5 секунды его нельзя
 ## подобрать — окно нужно, чтобы анимация открытия успела прочитаться.
 func _open_chest(body: Node2D) -> void:
+	preload("res://scripts/audio_event.gd").sfx(self, "chest_open")
 	var item_id := String(data.get("item_id", ""))
 	MapGenerator.mark_item_claimed(item_id)
 	var value := maxi(1, int(data.get("value", 1)))
@@ -408,7 +409,7 @@ func _open_chest(body: Node2D) -> void:
 	var heal_amount := 10 + value * 2
 	_heal(body, heal_amount)
 	if String(data.get("rarity", "common")) == "rare":
-		_grant_xp(body, 3)
+		XPComponent.award(get_tree(), 5.0, true)
 	# «Счастливая подкова» повышает шанс 3 и 4 редкости в момент открытия.
 	_loot_item_id = Items.random_item_id(body)
 	_loot_available = true
@@ -422,7 +423,7 @@ func _open_chest(body: Node2D) -> void:
 	queue_redraw()
 	GameManager.show_message("Сокровище: +%d монет, +%d HP, предмет: %s" % [
 		gold_reward, heal_amount, Items.display_name(_loot_item_id)])
-	var network := get_node_or_null("/root/NetworkManager")
+	var network := get_node_or_null("/root/NetworkManager") if is_inside_tree() else null
 	if network != null and network.has_method("host_feature_opened"):
 		network.host_feature_opened(uid, _loot_item_id)
 
@@ -439,7 +440,7 @@ func _collect_chest_loot(body: Node2D) -> void:
 	GameManager.show_message("Предмет из сундука: %s" % Items.display_name(_loot_item_id))
 	_hide_feature_tooltip()
 	queue_redraw()
-	var network := get_node_or_null("/root/NetworkManager")
+	var network := get_node_or_null("/root/NetworkManager") if is_inside_tree() else null
 	if network != null and network.has_method("host_feature_loot_taken"):
 		network.host_feature_loot_taken(uid)
 
@@ -457,6 +458,8 @@ func is_loot_available() -> bool:
 
 ## Клиент видит открытый сундук и левитирующий предмет без права подбора.
 func network_open(item_id: String) -> void:
+	if not _opened:
+		preload("res://scripts/audio_event.gd").sfx(self, "chest_open")
 	_opened = true
 	_used = true
 	_loot_item_id = item_id
@@ -547,14 +550,3 @@ func _add_damage(body: Node2D, amount: int) -> void:
 	var hitbox = body.get_node_or_null("SwordPivot/Sword/HitboxArea")
 	if hitbox and "damage" in hitbox:
 		hitbox.damage += amount
-
-func _grant_xp(body: Node2D, amount: int) -> void:
-	var network := get_node_or_null("/root/NetworkManager")
-	if network != null and network.has_method("grant_shared_xp") and network.is_coop():
-		# В кооперативе опыт общий: начисляет хост, второй игрок получает
-		# те же цифры и своё меню выбора навыка.
-		network.grant_shared_xp(amount)
-		return
-	var xp = body.get_node_or_null("XPComponent")
-	if xp:
-		xp.add_xp(amount)

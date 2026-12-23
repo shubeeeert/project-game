@@ -1,4 +1,4 @@
-extends "res://scripts/enemy.gd"
+extends "res://scripts/boss_base.gd"
 
 ## Второй босс: «Раствор» — фиолетово-бардовый блоб 2x2 клетки.
 ##
@@ -22,9 +22,6 @@ enum State {
 	SUMMON,
 }
 
-const CELL: float = 64.0
-const FOOTPRINT_CELLS: int = 2
-const FOOTPRINT_SIZE: float = CELL * FOOTPRINT_CELLS
 
 # Атака 1: растворение. Сумма фаз ровно 2 секунды.
 const VANISH_DURATION: float = 2.0
@@ -77,6 +74,7 @@ var _saved_contact_monitoring: bool = true
 var _vanish_target: Vector2 = Vector2.ZERO
 
 # Сферы.
+var _volley_size := ORB_COUNT
 var _orbs_left: int = 0
 var _orb_timer: float = 0.0
 
@@ -107,7 +105,13 @@ func _ready() -> void:
 	_state = State.COOLDOWN
 	_state_timer = 0.0
 
+func network_cue() -> Variant:
+	if _state in [State.VANISH_OUT,State.VANISH_HIDDEN]:
+		return Vector3(_vanish_target.x,_vanish_target.y,FOOTPRINT_SIZE*.5)
+	return null
+
 func _physics_process(delta: float) -> void:
+	queue_redraw()
 	if is_respawning:
 		return
 
@@ -165,9 +169,6 @@ func _player() -> Node2D:
 	var p := CombatTargets.nearest_player(get_tree(), global_position)
 	return p as Node2D if p is Node2D else null
 
-func _room() -> Node2D:
-	return get_parent() as Node2D
-
 func _random_cooldown() -> void:
 	_cooldown_left = randf_range(COOLDOWN_MIN, COOLDOWN_MAX)
 	_state = State.COOLDOWN
@@ -181,21 +182,6 @@ func _reset_visual() -> void:
 		sprite.position = _base_sprite_pos
 		sprite.rotation = _base_sprite_rotation
 		sprite.modulate = status_tint()
-
-func _clamp_to_room(global_pos: Vector2) -> Vector2:
-	var room := _room()
-	if room == null:
-		return global_pos
-	var local := room.to_local(global_pos)
-	return room.to_global(_clamp_boss_center_local(local))
-
-func _clamp_boss_center_local(local_pos: Vector2) -> Vector2:
-	var half := FOOTPRINT_SIZE * 0.5
-	var min_x := -RoomGrid.ROOM_WIDTH * 0.5 + RoomGrid.WALL_THICKNESS + half
-	var max_x := RoomGrid.ROOM_WIDTH * 0.5 - RoomGrid.WALL_THICKNESS - half
-	var min_y := -RoomGrid.ROOM_HEIGHT * 0.5 + RoomGrid.WALL_THICKNESS + half
-	var max_y := RoomGrid.ROOM_HEIGHT * 0.5 - RoomGrid.WALL_THICKNESS - half
-	return Vector2(clampf(local_pos.x, min_x, max_x), clampf(local_pos.y, min_y, max_y))
 
 func _begin_invulnerability() -> void:
 	if _invulnerable:
@@ -227,7 +213,7 @@ func _end_invulnerability() -> void:
 func _process_cooldown(delta: float) -> void:
 	velocity = Vector2.ZERO
 	_reset_visual()
-	_cooldown_left -= action_delta(delta)
+	_cooldown_left -= action_delta(delta) * (1.18 if second_phase() else 1.0)
 	if _cooldown_left > 0.0:
 		return
 	_choose_attack()
@@ -256,7 +242,7 @@ func _choose_attack() -> void:
 # ============================================
 
 func _start_vanish() -> void:
-	SoundManager.sfx(self, "fire_shield")
+	preload("res://scripts/audio_event.gd").sfx(self, "fire_shield")
 	_state = State.VANISH_OUT
 	_state_timer = VANISH_OUT_TIME
 	_vanish_target = _pick_vanish_target()
@@ -290,7 +276,7 @@ func _process_vanish_hidden(delta: float) -> void:
 		_start_reappear()
 
 func _start_reappear() -> void:
-	SoundManager.sfx(self, "glitch")
+	preload("res://scripts/audio_event.gd").sfx(self, "glitch")
 	collision_mask = _base_collision_mask
 	if body_shape != null:
 		body_shape.set_deferred("disabled", false)
@@ -344,7 +330,8 @@ func _pick_vanish_target() -> Vector2:
 
 func _start_orbs() -> void:
 	_state = State.ORBS
-	_orbs_left = ORB_COUNT
+	_volley_size = ORB_COUNT + (2 if second_phase() else 0)
+	_orbs_left = _volley_size
 	_orb_timer = 0.25
 	velocity = Vector2.ZERO
 
@@ -365,7 +352,7 @@ func _process_orbs(delta: float) -> void:
 		_random_cooldown()
 
 func _fire_orb() -> void:
-	SoundManager.sfx(self, "enemy_shoot")
+	preload("res://scripts/audio_event.gd").sfx(self, "enemy_shoot")
 	var room := _room()
 	if room == null:
 		return
@@ -376,8 +363,8 @@ func _fire_orb() -> void:
 	if dir == Vector2.ZERO:
 		dir = Vector2.DOWN
 	# Небольшой веер: сферы вылетают по одной, но не строго в одну линию.
-	var index := ORB_COUNT - _orbs_left
-	dir = dir.rotated(float(index - 1) * 0.32)
+	var index := _volley_size - _orbs_left
+	dir = dir.rotated((index - 0.5 * (_volley_size - 1)) * 0.32)
 
 	var orb := OrbScript.new()
 	orb.setup(dir, ORB_SPEED, scaled_damage(ORB_DAMAGE), Color(0.86, 0.35, 0.95, 1.0), ORB_RADIUS)
@@ -405,7 +392,7 @@ func _process_spin_windup(delta: float) -> void:
 		_start_spin_flight()
 
 func _start_spin_flight() -> void:
-	SoundManager.sfx(self, "skill_wind")
+	preload("res://scripts/audio_event.gd").sfx(self, "skill_wind")
 	_state = State.SPIN_FLIGHT
 	_spin_time_left = SPIN_FLIGHT_DURATION
 	var player := _player()
@@ -453,7 +440,7 @@ func _end_spin() -> void:
 # ============================================
 
 func _start_summon() -> void:
-	SoundManager.sfx(self, "skill_ice")
+	preload("res://scripts/audio_event.gd").sfx(self, "skill_ice")
 	_state = State.SUMMON
 	_state_timer = SUMMON_WINDUP_TIME
 	_summon_count = randi_range(SUMMON_MIN, SUMMON_MAX)

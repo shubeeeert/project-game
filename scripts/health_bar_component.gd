@@ -2,7 +2,7 @@ extends Node2D
 
 @export var health_component: HealthComponent
 @export var bar_width: float = 44.0
-@export var bar_height: float = 7.0
+@export var bar_height: float = 5.0
 @export var offset_y: float = -34.0
 
 @onready var background: ColorRect = $Background
@@ -46,6 +46,7 @@ func _update_bar(current_health: int) -> void:
 	if not health_component:
 		return
 
+	visible = current_health < health_component.max_health and current_health > 0
 	var percent := clampf(float(current_health) / float(maxi(1, health_component.max_health)), 0.0, 1.0)
 	fill.size.x = floor(bar_width * percent)
 	if _highlight != null:

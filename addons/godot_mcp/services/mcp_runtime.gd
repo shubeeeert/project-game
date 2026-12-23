@@ -77,7 +77,14 @@ const ASYNC_METHODS: Array[String] = [
 ]
 
 
+# The codec depends on EditorPlugin, which is unavailable in export templates.
+var _editor_codec: Script
+
 func _ready() -> void:
+	if not OS.has_feature("editor"):
+		process_mode = Node.PROCESS_MODE_DISABLED
+		return
+	_editor_codec = load("res://addons/godot_mcp/utils/variant_codec.gd")
 	# DIAGNOSTIC: print immediately to confirm this autoload was instantiated.
 	# If this message does NOT appear in the game output log, the autoload
 	# was never loaded — check "Failed to instantiate an autoload" errors
@@ -114,6 +121,8 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
+	if not OS.has_feature("editor"):
+		return
 	# Cancel all pending signal watcher cleanup timers to avoid freed-memory access
 	_signal_watcher_timers.clear()
 	# Disconnect all tracked callables immediately
@@ -435,7 +444,7 @@ func _get_game_node_properties(path: String, filter_props: Array = []) -> Dictio
 			if prop_name == "type":
 				props["type"] = node.get_class()
 			elif node.get(prop_name) != null or prop_name in ["position", "visible", "name"]:
-				props[prop_name] = MCPVariantCodec.serialize_value(node.get(prop_name))
+				props[prop_name] = _editor_codec.serialize_value(node.get(prop_name))
 	else:
 		# Return common properties only (not ALL 300+ properties)
 		var common_props: PackedStringArray = [
@@ -444,7 +453,7 @@ func _get_game_node_properties(path: String, filter_props: Array = []) -> Dictio
 		]
 		for prop_name: String in common_props:
 			if prop_name in node:
-				props[prop_name] = MCPVariantCodec.serialize_value(node.get(prop_name))
+				props[prop_name] = _editor_codec.serialize_value(node.get(prop_name))
 		# Always include type as the node class
 		props["type"] = node.get_class()
 	return {"result": props}
@@ -462,7 +471,7 @@ func _set_game_node_property(path: String, property: String, value: Variant) -> 
 			var usage: int = p.get("usage", 0) as int
 			if usage & PROPERTY_USAGE_READ_ONLY:
 				return {"error": "Property '%s' on %s is read-only" % [property, path]}
-			var parsed: Variant = MCPVariantCodec.parse_for_property(value, p["type"] as int)
+			var parsed: Variant = _editor_codec.parse_for_property(value, p["type"] as int)
 			node.set(property, parsed)
 			return {"result": "Property %s set successfully" % property}
 	return {"error": "Property '%s' does not exist on node '%s'" % [property, path]}
@@ -547,7 +556,7 @@ func _execute_game_script(code: String) -> Dictionary:
 
 	if result == null:
 		return {"result": null}
-	return {"result": MCPVariantCodec.serialize_value(result)}
+	return {"result": _editor_codec.serialize_value(result)}
 
 
 ## Capture multiple frames as screenshots.
@@ -629,7 +638,7 @@ func _update_monitors(_delta: float) -> void:
 		var entry: Dictionary = {"time": elapsed}
 		for prop: Variant in monitor["props"] as Array:
 			var prop_name: String = prop as String
-			entry[prop_name] = MCPVariantCodec.serialize_value(node.get(prop_name))
+			entry[prop_name] = _editor_codec.serialize_value(node.get(prop_name))
 		(monitor["data"] as Array).append(entry)
 
 	for monitor_id: int in completed:
@@ -776,7 +785,7 @@ func _get_autoload(name: String) -> Dictionary:
 	for p: Dictionary in node.get_property_list():
 		var pname: String = p["name"] as String
 		if not pname.begins_with("_"):
-			props[pname] = MCPVariantCodec.serialize_value(node.get(pname))
+			props[pname] = _editor_codec.serialize_value(node.get(pname))
 	return {"result": {"name": name, "path": str(node.get_path()), "type": node.get_class(), "properties": props}}
 
 
@@ -795,7 +804,7 @@ func _batch_get_properties(paths: Array, properties: Array) -> Dictionary:
 			if prop_name == "type":
 				node_props["type"] = node.get_class()
 			else:
-				node_props[prop_name] = MCPVariantCodec.serialize_value(node.get(prop_name))
+				node_props[prop_name] = _editor_codec.serialize_value(node.get(prop_name))
 		results[path_str] = node_props
 	return {"result": results}
 
@@ -1064,7 +1073,7 @@ func _watch_signals(path: String, signals: Array, duration: float) -> Dictionary
 					args.append(all_args[i])
 				_signal_watchers[np][sn].append({
 					"time": Time.get_unix_time_from_system(),
-					"args": MCPVariantCodec.serialize_value(args),
+					"args": _editor_codec.serialize_value(args),
 				})
 		node.connect(sig_name, callback)
 		_signal_watcher_callables[canonical_path][sig_name] = {"callable": callback, "node": node}
@@ -1210,7 +1219,7 @@ func _stop_monitoring(path: String) -> Dictionary:
 		var entry: Dictionary = {"time": elapsed}
 		for prop: Variant in monitor["props"] as Array:
 			var prop_name: String = prop as String
-			entry[prop_name] = MCPVariantCodec.serialize_value(node.get(prop_name))
+			entry[prop_name] = _editor_codec.serialize_value(node.get(prop_name))
 		(monitor["data"] as Array).append(entry)
 
 	monitor["completed"] = true

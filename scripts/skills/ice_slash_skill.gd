@@ -50,9 +50,3 @@ func _execute(user: Node2D) -> void:
 			if is_instance_valid(enemy):
 				SkillVisuals.hit_spark(parent as Node2D, (enemy as Node2D).global_position,
 					Elements.color(Elements.ICE), 54.0)
-
-func _aim_of(user: Node2D) -> Vector2:
-	var value = user.get("aim_direction")
-	if value is Vector2 and (value as Vector2).length_squared() > 0.0001:
-		return (value as Vector2).normalized()
-	return Vector2.RIGHT

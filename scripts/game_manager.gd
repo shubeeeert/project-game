@@ -2,8 +2,7 @@ extends Node
 
 ## Состояние забега. Autoload, поэтому доступен всем игровым системам.
 ##
-## Генератор остаётся детерминированным: GameManager хранит только seed,
-## номер этажа, время забега и награды, но не влияет на выбор комнат.
+## Награды и счётчики забега не влияют на случайные потоки генератора.
 ## Ключи и сложность живут весь забег и не сбрасываются на новом этаже.
 
 signal gold_changed(total: int)
@@ -22,6 +21,13 @@ const COIN_BONUS_PER_DIFFICULTY: float = 0.25
 const PRICE_GROWTH_PER_DIFFICULTY: float = 0.20
 
 # Состояние игры
+var kills := 0
+var clear_count := 0
+var flawless_count := 0
+
+func score_text() -> String:
+	return "Побеждено %d   ·   Зачисток %d   ·   Без урона %d" % [kills,clear_count,flawless_count]
+
 var player_health: int = 100
 var player_max_health: int = 100
 var current_floor: int = 1
@@ -34,8 +40,6 @@ var run_time: float = 0.0
 var difficulty: float = 0.0
 var run_active: bool = false
 
-func _ready() -> void:
-	print("=== GAME MANAGER READY ===")
 
 func _process(delta: float) -> void:
 	if not run_active:
@@ -44,6 +48,9 @@ func _process(delta: float) -> void:
 
 func reset_run(seed_value: int) -> void:
 	run_seed = int(seed_value)
+	kills = 0
+	clear_count = 0
+	flawless_count = 0
 	current_floor = 1
 	gold = START_GOLD
 	keys = 0
@@ -122,7 +129,7 @@ func add_gold(amount: int) -> void:
 		return
 	gold += amount
 	gold_changed.emit(gold)
-	SoundManager.sfx(self, "coin")
+	preload("res://scripts/audio_event.gd").sfx(self, "coin")
 
 ## Точная установка кошелька для инструментов разработчика.
 func set_gold(value: int) -> void:
@@ -149,7 +156,7 @@ func add_key(amount: int = 1) -> void:
 		return
 	keys += amount
 	keys_changed.emit(keys)
-	SoundManager.sfx(self, "door_unlock")
+	preload("res://scripts/audio_event.gd").sfx(self, "door_unlock")
 
 ## Точная установка ключей для инструментов разработчика.
 func set_keys(value: int) -> void:
@@ -168,7 +175,6 @@ func spend_key(amount: int = 1) -> bool:
 func show_message(text: String) -> void:
 	if text == "":
 		return
-	print("[MESSAGE] ", text)
 	message_shown.emit(text)
 
 ## Совместимость: HUD теперь читает ключи из GameManager.

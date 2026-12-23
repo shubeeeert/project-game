@@ -65,13 +65,14 @@ func ratio() -> float:
 	return _ratio
 
 func _process(delta: float) -> void:
+	var warning := icon_kind == "hp" and _ratio <= .3
 	var prev_disp := _display_ratio
 	var prev_ghost := _ghost_ratio
 	_display_ratio = move_toward(_display_ratio, _ratio, maxf(0.05, absf(_ratio - _display_ratio) * 12.0) * delta)
 	_ghost_ratio = move_toward(_ghost_ratio, _ratio, maxf(0.03, absf(_ratio - _ghost_ratio) * 2.8) * delta)
-	if _ratio <= 0.3:
+	if warning:
 		_pulse_time += delta
-	if not is_equal_approx(prev_disp, _display_ratio) or not is_equal_approx(prev_ghost, _ghost_ratio) or _ratio <= 0.3:
+	if not is_equal_approx(prev_disp, _display_ratio) or not is_equal_approx(prev_ghost, _ghost_ratio) or warning:
 		queue_redraw()
 
 func _draw() -> void:
@@ -133,12 +134,7 @@ func _draw() -> void:
 func _draw_pixel_icon(box: Rect2) -> void:
 	var c := box.get_center().floor()
 	if icon_kind == "hp":
-		# Пиксельный медицинский/сердечный знак с бликом
-		draw_rect(Rect2(c + Vector2(-4, -10), Vector2(8, 20)), Color(0.10, 0.02, 0.04, 1.0))
-		draw_rect(Rect2(c + Vector2(-10, -4), Vector2(20, 8)), Color(0.10, 0.02, 0.04, 1.0))
-		draw_rect(Rect2(c + Vector2(-3, -8), Vector2(6, 16)), Color(1.0, 0.30, 0.36, 1.0))
-		draw_rect(Rect2(c + Vector2(-8, -3), Vector2(16, 6)), Color(1.0, 0.30, 0.36, 1.0))
-		draw_rect(Rect2(c + Vector2(-2, -7), Vector2(3, 4)), Color(1.0, 0.78, 0.80, 1.0))
+		draw_texture_rect(preload("res://sprites/abyss/frames/heart.png"),Rect2(c - Vector2(19,19),Vector2(38,38)),false)
 	else:
 		# Пиксельный золотой кристалл XP
 		var pts := PackedVector2Array([

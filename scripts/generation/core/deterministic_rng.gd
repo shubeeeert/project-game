@@ -20,12 +20,7 @@ func _init(seed_value: int = 0, stream_name: String = "") -> void:
 		_state = GOLDEN & MASK
 
 static func hash_text(text: String) -> int:
-	## FNV-1a, приведённый к положительному 63-битному числу.
-	var h: int = 2166136261
-	for i in range(text.length()):
-		h ^= text.unicode_at(i)
-		h = (h * 16777619) & MASK
-	return h
+	return preload("res://scripts/generation/core/stable_ids.gd").hash64(text)
 
 static func _mix_seed(seed_value: int, stream_name: String) -> int:
 	var stream_hash: int = hash_text(stream_name)

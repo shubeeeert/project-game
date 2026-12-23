@@ -2,7 +2,7 @@ extends HitboxComponent
 
 ## Самонаводящаяся сфера второго босса с 32-битным спрайтом и искровым следом.
 
-const TEX_BOSS_ORB: Texture2D = preload("res://sprites/vfx/boss_homing_orb.png")
+const TEX_BOSS_ORB: Texture2D = preload("res://sprites/abyss/frames/boss_homing_orb.png")
 
 const BULLET_LAYER: int = 32
 const LIFETIME: float = 7.0

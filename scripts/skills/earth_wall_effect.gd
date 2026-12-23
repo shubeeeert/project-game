@@ -5,7 +5,7 @@ class_name EarthWallEffect
 ## Секунду заряжается перед игроком, блокируя вражеские пули, затем стремительно
 ## летит вперёд, отбрасывая врагов и рассыпаясь каменным взрывом при ударе о стену.
 
-const TEX_WALL_PILLAR: Texture2D = preload("res://sprites/vfx/earth_wall_pillar.png")
+const TEX_WALL_PILLAR: Texture2D = preload("res://sprites/abyss/frames/earth_wall_pillar.png")
 
 const CELL: float = 64.0
 const WIDTH: float = 3.0 * CELL

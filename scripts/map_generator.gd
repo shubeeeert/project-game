@@ -222,7 +222,6 @@ func _generate_legacy_map() -> void:
 func mark_room_discovered(pos: Vector2i) -> void:
 	if not discovered_rooms.has(pos):
 		discovered_rooms.append(pos)
-		print("Room discovered: ", pos)
 
 func is_room_discovered(pos: Vector2i) -> bool:
 	return discovered_rooms.has(pos)
@@ -263,10 +262,8 @@ func _add_boss_room() -> void:
 			continue
 
 		_add_room(boss_pos, "boss")
-		print("Boss room added at: ", boss_pos, " (dead-end)")
 		return
 
-	print("Could not add boss as dead-end, using fallback")
 	_fallback_boss_selection()
 
 func _count_neighbors(pos: Vector2i) -> int:
@@ -294,7 +291,6 @@ func _fallback_boss_selection() -> void:
 
 	if boss_pos != Vector2i(-1, -1):
 		rooms[boss_pos]["type"] = "boss"
-		print("Boss room (fallback) at: ", boss_pos)
 
 func _recalculate_all_doors() -> void:
 	for pos in rooms:
@@ -417,7 +413,6 @@ func get_adjacent_room(current_pos: Vector2i, direction: String) -> Vector2i:
 func mark_room_cleared(pos: Vector2i) -> void:
 	if not cleared_rooms.has(pos):
 		cleared_rooms.append(pos)
-		print("Room marked as cleared: ", pos)
 
 func is_room_cleared(pos: Vector2i) -> bool:
 	return cleared_rooms.has(pos)
@@ -436,7 +431,18 @@ func get_floor_plan() -> Dictionary:
 	return floor_plan.duplicate(true)
 
 func get_generation_summary() -> Dictionary:
+	var metadata: Dictionary = floor_plan.get("metadata", {})
+	var interiors := 0
+	var scores := 0
+	for room in floor_plan.get("rooms", {}).values():
+		if room.get("ai_interior", {}).get("available", false):
+			interiors += 1
+		scores += int(room.get("ai_entities", {}).get("evaluations", 0))
 	return {
+		"ai_structure": metadata.get("algorithm") == "ai_structure" and not metadata.get("fallback", false),
+		"ai_shape": metadata.get("shape_algorithm") == "ai_shape",
+		"ai_interiors": interiors,
+		"enemy_scores": scores,
 		"seed": generation_seed,
 		"floor_index": floor_index,
 		"status": generation_status,
@@ -451,12 +457,5 @@ func get_generation_summary() -> Dictionary:
 	}
 
 func _print_summary() -> void:
-	print("=== MAP GENERATED ===")
-	print("seed=", generation_seed, " floor=", floor_index, " status=", generation_status,
-		" rooms=", rooms.size(), " time_ms=", generation_time_ms)
-	for pos in rooms:
-		var data: Dictionary = rooms[pos]
-		print("  ", pos, " -> ", data.get("type", "?"),
-			" doors=", data.get("doors", {}),
-			" enemies=", data.get("enemies", []).size(),
-			" obstacles=", data.get("obstacles", []).size())
+	if OS.is_debug_build() and "--verbose-map" in OS.get_cmdline_user_args():
+		print_debug("seed=",generation_seed," floor=",floor_index," rooms=",rooms.size()," time_ms=",generation_time_ms)

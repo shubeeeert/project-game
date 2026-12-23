@@ -88,6 +88,19 @@ var _freeze_time_left: float = 0.0
 var _stun_time_left: float = 0.0
 var _root_time_left: float = 0.0
 
+var _phase_started := false
+
+func second_phase() -> bool:
+	return health != null and health.current_health > 0 and health.current_health * 2 <= health.max_health
+
+func _on_boss_health(_hp: int) -> void:
+	if _phase_started or not second_phase():
+		return
+	_phase_started = true
+	SkillVisuals.ring(get_parent(), global_position, Color("ff427e"), 124.0)
+	SkillVisuals.camera_shake(self, 4.0, 0.19)
+	preload("res://scripts/audio_event.gd").sfx(self, "glitch")
+
 func _ready() -> void:
 	add_to_group("enemy")
 	# 8 — другие враги, 16 — твёрдые препятствия (камни), 128 — стены комнаты.
@@ -99,6 +112,8 @@ func _ready() -> void:
 		_base_max_health = health.max_health
 	configure_difficulty(GameManager.get_difficulty())
 	hurtbox.damage_taken.connect(_on_damage_taken)
+	if stun_immune:
+		health.health_changed.connect(_on_boss_health)
 	contact_hitbox.damage = contact_damage
 
 	# Тень на полу и неоновая подсветка силуэта: враг читается на тёмном фоне.
@@ -209,26 +224,37 @@ func _process(delta: float) -> void:
 	if global_position.distance_to(_net_target_pos) > 180.0:
 		global_position = _net_target_pos
 	else:
-		global_position = global_position.lerp(_net_target_pos, clampf(delta * 18.0, 0.0, 1.0))
-	rotation = lerp_angle(rotation, _net_target_rot, clampf(delta * 18.0, 0.0, 1.0))
+		global_position = global_position.lerp(_net_target_pos, 1.0 - exp(-delta * 21.0))
+	rotation = lerp_angle(rotation, _net_target_rot, 1.0 - exp(-delta * 21.0))
 
 ## Применяет состояние врага из снапшота хоста.
+func network_cue() -> Variant:
+	return null
+
+func _read_cue(_cue: Variant) -> void:
+	pass
+
 func network_apply_state(entry: Dictionary) -> void:
 	if not network_mirror:
 		return
+	_read_cue(entry.get("cue"))
 	var target: Vector2 = entry.get("pos", global_position)
 	_net_target_pos = target
 	_net_target_rot = float(entry.get("rot", rotation))
-	if not _net_has_target:
+	var initial := not _net_has_target
+	if initial:
 		_net_has_target = true
 		global_position = target
 		rotation = _net_target_rot
 	var max_hp := int(entry.get("max_hp", health.max_health))
-	if max_hp > 0:
-		health.max_health = max_hp
+	if entry.has("pose") and sprite != null:
+		sprite.transform = entry.pose
+		sprite.modulate = entry.tint
 	var hp := int(entry.get("hp", health.current_health))
-	health.current_health = clampi(hp, 0, max_hp)
-	health.health_changed.emit(health.current_health)
+	if hp < health.current_health and not initial:
+		SkillVisuals.hit_spark(get_parent(), global_position)
+		preload("res://scripts/audio_event.gd").sfx(self, "enemy_hit")
+	health.set_network_state(hp,max_hp,hp <= 0)
 	var respawning := bool(entry.get("respawning", false))
 	if respawning != is_respawning:
 		is_respawning = respawning
@@ -247,7 +273,6 @@ func _physics_process(delta: float) -> void:
 		if action_delay_timer <= 0:
 			action_delay_timer = 0.0
 			is_action_delayed = false
-			print("✅ Enemy action delay ended")
 	
 	# ⭐ ДВИЖЕНИЕ (только если нет задержки и can_move = true)
 	if can_act() and can_move:
@@ -326,7 +351,6 @@ func _direction_to(target_global: Vector2) -> Vector2:
 func set_action_delay(delay: float) -> void:
 	action_delay_timer = delay
 	is_action_delayed = true
-	print("⏳ Enemy action delay set: ", delay, "s")
 
 # ⭐ ПРОВЕРКА: может ли враг действовать. Оглушение от обычной атаки
 # останавливает только движение; стрелять и использовать способности можно.
@@ -374,7 +398,7 @@ func _trigger_hit_vfx(damage: int) -> void:
 	var parent := get_parent()
 	if parent is Node2D and get_tree() != null:
 		SkillVisuals.hit_spark(parent as Node2D, global_position, Color(1.0, 0.94, 0.62, 1.0), 46.0)
-		SoundManager.sfx(self, "enemy_hit")
+		preload("res://scripts/audio_event.gd").sfx(self, "enemy_hit")
 		if damage > 0:
 			SkillVisuals.damage_popup(parent as Node2D, global_position, damage)
 
@@ -395,7 +419,7 @@ func _die() -> void:
 	if parent_node is Node2D and get_tree() != null:
 		var poof_scale := 128.0 if stun_immune else 76.0
 		SkillVisuals.death_poof(parent_node as Node2D, global_position, _death_vfx_color, poof_scale)
-		SoundManager.sfx(self, "boss_death" if stun_immune else "enemy_death")
+		preload("res://scripts/audio_event.gd").sfx(self, "boss_death" if stun_immune else "enemy_death")
 	if persistent_death:
 		_give_xp_to_player()
 		_give_gold_to_player()
@@ -646,29 +670,13 @@ func take_effect_damage(amount: int) -> void:
 		_die()
 
 func _give_xp_to_player() -> void:
-	var network := get_node_or_null("/root/NetworkManager")
-	if network != null and network.has_method("grant_shared_xp") and network.is_coop():
-		# Общий опыт команды: начисление и меню уровня запускает хост.
-		var first_xp = get_tree().get_first_node_in_group("player")
-		var per_enemy := 1
-		if first_xp != null:
-			var xp_component = first_xp.get_node_or_null("XPComponent")
-			if xp_component != null:
-				per_enemy = int(xp_component.xp_per_enemy)
-		network.grant_shared_xp(per_enemy)
-		return
-	var player = get_tree().get_first_node_in_group("player")
-	if player:
-		var xp_component = player.get_node_or_null("XPComponent")
-		if xp_component:
-			var granted: float = xp_component.add_xp(xp_component.xp_per_enemy)
-			print("💀 Enemy died, gave ", granted, " XP to player")
+	var flawless: bool = get_parent().get("_flawless") == true
+	XPComponent.award(get_tree(), XPComponent.enemy_base(scene_file_path, is_in_group("summoned_minion"), flawless))
 
 func _give_gold_to_player() -> void:
 	if gold_reward <= 0:
 		return
-	var amount := GameManager.grant_coins(gold_reward)
-	print("💰 Enemy died, gave ", amount, " coins")
+	GameManager.grant_coins(gold_reward)
 
 ## Шанс 1% на дополнительную награду за убийство: ключ или сундук.
 func _grant_random_reward() -> void:

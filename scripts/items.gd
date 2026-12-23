@@ -9,6 +9,7 @@ extends RefCounted
 ## редкость (55% / 30% / 10% / 5%), затем случайный предмет этой редкости.
 
 const ITEM_IDS: Array = [
+	"loop_drive", "hive", "heart_pin", "mirror",
 	"gamepad", "sharpener", "battery", "iron_plate",
 	"interlude", "fire", "pill", "hoof", "vampire_fang", "long_cable", "overclock_paste",
 	"sodom_apple", "electric_guitar", "nunchaku", "blood_chip", "cryo_core", "surge_coil",
@@ -33,6 +34,10 @@ const RARITY_COLORS: Dictionary = {
 }
 
 const DEFINITIONS: Dictionary = {
+	"loop_drive": {"name": "Петля времени", "rarity": 1, "description": "Первое попадание третьим взмахом сокращает перезарядку всех навыков на 0,55 с за копию."},
+	"mirror": {"name": "Осколок зеркала", "rarity": 2, "description": "При уклонении оставляет ледяную волну. Наносит 65% урона за копию и обмораживает врагов."},
+	"hive": {"name": "Микроулей", "rarity": 2, "description": "Каждое четвёртое попадание мечом выпускает дронов по трём ближайшим врагам. Каждый наносит 70% урона ветром за копию."},
+	"heart_pin": {"name": "Алая игла", "rarity": 3, "description": "Возвращает всем врагам в радиусе 2,7 клетки 100% полученного урона за копию."},
 	"gamepad": {
 		"name": "Геймпад",
 		"rarity": 1,
@@ -102,7 +107,7 @@ const DEFINITIONS: Dictionary = {
 	"nunchaku": {
 		"name": "Нунчаки",
 		"rarity": 3,
-		"description": "При попадании базовой атакой по врагу есть шанс 25% моментально атаковать ещё раз, нанося [color=#5fe36a]50%[/color] урона.",
+		"description": "При попадании базовой атакой по врагу есть шанс 25% нанести по расширенной дуге ещё [color=#5fe36a]50%[/color] урона.",
 	},
 	"blood_chip": {
 		"name": "Кровавый чип",

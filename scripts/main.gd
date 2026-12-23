@@ -15,7 +15,8 @@ func _ready() -> void:
 	$Player.add_to_group("player")
 
 	var network := get_node_or_null("/root/NetworkManager")
-	var seed_value := _seed_from_args()
+	var seed_value := RoomManager.next_seed if RoomManager.next_seed != 0 else _seed_from_args()
+	RoomManager.next_seed = 0
 	if network != null and (network.is_host() or network.is_client()):
 		seed_value = network.consume_start_seed()
 		_setup_coop_players(network)
@@ -28,8 +29,6 @@ func _ready() -> void:
 		network.client_scene_ready()
 
 	# ⭐ ОТЛАДКА: позиция игрока
-	print("Player position: ", $Player.global_position)
-	print("RoomContainer position: ", room_container.global_position)
 
 ## Второй игрок создаётся в той же сцене у обоих участников.
 ## Хост управляет своим первым игроком и симулирует второго по вводу клиента;

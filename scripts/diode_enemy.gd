@@ -95,7 +95,7 @@ func _process_align(delta: float, player: Node2D) -> void:
 
 
 func _start_windup(dir: Vector2) -> void:
-	SoundManager.sfx(self, "glitch")
+	preload("res://scripts/audio_event.gd").sfx(self, "glitch")
 	_state = State.WINDUP
 	_timer = WINDUP_TIME
 	_dash_dir = dir
@@ -146,6 +146,15 @@ func _finish_dash() -> void:
 		contact_hitbox.damage = contact_damage
 	queue_redraw()
 
+
+func network_cue() -> Variant:
+	return _dash_dir if _state == State.WINDUP else null
+
+func _read_cue(cue: Variant) -> void:
+	_state = State.WINDUP if cue != null else State.ALIGN
+	if cue != null:
+		_dash_dir = cue
+	queue_redraw()
 
 func _draw() -> void:
 	if _state == State.WINDUP:

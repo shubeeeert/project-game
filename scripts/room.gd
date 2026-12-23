@@ -18,26 +18,26 @@ const DOOR_LOCKED_COLOR: Color = Color(1.00, 0.72, 0.12, 0.95)
 
 const RoomFeature = preload("res://scripts/room_feature.gd")
 const RoomShape = preload("res://scripts/generation/core/room_shape.gd")
-const FLOOR_TEXTURE: Texture2D = preload("res://sprites/cyber_floor.png")
-const WALL_TEXTURE: Texture2D = preload("res://sprites/cyber_wall.png")
-const FLOOR_TEXTURE_F2: Texture2D = preload("res://sprites/cyber_floor_f2.png")
-const WALL_TEXTURE_F2: Texture2D = preload("res://sprites/cyber_wall_f2.png")
-const FLOOR_TEXTURE_F3: Texture2D = preload("res://sprites/cyber_floor_f3.png")
-const WALL_TEXTURE_F3: Texture2D = preload("res://sprites/cyber_wall_f3.png")
-const DOOR_TEXTURE_F1: Texture2D = preload("res://sprites/cyber_door_f1.png")
-const DOOR_TEXTURE_F2: Texture2D = preload("res://sprites/cyber_door_f2.png")
-const DOOR_TEXTURE_F3: Texture2D = preload("res://sprites/cyber_door_f3.png")
+const FLOOR_TEXTURE: Texture2D = preload("res://sprites/abyss/vault.png")
+const WALL_TEXTURE: Texture2D = preload("res://sprites/abyss/frames/cyber_wall.png")
+const FLOOR_TEXTURE_F2: Texture2D = preload("res://sprites/abyss/board.png")
+const WALL_TEXTURE_F2: Texture2D = preload("res://sprites/abyss/frames/cyber_wall_f2.png")
+const FLOOR_TEXTURE_F3: Texture2D = preload("res://sprites/abyss/desktop.png")
+const WALL_TEXTURE_F3: Texture2D = preload("res://sprites/abyss/frames/cyber_wall_f3.png")
+const DOOR_TEXTURE_F1: Texture2D = preload("res://sprites/abyss/frames/cyber_door_f1.png")
+const DOOR_TEXTURE_F2: Texture2D = preload("res://sprites/abyss/frames/cyber_door_f2.png")
+const DOOR_TEXTURE_F3: Texture2D = preload("res://sprites/abyss/frames/cyber_door_f3.png")
 
 const THEMED_OBSTACLE_TEXTURES: Dictionary = {
 	2: {
-		"rock": preload("res://sprites/rock_f2.png"),
-		"pit": preload("res://sprites/pit_f2.png"),
-		"spike": preload("res://sprites/spike_f2.png"),
+		"rock": preload("res://sprites/abyss/frames/rock_f2.png"),
+		"pit": preload("res://sprites/abyss/frames/pit_f2.png"),
+		"spike": preload("res://sprites/abyss/frames/spike_f2.png"),
 	},
 	3: {
-		"rock": preload("res://sprites/rock_f3.png"),
-		"pit": preload("res://sprites/pit_f3.png"),
-		"spike": preload("res://sprites/spike_f3.png"),
+		"rock": preload("res://sprites/abyss/frames/rock_f3.png"),
+		"pit": preload("res://sprites/abyss/frames/pit_f3.png"),
+		"spike": preload("res://sprites/abyss/frames/spike_f3.png"),
 	},
 }
 
@@ -68,6 +68,11 @@ var features: Array = []
 var _stairs_spawned: bool = false
 var _stairs_cell: Vector2i = Vector2i(-1, -1)
 var _room_had_enemies: bool = false
+var _flawless := false
+
+func _on_party_damage(_amount: int) -> void:
+	_flawless = false
+
 var _clear_reward_granted: bool = false
 
 ## Боссовый дроп: предметы лежат по центру комнаты ниже портала.
@@ -179,6 +184,12 @@ func setup(data: Dictionary) -> void:
 		_setup_walls_and_doors(door_config)
 	_create_room_bounds()
 	_spawn_enemies()
+	if active_enemies > 0 and not _is_network_client():
+		for member in get_tree().get_nodes_in_group("player"):
+			var hp := member.get_node_or_null("HealthComponent")
+			if hp != null and not hp.damage_taken.is_connected(_on_party_damage):
+				hp.damage_taken.connect(_on_party_damage)
+				_flawless = true
 	_spawn_obstacles()
 	_spawn_features()
 	_ensure_boss_stairs()
@@ -252,6 +263,16 @@ func _floor_color_for_theme() -> Color:
 # ============================================
 # ПОЛ
 # ============================================
+func _surface(extent: Vector2, wall: bool) -> ShaderMaterial:
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://shaders/abyss.gdshader")
+	mat.set_shader_parameter("extent", extent)
+	mat.set_shader_parameter("wall",wall)
+	mat.set_shader_parameter("boss",room_data.get("domain_type", "") == "BOSS")
+	mat.set_shader_parameter("lamp",preload("res://scripts/room_decor.gd").THEME[_theme_index()-1])
+	mat.set_shader_parameter("phase",float(posmod(hash(room_position), 17)) / 17.0)
+	return mat
+
 func _setup_floor() -> void:
 	if floor is ColorRect:
 		floor.size = Vector2(room_width, room_height)
@@ -277,13 +298,15 @@ func _setup_floor() -> void:
 		add_child(floor_texture)
 	floor_texture.texture = _floor_texture_for_theme()
 	floor_texture.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
-	floor_texture.stretch_mode = TextureRect.STRETCH_TILE
+	floor_texture.stretch_mode = TextureRect.STRETCH_SCALE
+	floor_texture.material = _surface(Vector2(room_width,room_height),false)
 	floor_texture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	floor_texture.position = Vector2(-room_width / 2.0, -room_height / 2.0)
 	floor_texture.size = Vector2(room_width, room_height)
 	floor_texture.scale = Vector2.ONE
 	# Пол и фон — самый нижний слой отрисовки.
 	floor_texture.z_index = -19
+	preload("res://scripts/room_decor.gd").new().setup(self,_theme_index())
 
 # ============================================
 # СЕТКА
@@ -302,7 +325,6 @@ func _setup_grid() -> void:
 	_shape_data = RoomShape.descriptor(room_data)
 	var shape_name := String(_shape_data.get("shape", RoomShape.SHAPE_NORMAL))
 	shape_mode = shape_name != RoomShape.SHAPE_NORMAL or grid_size != expected
-	print("📐 Grid setup: ", grid_size, " cells, cell size: ", cell_size, "px, shape: ", shape_name)
 
 ## Занята ли клетка игровой сетки комнатой (для big/L часть сетки — пустота).
 func _cell_is_room_floor(cell: Vector2i) -> bool:
@@ -716,6 +738,7 @@ func _create_wall_segment(parent: Node2D, center: Vector2, size: Vector2) -> voi
 	var wall_tex := _wall_texture_for_theme()
 	var visual := Sprite2D.new()
 	visual.texture = wall_tex
+	visual.material = _surface(size,true)
 	visual.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	visual.centered = true
 	visual.position = Vector2.ZERO
@@ -768,6 +791,12 @@ func _create_room_bounds() -> void:
 # ============================================
 # УПРАВЛЕНИЕ ДВЕРЯМИ
 # ============================================
+func _monitor_door(area: Area2D, enabled: bool) -> void:
+	if Engine.is_in_physics_frame():
+		area.set_deferred("monitoring",enabled)
+	else:
+		area.monitoring = enabled
+
 func _set_door_state(direction: String, opened: bool) -> void:
 	var door = doors[direction]
 	if not door["exists"]:
@@ -784,14 +813,13 @@ func _set_door_state(direction: String, opened: bool) -> void:
 		if door_sprite != null:
 			door_sprite.frame = 2
 		blocker_shape.set_deferred("disabled", false)
-		trigger.monitoring = false
+		_monitor_door(trigger,false)
 		if lock_sensor != null:
-			lock_sensor.monitoring = true
-		print("🔒 Door ", direction, " LOCKED")
+			_monitor_door(lock_sensor,true)
 		return
 
 	if lock_sensor != null:
-		lock_sensor.monitoring = false
+		_monitor_door(lock_sensor,false)
 	if opened:
 		visual.color = DOOR_OPEN_COLOR
 		if door_sprite != null:
@@ -802,15 +830,13 @@ func _set_door_state(direction: String, opened: bool) -> void:
 				var tw := door_sprite.create_tween()
 				tw.tween_property(door_sprite, "scale", Vector2.ONE, 0.14).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 		blocker_shape.set_deferred("disabled", true)
-		trigger.monitoring = true
-		print("🚪 Door ", direction, " OPENED")
+		_monitor_door(trigger,true)
 	else:
 		visual.color = DOOR_CLOSED_COLOR
 		if door_sprite != null:
 			door_sprite.frame = 1
 		blocker_shape.set_deferred("disabled", false)
-		trigger.monitoring = false
-		print("🚪 Door ", direction, " CLOSED")
+		_monitor_door(trigger,false)
 
 ## Заперта ли дверь прямо сейчас. Состояние замка живёт в MapGenerator,
 ## поэтому открытый ранее замок остаётся открытым при повторном входе.
@@ -825,20 +851,20 @@ func _is_door_locked(direction: String) -> bool:
 func unlock_lock(lock_id: String) -> void:
 	if lock_id == "":
 		return
-	var changed := false
 	for direction in locked_doors.keys():
 		if String(locked_doors[direction]) != lock_id:
 			continue
 		locked_doors[direction] = ""
-		changed = true
 		_set_door_state(String(direction), doors_opened)
-	if changed:
-		print("🔓 Lock opened: ", lock_id)
 
 func _on_lock_sensor_entered(body: Node2D, direction: String) -> void:
 	if _is_network_client():
 		return
-	if body.is_in_group("player") and _is_door_locked(direction):
+	if body.is_in_group("player") and body.get("is_dead") != true and _is_door_locked(direction):
+		_unlock_nearby.call_deferred(direction,body)
+
+func _unlock_nearby(direction: String, player: Node2D) -> void:
+	if RoomManager.current_room == self and is_instance_valid(player) and player.get("is_dead") != true:
 		try_unlock_door(direction)
 
 ## Попытаться открыть запертую дверь ключом из инвентаря игрока.
@@ -853,7 +879,7 @@ func try_unlock_door(direction: String) -> bool:
 		return false
 	MapGenerator.unlock_lock(lock_id)
 	unlock_lock(lock_id)
-	SoundManager.sfx(self, "door_unlock")
+	preload("res://scripts/audio_event.gd").sfx(self, "door_unlock")
 	var network := get_node_or_null("/root/NetworkManager")
 	if network != null and network.has_method("host_unlock_lock"):
 		network.host_unlock_lock(lock_id)
@@ -864,10 +890,11 @@ func open_doors() -> void:
 	if doors_opened:
 		return
 	doors_opened = true
+	if room_data.get("domain_type", "") == "BOSS":
+		SoundManager.play_stage(false)
 	for direction in doors:
 		_set_door_state(direction, true)
-	SoundManager.sfx(self, "door_open")
-	print("=== DOORS OPENED ===")
+	preload("res://scripts/audio_event.gd").sfx(self, "door_open")
 
 func close_doors() -> void:
 	if not doors_opened:
@@ -875,26 +902,24 @@ func close_doors() -> void:
 	doors_opened = false
 	for direction in doors:
 		_set_door_state(direction, false)
-	SoundManager.sfx(self, "door_close")
-	print("=== DOORS CLOSED ===")
+	preload("res://scripts/audio_event.gd").sfx(self, "door_close")
 
 # ============================================
 # ПЕРЕХОД
 # ============================================
 func _on_door_trigger_entered(body: Node2D, direction: String) -> void:
-	if body.is_in_group("player"):
-		print("✅ Player entered door: ", direction)
-		call_deferred("_transition_deferred", direction)
+	if body.is_in_group("player") and body.get("is_dead") != true and body.get("is_falling") != true:
+		_transition_deferred.call_deferred(direction)
 
 func _transition_deferred(direction: String) -> void:
-	RoomManager.transition_to_room(direction)
+	if RoomManager.current_room == self and doors_opened and not _is_door_locked(direction):
+		RoomManager.transition_to_room(direction)
 
 # ============================================
 # ВРАГИ
 # ============================================
 func _spawn_enemies() -> void:
 	if MapGenerator.is_room_cleared(room_position):
-		print("Room already cleared, skipping enemy spawn")
 		active_enemies = 0
 		_room_had_enemies = false
 		return
@@ -909,7 +934,7 @@ func _spawn_enemies() -> void:
 	
 	active_enemies = 0
 	
-	if room_data.has("enemies") and not room_data["enemies"].is_empty():
+	if room_data.has("enemies") and (domain_type != "" or not room_data["enemies"].is_empty()):
 		for enemy_data in room_data["enemies"]:
 			var world_pos: Vector2
 			
@@ -919,7 +944,6 @@ func _spawn_enemies() -> void:
 				if String(enemy_data.get("type", "")) == "boss":
 					# Босс всегда появляется строго по центру комнаты.
 					world_pos = grid_to_world(Vector2i(grid_size.x / 2, grid_size.y / 2))
-				print("🎯 Spawning enemy at grid ", grid_pos, " → world ", world_pos)
 			elif enemy_data.has("x") and enemy_data.has("y"):
 				world_pos = Vector2(enemy_data["x"], enemy_data["y"])
 			else:
@@ -932,7 +956,7 @@ func _spawn_enemies() -> void:
 			elif enemy_scenes.has(enemy_type):
 				scene = enemy_scenes[enemy_type]
 			else:
-				print("⚠️ Unknown enemy type: ", enemy_type, ", using normal")
+				push_warning("⚠️ Unknown enemy type: ", enemy_type, ", using normal")
 				enemy_type = "normal"
 				scene = enemy_scenes[enemy_type]
 			if scene == null:
@@ -948,7 +972,6 @@ func _spawn_enemies() -> void:
 			_register_enemy_network(enemy)
 			active_enemies += 1
 			
-			print("  Spawned ", enemy_type, " enemy with 0.5s delay")
 	else:
 		if enemy_scene:
 			var spawn_markers = enemy_spawn_points.get_children().filter(func(s): return s is Marker2D)
@@ -985,9 +1008,7 @@ func _spawn_enemies() -> void:
 					active_enemies += 1
 					
 					used_positions.append(grid_pos)
-					print("🎲 Random spawn at grid ", grid_pos, " → world ", world_pos)
 	
-	print("Spawned ", active_enemies, " enemies")
 	_room_had_enemies = active_enemies > 0
 	
 	if active_enemies > 0:
@@ -1016,6 +1037,7 @@ func summon_enemy(enemy_type: String, cell: Vector2i) -> Node2D:
 	var enemy = scene.instantiate()
 	enemy.global_position = grid_to_world(cell)
 	enemy.persistent_death = true
+	enemy.add_to_group("summoned_minion")
 	enemy.set_action_delay(0.5)
 	add_child(enemy)
 	_register_enemy_network(enemy)
@@ -1083,7 +1105,6 @@ func _spawn_obstacles() -> void:
 			if obstacle_data.has("grid_x") and obstacle_data.has("grid_y"):
 				var grid_pos = Vector2i(obstacle_data["grid_x"], obstacle_data["grid_y"])
 				world_pos = grid_to_world(grid_pos)
-				print("🧱 Spawning obstacle at grid ", grid_pos)
 			elif obstacle_data.has("x") and obstacle_data.has("y"):
 				world_pos = Vector2(obstacle_data["x"], obstacle_data["y"])
 			else:
@@ -1093,7 +1114,7 @@ func _spawn_obstacles() -> void:
 
 func _spawn_obstacle(type: String, position: Vector2) -> void:
 	if not obstacle_scenes.has(type):
-		print("Unknown obstacle type: ", type)
+		push_warning("Unknown obstacle type: ", type)
 		return
 	
 	var scene = obstacle_scenes[type]
@@ -1204,7 +1225,6 @@ func _spawn_stairs() -> void:
 	_stairs_cell = cell
 	var feature := _spawn_feature("stairs", {"stairs": "next_floor"}, cell)
 	if feature != null:
-		print("🌀 Stairs spawned in boss room at ", cell)
 		var network := get_node_or_null("/root/NetworkManager")
 		if network != null and network.has_method("is_host") and network.is_host() \
 				and network.has_method("host_feature_spawned"):
@@ -1269,7 +1289,6 @@ func _revive_fallen_players() -> void:
 # ============================================
 func on_enemy_died() -> void:
 	active_enemies = max(0, active_enemies - 1)
-	print("Enemy died. Remaining: ", active_enemies)
 	
 	if active_enemies <= 0:
 		MapGenerator.mark_room_cleared(room_position)
@@ -1279,7 +1298,7 @@ func on_enemy_died() -> void:
 		_revive_fallen_players()
 		if _room_had_enemies and not _clear_reward_granted:
 			_clear_reward_granted = true
-			RoomManager.grant_room_clear_reward(room_position)
+			RoomManager.grant_room_clear_reward(room_position, -1.0, _flawless)
 
 # ============================================
 # СПАВН ИГРОКА
@@ -1350,6 +1369,12 @@ func network_enemy_states() -> Array:
 			"max_hp": int(health.max_health),
 			"respawning": bool(child.get("is_respawning")),
 		})
+		var cue: Variant = child.network_cue() if child.has_method("network_cue") else null
+		if cue != null:
+			result.back()["cue"] = cue
+		if child.get("sprite") != null:
+			result.back()["pose"] = child.sprite.transform
+			result.back()["tint"] = child.sprite.modulate
 	result.sort_custom(func(a, b): return int(a["id"]) < int(b["id"]))
 	return result
 
@@ -1376,44 +1401,45 @@ func network_projectile_states() -> Array:
 
 ## Клиент применяет снапшот врагов: недостающих создаёт, лишних убирает.
 func network_apply_enemies(entries: Array) -> void:
+	# Одно индексирование вместо обхода всех детей для каждого врага в пакете.
+	var remaining: Dictionary[int,Node2D] = {}
+	for child in get_children():
+		if child is Node2D and child.is_in_group("enemy") and not child.is_queued_for_deletion():
+			var id := int(child.get("network_id"))
+			if id > 0:
+				remaining[id] = child
 	var alive: Dictionary = {}
 	for entry in entries:
-		if not (entry is Dictionary):
+		if not entry is Dictionary:
 			continue
-		var nid := int(entry.get("id", 0))
-		if nid <= 0:
+		var nid := int(entry.get("id",0))
+		if nid <= 0 or alive.has(nid):
 			continue
-		_next_enemy_network_id = maxi(_next_enemy_network_id, nid + 1)
-		var enemy := _enemy_by_network_id(nid)
-		if enemy == null:
-			var path := String(entry.get("scene", ""))
-			if path == "":
-				continue
-			var scene := load(path) as PackedScene
-			if scene == null:
+		var enemy: Node2D = remaining.get(nid)
+		if not enemy:
+			var scene := _mirror_scene(String(entry.get("scene","")))
+			if not scene:
 				continue
 			enemy = scene.instantiate()
-			enemy.set("network_id", nid)
+			enemy.set("network_id",nid)
 			add_child(enemy)
-			if enemy.has_method("set_network_mirror"):
-				enemy.set_network_mirror(true)
-		if enemy.has_method("network_apply_state"):
-			enemy.network_apply_state(entry)
+			enemy.set_network_mirror(true)
+		remaining.erase(nid)
+		enemy.network_apply_state(entry)
 		alive[nid] = true
-	for child in get_children():
-		if not (child is Node2D) or not child.is_in_group("enemy"):
-			continue
-		var nid := int(child.get("network_id"))
-		if nid > 0 and not alive.has(nid):
-			child.queue_free()
+		_next_enemy_network_id = maxi(_next_enemy_network_id,nid+1)
+	for old in remaining.values():
+		old.queue_free()
 	active_enemies = alive.size()
 	if active_enemies == 0:
 		_room_had_enemies = false
 
-func _enemy_by_network_id(nid: int) -> Node2D:
-	for child in get_children():
-		if child is Node2D and child.is_in_group("enemy") and int(child.get("network_id")) == nid:
-			return child
+func _mirror_scene(path: String) -> PackedScene:
+	# Принимаем только те сцены, которые действительно зарегистрированы в комнате.
+	for catalog in [enemy_scenes,boss_scenes]:
+		for scene in catalog.values():
+			if scene and scene.resource_path == path:
+				return scene
 	return null
 
 ## Клиент применяет снапшот снарядов. Для них создаются лёгкие визуальные
@@ -1428,15 +1454,11 @@ func network_apply_projectiles(entries: Array) -> void:
 			continue
 		seen[pid] = true
 		var visual: Node2D = _network_projectiles.get(pid)
-		if visual == null or not is_instance_valid(visual):
+		if not is_instance_valid(visual):
 			visual = preload("res://scripts/network_projectile_visual.gd").new()
 			add_child(visual)
 			_network_projectiles[pid] = visual
-		if visual.has_method("set_network_target"):
-			visual.set_network_target(entry.get("pos", Vector2.ZERO), float(entry.get("rot", 0.0)))
-		else:
-			visual.global_position = entry.get("pos", Vector2.ZERO)
-			visual.rotation = float(entry.get("rot", 0.0))
+		visual.set_network_target(entry.get("pos", Vector2.ZERO), float(entry.get("rot", 0.0)))
 		visual.setup(
 			String(entry.get("kind", "bullet")),
 			float(entry.get("radius", 6.0)),
@@ -1576,4 +1598,4 @@ func network_open_lock(lock_id: String) -> void:
 		return
 	MapGenerator.unlock_lock(lock_id)
 	unlock_lock(lock_id)
-	SoundManager.sfx(self, "door_unlock")
+	preload("res://scripts/audio_event.gd").sfx(self, "door_unlock")

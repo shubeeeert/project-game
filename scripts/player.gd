@@ -1,4 +1,4 @@
-﻿extends CharacterBody2D
+extends CharacterBody2D
 
 const SPEED = 300.0
 
@@ -71,51 +71,21 @@ var _invisibility_tween: Tween = null
 
 
 # ============================================
-# Р’Р—РњРђРҐ РњР•Р§РћРњ
+# ВЗМАХ МЕЧОМ
 # ============================================
-## Комбо: одно нажатие — один взмах. Следующий клик в течение 0.75 с после
-## предыдущего продолжает серию (второй, затем третий удар). После третьего
-## удара новая серия доступна только через 0.75 с.
-const COMBO_LENGTH: int = 3
-const COMBO_WINDOW: float = 0.75
-const COMBO_RECOVERY: float = 0.75
-## Минимальный интервал между ударами одной серии: даже если игрок кликает
-## чаще, следующий удар начнётся не раньше чем через 0.3 с.
-const COMBO_HIT_INTERVAL: float = 0.3
-const COMBO_SPEED_STEP: float = 0.1
-const COMBO_SPEED_REDUCTION: float = 0.10
-## Нижний предел окон серии: на предельной скорости атаки они не должны
-## схлопываться в ноль, иначе клик невозможно попасть в комбо.
-const COMBO_MIN_INTERVAL: float = 0.10
-## Видимый взмах стал плавнее: замах, дуга и мягкое торможение. Хитбокс
-## включается сразу при нажатии, поэтому скорость нанесения урона не падает.
-const SWING_TIME: float = 0.06        # активная фаза взмаха
-const SWING_WINDUP: float = 0.03      # замах перед первым ударом серии
-## Длительности фаз взмаха делятся на эту величину и скорость атаки.
-const ATTACK_SPEED_SCALE: float = 0.5
-## Минимальное время активного хитбокса: даже на предельной скорости атаки
-## удар должен гарантированно попасть в физический кадр (с запасом).
-const ATTACK_MIN_HITBOX_TIME: float = 0.06
-## Каждый удар двигает игрока вперёд и даёт краткие i-frames, чтобы
-## контактный хитбокс задетого врага не ударил в ответ.
-const ATTACK_LUNGE_IMPULSE: float = 220.0
-const ATTACK_IFRAME_TIME: float = 0.10
-## Плавный возврат меча в спокойную позу, когда серия прервалась.
-const ATTACK_IDLE_RETURN: float = 0.10
-const SWING_ARC: float = 2.36         # ~135° дуги
-## Нунчаки чередуют сторону второго взмаха от удара к удару.
-var _slash_side: float = 1.0
-
-## «Нунчаки»: второй взмах заметно короче обычного, чтобы читался как
-## дополнительный удар, а не как ещё одна полная атака.
-const NUNCHAKU_WINDUP: float = 0.02
-const NUNCHAKU_STRIKE: float = 0.04
-const NUNCHAKU_RECOVER: float = 0.03
+const COMBO_LENGTH := 3
+const COMBO_WINDOW := 0.75
+const COMBO_RECOVERY := 0.42
+const COMBO_HIT_INTERVAL := 0.30
+const ATTACK_LUNGE_IMPULSE := 140.0
+const ATTACK_IFRAME_TIME := 0.065
+const ATTACK_IDLE_RETURN := 0.14
+const SWING_ARC := 2.36
 const NUNCHAKU_SWING_ARC: float = 2.6
 ## Дополнительный удар достаёт вдвое дальше обычной атаки.
 const NUNCHAKU_RANGE_MULTIPLIER: float = 2.0
 
-## РџРѕР·Р° В«РІ РЅРѕР¶РЅР°С…В»: РјРµС‡ РІРёСЃРёС‚ Р·Р° СЃРїРёРЅРѕР№ РёРіСЂРѕРєР° Рё Р»РµС‚Р°РµС‚ Р·Р° РЅРёРј.
+## Поза «в ножнах»: меч висит за спиной игрока и летает за ним.
 ## Меч висит у игрока: немного позади прицела и всегда ниже персонажа.
 ## Смещение считается в координатах игрока, поэтому меч не кувыркается,
 ## когда курсор пересекает игрока или верхнюю полуплоскость.
@@ -145,10 +115,9 @@ const AIM_MAX_SPEED: float = 14.0  # предельная угловая ско�
 @onready var sword_glow: Sprite2D = %SwordGlow
 @onready var sword_trail = %SwordTrail
 
-## РџРѕСЃР»РµРґРЅРµРµ РЅР°РїСЂР°РІР»РµРЅРёРµ РІР·РіР»СЏРґР°/РІР·РјР°С…Р° (РґР»СЏ РїР°СѓР·С‹ Рё РјРµР»РєРёС… РїРѕРїСЂР°РІРѕРє).
+## Последнее направление взгляда/взмаха (для паузы и мелких поправок).
 var aim_direction: Vector2 = Vector2.RIGHT
 var _aim_angle: float = 0.0
-var _slash_tween: Tween
 var _strike_tween: Tween
 var _recover_tween: Tween
 ## Комбо: номер удара в текущей серии (0 — серия не начата), окно на
@@ -158,19 +127,18 @@ var _combo_hits_done: int = 0
 var _combo_window_left: float = 0.0
 var _combo_recovery_left: float = 0.0
 var _combo_hit_cooldown_left: float = 0.0
-var _attack_buffered: bool = false
+var _attack_buffered := false
+var _queued_direction := Vector2.RIGHT
+var _swing_direction := Vector2.RIGHT
 ## Угол, на котором остановился меч. Следующий удар серии начинает движение
 ## ровно отсюда, поэтому между ударами меч не возвращается в исходную позу.
 var _blade_angle: float = 0.0
 ## Враги, уже задетые текущим взмахом: эффекты не должны срабатывать дважды.
 var _attack_hit_targets: Dictionary = {}
-var _nunchaku_swing_pending: bool = false
-var _nunchaku_target: Node2D = null
-var _nunchaku_target_position: Vector2 = Vector2.ZERO
 var _nunchaku_damage: float = 0.0
 
-## РћРєРЅРѕ РёРіСЂС‹ РІ С„РѕРєСѓСЃРµ. РљРѕРіРґР° РёРіСЂРѕРє СЃРІРµСЂРЅСѓР» РёРіСЂСѓ, РїСЂРёС†РµР» РїРѕ РєСѓСЂСЃРѕСЂСѓ
-## РЅРµ РѕР±РЅРѕРІР»СЏРµС‚СЃСЏ вЂ” РёРЅР°С‡Рµ РјРµС‡ РїСЂРѕРґРѕР»Р¶Р°Р» Р±С‹ СЃР»РµРґРёС‚СЊ Р·Р° РјС‹С€СЊСЋ РІ РґСЂСѓРіРёС… РѕРєРЅР°С….
+## Окно игры в фокусе. Когда игрок свернул игру, прицел по курсору
+## не обновляется — иначе меч продолжал бы следить за мышью в других окнах.
 var _window_focused: bool = true
 
 func _notification(what: int) -> void:
@@ -179,13 +147,14 @@ func _notification(what: int) -> void:
 			_window_focused = true
 		NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_WM_WINDOW_FOCUS_OUT:
 			_window_focused = false
+			_attack_buffered = false
 
 func _ready() -> void:
 	add_to_group("player")
 	_initialize_stats()
 	_window_focused = DisplayServer.window_is_focused()
 	
-	# РњРµС‡ РІСЃРµРіРґР° РЅР° РІРёРґСѓ: РІ РїРѕРєРѕРµ РѕРЅ В«Р»РµС‚Р°РµС‚В» Р·Р° РёРіСЂРѕРєРѕРј, РЅРѕ РЅРµ РЅР°РЅРѕСЃРёС‚ СѓСЂРѕРЅ.
+	# Меч всегда на виду: в покое он «летает» за игроком, но не наносит урон.
 	sword_sprite.visible = true
 	_aim_angle = aim_direction.angle()
 	sword_pivot.rotation = _aim_angle
@@ -214,9 +183,6 @@ func _ready() -> void:
 	EntityVisuals.add_shadow(self, animated_sprite, Color(0.0, 0.0, 0.0, 0.60), Vector2(64, 64))
 	EntityVisuals.add_glow(self, animated_sprite, Color(0.25, 0.95, 1.00, 0.32), Vector2(64, 64), 2.1)
 	
-	print("=== PLAYER READY ===")
-	print("Player collision_layer: ", collision_layer)
-	print("Player collision_mask: ", collision_mask)
 	
 	health.died.connect(_on_player_died)
 	hurtbox.damage_taken.connect(_on_damage_taken)
@@ -250,57 +216,55 @@ func _apply_attack_range() -> void:
 	sword_sprite.scale = Vector2.ONE * (NATIVE_SWORD_SCALE * factor)
 	sword_glow.scale = sword_sprite.scale * 1.08
 
+const Relics := preload("res://scripts/relics.gd")
+var hive_hits := 0
+const DODGE_DELAY := 1.65
+var dodge_left := 0.0
+
+func try_dodge(direction: Vector2) -> bool:
+	if dodge_left > 0.0 or network_follow_snapshot or is_falling or is_dead or is_dashing:
+		return false
+	if direction.is_zero_approx():
+		direction = aim_direction
+	if not start_dash(direction, 106.0, 0.17, Color("58f8d7")):
+		return false
+	grant_invincibility(0.21)
+	dodge_left = DODGE_DELAY
+	Relics.nova(self,"mirror", stats.damage * 0.65)
+	if not network_remote and NetworkManager.is_coop():
+		NetworkManager.send_dodge(direction)
+	return true
+
 func _physics_process(delta: float) -> void:
-	# РќР° РїР°СѓР·Рµ (РёР»Рё РїРѕСЃР»Рµ СЃРјРµСЂС‚Рё/РїР°РґРµРЅРёСЏ) РёРіСЂРѕРє РЅРµ РґРІРёРіР°РµС‚СЃСЏ.
+	# На паузе (или после смерти/падения) игрок не двигается.
 	if get_tree().paused:
 		return
 	if is_dead or is_falling:
 		return
+	_update_combo(delta)
+	dodge_left = maxf(0.0, dodge_left - delta)
+	if not network_remote and _window_focused and Input.is_action_just_pressed("evade"):
+		try_dodge(Input.get_vector("a", "d", "w", "s"))
 	if network_follow_snapshot:
 		# Позицию зеркала задаёт снапшот хоста.
 		return
 
-	# Р”РІРёР¶РµРЅРёРµ
+	# Движение
 	# Рывок ветра управляет позицией сам и не реагирует на обычное движение.
 	if is_dashing:
 		_update_dash(delta)
 		_guard_solid_overlap()
 		return
 
-	var network := get_node_or_null("/root/NetworkManager")
-	var remote_controlled: bool = network_remote and network != null \
-		and network.has_method("is_host") and network.is_host()
-	var direction_x := 0.0
-	var direction_y := 0.0
-	if remote_controlled:
-		direction_x = float(network_input.get("x", 0.0))
-		direction_y = float(network_input.get("y", 0.0))
-	else:
-		direction_x = Input.get_axis('a', 'd')
-		direction_y = Input.get_axis('w', 's')
-	var speed: float = SPEED * stats.move_speed
-	
-	if direction_x:
-		velocity.x = direction_x * speed
-	else:
-		velocity.x = move_toward(velocity.x, 0, speed)
-	
-	if direction_y:
-		velocity.y = direction_y * speed
-	else:
-		velocity.y = move_toward(velocity.y, 0, speed)
-	
-	if direction_x and direction_y:
-		velocity.x = direction_x * (speed / 1.5)
-		velocity.y = direction_y * (speed / 1.5)
-	
-	velocity += knockback_velocity
-	
-	if knockback_velocity.length() > 0:
-		knockback_velocity = knockback_velocity.lerp(Vector2.ZERO, 15 * delta)
-	
-	
-	
+	var direction := Vector2.ZERO
+	if network_remote and NetworkManager.is_host():
+		direction = Vector2(network_input.get("x",0.0),network_input.get("y",0.0)).limit_length()
+	elif _window_focused:
+		direction = Input.get_vector("a","d","w","s")
+	velocity = direction * SPEED * stats.move_speed + knockback_velocity
+	knockback_velocity *= exp(-15.0 * delta)
+	if knockback_velocity.length_squared() < .01:
+		knockback_velocity = Vector2.ZERO
 	move_and_slide()
 	_guard_solid_overlap()
 
@@ -337,9 +301,8 @@ func _process(delta: float) -> void:
 				global_position = global_position.lerp(_net_target_pos, clampf(delta * 6.0, 0.0, 1.0))
 			elif not moving_locally and dist > 4.0:
 				global_position = global_position.lerp(_net_target_pos, clampf(delta * 12.0, 0.0, 1.0))
-	_update_combo(delta)
-	# РџСЂРёС†РµР» РїРѕ РєСѓСЂСЃРѕСЂСѓ вЂ” С‚РѕР»СЊРєРѕ РєРѕРіРґР° РѕРєРЅРѕ РёРіСЂС‹ РІ С„РѕРєСѓСЃРµ.
-	# РЎРІС‘СЂРЅСѓС‚Р°СЏ РёРіСЂР° РЅРµ РґРѕР»Р¶РЅР° СЃР»РµРґРёС‚СЊ Р·Р° РјС‹С€СЊСЋ РІ РґСЂСѓРіРёС… РѕРєРЅР°С….
+	# Прицел по курсору — только когда окно игры в фокусе.
+	# Свёрнутая игра не должна следить за мышью в других окнах.
 	if network_remote or network_follow_snapshot:
 		var network_aim: Vector2 = network_input.get("aim", aim_direction)
 		if network_aim.length_squared() > 0.0001:
@@ -353,7 +316,7 @@ func _process(delta: float) -> void:
 	elif aim_direction.x < 0 and not animated_sprite.flip_h:
 		animated_sprite.flip_h = true
 
-	# РњРµС‡ РІРёСЃРёС‚ РїРѕР·Р°РґРё РёРіСЂРѕРєР°, РєРѕРіРґР° РЅРµ Р±СЊС‘С‚.
+	# Меч висит позади игрока, когда не бьёт.
 	# Угол сглаживается постоянно, в том числе во время взмаха: после удара
 	# пивот вернётся к актуальному направлению без рывка.
 	_update_aim_angle(delta)
@@ -365,10 +328,21 @@ func _process(delta: float) -> void:
 		_blade_angle = _aim_angle
 		sword_scabbard_pose()
 
-	if _window_focused and Input.is_action_just_pressed("attack") \
-		and not _is_paused() and not network_remote and not network_follow_snapshot:
+
+func _input(event: InputEvent) -> void:
+	if network_remote or network_follow_snapshot or not _window_focused or _is_paused():
+		return
+	if event.is_action_pressed("attack", false):
+		if event is InputEventMouseButton:
+			var control := get_viewport().gui_get_hovered_control()
+			while control != null:
+				if control is BaseButton or control is LineEdit or control is Range:
+					return
+				control = control.get_parent_control()
+			var cursor: Vector2 = get_canvas_transform().affine_inverse() * event.position
+			if not cursor.is_equal_approx(global_position):
+				aim_direction = global_position.direction_to(cursor)
 		start_attack()
-		
 
 func _is_paused() -> bool:
 	var tree := get_tree()
@@ -385,15 +359,24 @@ func _sync_attack_start() -> void:
 		return
 	if network.is_host() and network_id == 1:
 		if network.has_method("host_broadcast_attack"):
-			network.host_broadcast_attack(network_id, aim_direction)
+			network.host_broadcast_attack(network_id, _swing_direction)
 	elif network.is_client() and network_id == 2:
 		if network.has_method("client_send_attack"):
-			network.client_send_attack(aim_direction)
+			network.client_send_attack(_swing_direction)
 
 ## Применяет снапшот игрока от хоста (только клиент).
 func network_apply_state(state: Dictionary) -> void:
 	if state.is_empty():
 		return
+	# Снимок, отправленный до локального нажатия, не должен снимать его перезарядку.
+	if network_remote or int(state.get("serial", -1)) == NetworkManager.action_serial:
+		dodge_left = float(state.get("evade", dodge_left))
+		var cooldowns: PackedFloat32Array = state.get("cooldowns", PackedFloat32Array())
+		for i in mini(cooldowns.size(), skill_manager.skill_slots.size()):
+			var ability: Skill = skill_manager.skill_slots[i]
+			if ability and cooldowns[i] >= 0.0:
+				ability.current_cooldown = cooldowns[i]
+				ability.is_ready = cooldowns[i] <= 0.0
 	var target: Vector2 = state.get("pos", global_position)
 	_net_target_pos = target
 	if not _net_has_target:
@@ -420,6 +403,8 @@ func network_apply_state(state: Dictionary) -> void:
 				var lock_anim: bool = (animated_sprite.animation == &"attack" or animated_sprite.animation == &"hurt") and animated_sprite.is_playing()
 				if not lock_anim:
 					var want_animation := "walk" if moving else "idle"
+					if state.get("dashing",false) and animated_sprite.sprite_frames.has_animation(&"dash"):
+						want_animation = "dash"
 					if animated_sprite.animation != want_animation:
 						animated_sprite.play(want_animation)
 
@@ -470,37 +455,30 @@ func network_revive() -> void:
 	set_process(true)
 	set_process_input(true)
 
-const PLAYER2_SHEET: Texture2D = preload("res://sprites/GlavGeroi2.png")
-const PLAYER2_AXE: Texture2D = preload("res://sprites/Axe.png")
+const PLAYER2_SHEET: Texture2D = preload("res://sprites/abyss/frames/hero2.png")
+const PLAYER2_AXE: Texture2D = preload("res://sprites/abyss/frames/Axe.png")
 
 ## Уникальный спрайт-лист (красный квадрат со светящимся ядром) и топор для
 ## второго игрока (network_id = 2).
 func apply_network_tint() -> void:
 	if animated_sprite == null:
 		return
-	if network_id == 2:
-		animated_sprite.self_modulate = Color.WHITE
-		if animated_sprite.sprite_frames != null:
-			var frames := animated_sprite.sprite_frames.duplicate(true) as SpriteFrames
-			for anim_name in frames.get_animation_names():
-				var count := frames.get_frame_count(anim_name)
-				for i in range(count):
-					var tex := frames.get_frame_texture(anim_name, i)
-					if tex is AtlasTexture:
-						var atlas := (tex as AtlasTexture).duplicate() as AtlasTexture
-						atlas.atlas = PLAYER2_SHEET
-						frames.set_frame(anim_name, i, atlas, frames.get_frame_duration(anim_name, i))
-			var cur_anim: StringName = animated_sprite.animation
-			animated_sprite.sprite_frames = frames
-			if frames.has_animation(cur_anim):
-				animated_sprite.play(cur_anim)
-		if sword_sprite != null:
-			sword_sprite.texture = PLAYER2_AXE
-		var glow := sword_pivot.get_node_or_null("SwordGlow") as Sprite2D if sword_pivot != null else null
-		if glow != null:
-			glow.texture = PLAYER2_AXE
-	else:
-		animated_sprite.self_modulate = Color.WHITE
+	var skin := PLAYER2_SHEET if network_id == 2 else preload("res://sprites/abyss/frames/hero1.png")
+	var weapon := PLAYER2_AXE if network_id == 2 else preload("res://sprites/abyss/frames/Sword.png")
+	animated_sprite.self_modulate = Color.WHITE
+	var frames := animated_sprite.sprite_frames.duplicate(true) as SpriteFrames
+	for anim in frames.get_animation_names():
+		for i in frames.get_frame_count(anim):
+			var src := frames.get_frame_texture(anim, i) as AtlasTexture
+			if src:
+				var copy := src.duplicate() as AtlasTexture
+				copy.atlas = skin
+				frames.set_frame(anim, i, copy, frames.get_frame_duration(anim, i))
+	var active: StringName = animated_sprite.animation
+	animated_sprite.sprite_frames = frames
+	animated_sprite.play(active)
+	sword_sprite.texture = weapon
+	sword_glow.texture = weapon
 
 func xp_component() -> XPComponent:
 	return get_node_or_null("XPComponent") as XPComponent
@@ -508,11 +486,18 @@ func xp_component() -> XPComponent:
 ## Состояние игрока для снапшота хоста.
 func network_state() -> Dictionary:
 	var xp := xp_component()
+	var timers := PackedFloat32Array()
+	for ability in skill_manager.skill_slots:
+		timers.append(ability.current_cooldown if ability else -1.0)
 	return {
+		"serial": NetworkManager.action_serial,
+		"evade": dodge_left,
+		"cooldowns": timers,
 		"id": network_id,
 		"pos": global_position,
 		"aim": aim_direction,
 		"moving": velocity.length_squared() > 100.0,
+		"dashing": is_dashing,
 		"hp": int(health.current_health) if health != null else 1,
 		"max_hp": int(health.max_health) if health != null else 1,
 		"dead": is_dead or (health != null and health.is_dead()),
@@ -528,9 +513,9 @@ func network_state() -> Dictionary:
 	}
 
 # ============================================
-# РђРўРђРљРђ РњР•Р§РћРњ
+# АТАКА МЕЧОМ
 # ============================================
-## РњРµС‡ В«РІ РЅРѕР¶РЅР°С…В» вЂ” РІРёСЃРёС‚ РїРѕР·Р°РґРё РёРіСЂРѕРєР°, РѕСЃС‚СЂРёС‘Рј РѕС‚ С†РµР»Рё.
+## Меч «в ножнах» — висит позади игрока, остриём от цели.
 func sword_scabbard_pose() -> void:
 	sword.position = _scabbard_position_for(sword_pivot.rotation)
 	sword.rotation = SCABBARD_ROT
@@ -555,152 +540,83 @@ func _update_aim_angle(delta: float) -> void:
 	_aim_angle = wrapf(_aim_angle + step, -PI, PI)
 
 
-## Одно нажатие — один взмах. Если клик пришёл во время взмаха, он
-## запоминается и запускает следующий удар серии сразу после него.
+## Один слот ввода хранит направление клика до конца текущего удара.
 func start_attack() -> void:
-	if is_dead or is_falling or is_dashing:
+	if not can_attack or is_dead or is_falling or is_dashing or _is_paused():
 		return
-	# После третьего удара серия закрыта до конца восстановления.
-	if _combo_recovery_left > 0.0:
+	if _combo_recovery_left > 0.0 or _attack_buffered or _combo_hits_done >= COMBO_LENGTH:
 		return
-	if is_attacking:
-		if _combo_hits_done >= 1 and _combo_hits_done < COMBO_LENGTH:
-			_attack_buffered = true
+	if not aim_direction.is_finite():
 		return
-	if _combo_hits_done > 0 and _combo_hits_done < COMBO_LENGTH \
-			and _combo_window_left > 0.0:
-		if _combo_hit_cooldown_left > 0.0:
-			_attack_buffered = true
-		else:
-			SoundManager.sfx(self, "sword_swing")
-			_start_combo_swing(_combo_hits_done + 1)
+	_queued_direction = Vector2.RIGHT if aim_direction.is_zero_approx() else aim_direction.normalized()
+	_attack_buffered = true
+	_consume_attack()
+
+func _consume_attack() -> void:
+	if not _attack_buffered or is_attacking or _combo_hit_cooldown_left > 0.0:
 		return
-	SoundManager.sfx(self, "sword_swing")
-	_start_combo_swing(1)
-
-
-## Окно серии: 0.75 с после удара на следующий клик. Каждые +0.1 скорости
-## атаки сверх базовой ускоряют окно и восстановление на 10%.
-func _combo_speed_factor() -> float:
-	var steps: float = (stats.attack_speed - PlayerStats.BASE_ATTACK_SPEED) / COMBO_SPEED_STEP
-	return pow(1.0 - COMBO_SPEED_REDUCTION, steps)
-
-
-func _combo_window() -> float:
-	return maxf(COMBO_WINDOW * _combo_speed_factor(), COMBO_MIN_INTERVAL)
-
-
-func _combo_recovery() -> float:
-	return maxf(COMBO_RECOVERY * _combo_speed_factor(), COMBO_MIN_INTERVAL)
-
-
-## Минимальная пауза между ударами серии. Скорость атаки сокращает окно и
-## восстановление, но не делает серию быстрее этого предела.
-func _combo_hit_interval() -> float:
-	return COMBO_HIT_INTERVAL
-
-
-## Следующий удар серии. Хитбокс включается сразу по направлению курсора,
-## а игрок делает небольшой шаг вперёд. Направление взмаха чередуется:
-## первый удар — против часовой, второй — по часовой, третий — снова против.
-func _start_combo_swing(next_hit: int) -> void:
-	_combo_hits_done = clampi(next_hit, 1, COMBO_LENGTH)
 	_attack_buffered = false
-	_sync_attack_start()
+	if not can_attack or is_dead or is_dashing or is_falling:
+		return
 	_kill_attack_tweens()
 	_attack_hit_targets.clear()
-
+	_combo_hits_done += 1
+	_combo_window_left = 0.0
+	_combo_hit_cooldown_left = _combo_hit_interval()
 	is_attacking = true
+	_swing_direction = _queued_direction
+	_sync_attack_start()
+	preload("res://scripts/audio_event.gd").sfx(self, "sword_swing")
+	attack_pivot.rotation = _swing_direction.angle()
+	health.grant_invincibility(ATTACK_IFRAME_TIME)
+	knockback_velocity += _swing_direction * ATTACK_LUNGE_IMPULSE
 	sword_sprite.visible = true
 	sword_glow.visible = true
-	if animated_sprite != null and animated_sprite.sprite_frames != null and animated_sprite.sprite_frames.has_animation(&"attack"):
+	sword_trail.reset()
+	if animated_sprite.sprite_frames.has_animation(&"attack"):
 		animated_sprite.stop()
 		animated_sprite.play(&"attack")
+	var side := -1.0 if _combo_hits_done == 2 else 1.0
+	var arc := SWING_ARC * side
+	var start := attack_pivot.rotation + arc * 0.5
+	# Даже при развороте курсора на 180° длина дуги остаётся постоянной.
+	_strike_tween = create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
+	var windup := 0.045 / _attack_speed()
+	_strike_tween.tween_method(_apply_windup_angle.bind(sword_pivot.rotation, start), 0.0, 1.0, windup)
+	_strike_tween.parallel().tween_property(sword, "position", Vector2(-4, 0), windup)
+	_strike_tween.parallel().tween_property(sword, "rotation", -side * 0.18, windup)
+	_strike_tween.parallel().tween_property(sword, "scale", Vector2.ONE * 1.12, windup)
+	_strike_tween.tween_callback(_open_strike.bind(start, start - arc))
+	_strike_tween.tween_method(_set_swing_angle, start, start - arc, 0.135 / _attack_speed()).set_trans(Tween.TRANS_SINE)
+	_strike_tween.parallel().tween_property(sword, "position", Vector2(6, 0), 0.07 / _attack_speed())
+	_strike_tween.parallel().tween_property(sword, "rotation", side * 0.1, 0.09 / _attack_speed())
+	_strike_tween.tween_callback(_end_swing)
 
-	var dir: Vector2 = aim_direction
-	if dir == Vector2.ZERO:
-		dir = Vector2.RIGHT
-	var base_angle: float = dir.angle()
-	attack_pivot.rotation = base_angle
+func _combo_window() -> float:
+	return COMBO_WINDOW
 
-	if animated_sprite != null and absf(dir.x) > 0.01:
-		animated_sprite.flip_h = (dir.x < 0.0)
+func _combo_recovery() -> float:
+	return COMBO_RECOVERY / _attack_speed()
 
-	# Короткие i-frames + рывок вперёд: удар в упор не должен приводить
-	# к ответному контактному урону от того же врага.
-	health.grant_invincibility(ATTACK_IFRAME_TIME)
-	knockback_velocity += dir * ATTACK_LUNGE_IMPULSE
+func _combo_hit_interval() -> float:
+	return COMBO_HIT_INTERVAL / _attack_speed()
 
-	var side: float = 1.0 if _combo_hits_done % 2 == 1 else -1.0
-	var from_angle: float
-	var to_angle: float
-	if _combo_hits_done == 1:
-		# Замах к началу дуги, затем движение против часовой стрелки.
-		from_angle = base_angle + side * SWING_ARC * 0.5
-		to_angle = base_angle - side * SWING_ARC * 0.5
-	else:
-		# Меч уже стоит там, где закончился прошлый удар, и идёт обратно.
-		from_angle = sword_pivot.rotation
-		to_angle = base_angle - side * SWING_ARC * 0.5
-
-	var speed: float = _attack_speed()
-	var windup: float = SWING_WINDUP / speed
-	var strike: float = maxf(SWING_TIME / speed, ATTACK_MIN_HITBOX_TIME)
-
-	# Во время взмаха окно не тикает: клик в это время буферизуется, а окно
-	# на следующий удар отсчитывается от конца взмаха. Интервал серии
-	# отсчитывается от начала текущего удара.
-	_combo_window_left = 0.0
-	_combo_recovery_left = 0.0
-	_combo_hit_cooldown_left = _combo_hit_interval()
-
-	var pivot_start: float = sword_pivot.rotation
-	sword_trail.reset()
-	# Удар должен читаться сразу: хитбокс уже стоит перед игроком по курсу.
-	hitbox_shape.disabled = false
-	hitbox_area.monitoring = true
-	hitbox_area.monitorable = true
-
-	if _combo_hits_done == 1:
-		# Фаза 1: плавный замах — лезвие оттягивается к началу дуги.
-		_slash_tween = create_tween()
-		_slash_tween.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-		_slash_tween.tween_method(_apply_windup_angle.bind(pivot_start, from_angle), 0.0, 1.0, windup)
-		_slash_tween.parallel().tween_property(sword, "position", Vector2(-4.0, 0.0), windup)
-		_slash_tween.parallel().tween_property(sword, "rotation", -side * 0.18, windup)
-		_slash_tween.parallel().tween_property(sword, "scale", Vector2(1.14, 1.14), windup)
-		_slash_tween.parallel().tween_property(sword_glow, "modulate", Color(1.0, 0.9, 0.55, 0.75), windup)
-		_slash_tween.tween_callback(_perform_strike.bind(from_angle, to_angle, strike, side))
-	else:
-		# Второй и третий удары начинаются без паузы и без сброса позы.
-		_perform_strike(from_angle, to_angle, strike, side)
-
-
-## Тик серии: клик в окне запускает следующий удар, иначе серия сбрасывается.
-## После третьего удара выжидаем восстановление и только потом разрешаем новую.
 func _update_combo(delta: float) -> void:
-	if _combo_hit_cooldown_left > 0.0:
-		_combo_hit_cooldown_left = maxf(0.0, _combo_hit_cooldown_left - delta)
+	_combo_hit_cooldown_left = maxf(0.0, _combo_hit_cooldown_left - delta)
+	if is_attacking:
+		return
 	if _combo_recovery_left > 0.0:
 		_combo_recovery_left = maxf(0.0, _combo_recovery_left - delta)
-		if _combo_recovery_left <= 0.0:
+		if _combo_recovery_left == 0.0:
 			_combo_hits_done = 0
-			_combo_window_left = 0.0
-			_attack_buffered = false
 		return
-	if _combo_window_left > 0.0:
+	if _attack_buffered:
+		_consume_attack()
+	elif _combo_window_left > 0.0:
 		_combo_window_left = maxf(0.0, _combo_window_left - delta)
-		if _combo_window_left <= 0.0:
-			_attack_buffered = false
+		if _combo_window_left == 0.0:
 			_combo_hits_done = 0
-			if not is_attacking:
-				_start_idle_return()
-	# Буферизованный клик ждёт конца взмаха и минимального интервала серии.
-	if not is_attacking and _combo_hit_cooldown_left <= 0.0 \
-			and _attack_buffered and _combo_hits_done > 0 \
-			and _combo_hits_done < COMBO_LENGTH and _combo_window_left > 0.0:
-		_start_combo_swing(_combo_hits_done + 1)
-
+			_start_idle_return()
 
 ## Сброс серии (рывок, падение, смерть): не оставляем «хвост» из ударов.
 func _reset_combo() -> void:
@@ -712,9 +628,8 @@ func _reset_combo() -> void:
 	_blade_angle = sword_pivot.rotation
 
 
-## Фаза 2: почти мгновенный удар с дугой-следом. Хитбокс уже включён
-## с начала взмаха и выключается сразу после этой фазы.
-func _perform_strike(from_angle: float, to_angle: float, duration: float, side: float) -> void:
+func _open_strike(from_angle: float, to_angle: float) -> void:
+	sword_glow.modulate = Color(1.0, 0.95, 0.75, 0.94)
 	hitbox_shape.disabled = false
 	hitbox_area.monitoring = true
 	hitbox_area.monitorable = true
@@ -723,17 +638,8 @@ func _perform_strike(from_angle: float, to_angle: float, duration: float, side: 
 	sword_trail.begin(from_angle, to_angle, reach_px)
 	var strike_parent := get_parent()
 	if strike_parent is Node2D and _combo_hits_done >= COMBO_LENGTH:
-		SkillVisuals.slash(strike_parent as Node2D, global_position, aim_direction,
+		SkillVisuals.slash(strike_parent as Node2D, global_position, _swing_direction,
 			reach_px * 1.05, Color(0.55, 0.94, 1.0, 0.9), SWING_ARC, 0.22)
-
-	_strike_tween = create_tween()
-	_strike_tween.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
-	_strike_tween.tween_method(_set_swing_angle, from_angle, to_angle, duration)
-	_strike_tween.parallel().tween_property(sword, "position", Vector2(6.0, 0.0), duration * 0.6)
-	_strike_tween.parallel().tween_property(sword, "rotation", side * 0.10, duration)
-	_strike_tween.parallel().tween_property(sword, "scale", Vector2(1.04, 1.04), duration)
-	_strike_tween.parallel().tween_property(sword_glow, "modulate", Color(1.0, 1.0, 0.85, 1.0), duration * 0.6)
-	_strike_tween.tween_callback(_end_swing)
 
 
 func _set_swing_angle(angle: float) -> void:
@@ -741,41 +647,20 @@ func _set_swing_angle(angle: float) -> void:
 	_blade_angle = angle
 	sword_trail.update_angle(angle)
 
-
-## Завершение взмаха: хитбокс и след выключаются, меч остаётся в конечной
-## точке. Дальше либо второй взмах «Нунчаков», либо следующий удар серии.
 func _end_swing() -> void:
 	hitbox_area.monitoring = false
 	hitbox_shape.disabled = true
 	sword_trail.finish()
-	_blade_angle = sword_pivot.rotation
-	if _nunchaku_swing_pending:
-		_nunchaku_swing_pending = false
-		_start_nunchaku_swing()
-		return
-	_finish_combo_swing()
-
-
-## Решение после взмаха: буферизованный клик продолжает серию, третий удар
-## запускает восстановление, иначе меч замирает в ожидании следующего клика.
-func _finish_combo_swing() -> void:
+	sword_glow.modulate = Color(1.0, 0.82, 0.42, 0.35)
 	is_attacking = false
-	_blade_angle = sword_pivot.rotation
-	if _combo_hits_done >= COMBO_LENGTH:
-		_combo_window_left = 0.0
+	if _nunchaku_damage > 0.0:
+		_apply_nunchaku_arc_damage(attack_pivot.rotation, stats.attack_range * RoomGrid.CELL_SIZE * NUNCHAKU_RANGE_MULTIPLIER)
+		_nunchaku_damage = 0.0
+	if _combo_hits_done == COMBO_LENGTH:
 		_combo_recovery_left = _combo_recovery()
 		_start_idle_return()
-		return
-	if _combo_hits_done <= 0:
-		_start_idle_return()
-		return
-	# Окно на следующий клик отсчитывается от конца взмаха. Буферизованный
-	# клик стартует сразу, только если минимальный интервал уже выдержан;
-	# иначе его запустит _update_combo.
-	_combo_window_left = _combo_window()
-	if _attack_buffered and _combo_hit_cooldown_left <= 0.0:
-		_start_combo_swing(_combo_hits_done + 1)
-
+	else:
+		_combo_window_left = _combo_window()
 
 ## Плавный возврат меча в спокойную позу, когда серия прервалась или
 ## закончилась. Во время возврата новый клик может начать новую серию.
@@ -796,85 +681,9 @@ func _is_returning() -> bool:
 
 
 func _attack_speed() -> float:
-	return maxf(stats.attack_speed * ATTACK_SPEED_SCALE, 0.1)
+	return clampf(stats.attack_speed / PlayerStats.BASE_ATTACK_SPEED, 0.65, 1.8)
 
-
-## «Нунчаки»: запоминаем цель и очередь на второй взмах. Если удар пришёлся
-## уже после активной фазы, взмах начинается сразу, чтобы эффект не потерялся.
-func _queue_nunchaku_swing(target: Node2D, extra_damage: float) -> void:
-	if not is_attacking or not is_instance_valid(target):
-		return
-	_nunchaku_target = target
-	_nunchaku_target_position = target.global_position
-	_nunchaku_damage = maxf(0.0, extra_damage)
-	if hitbox_area.monitoring:
-		_nunchaku_swing_pending = true
-		return
-	if _recover_tween != null and _recover_tween.is_valid():
-		_recover_tween.kill()
-		_recover_tween = null
-	_start_nunchaku_swing()
-
-
-## Второй, ускоренный взмах в сторону врага, по которому сработали «Нунчаки».
-## Урон уже нанесён в момент срабатывания, поэтому хитбокс здесь не включается.
-func _start_nunchaku_swing() -> void:
-	if not is_attacking:
-		return
-	var base_angle: float = _aim_angle
-	var target_position: Vector2 = _nunchaku_target_position
-	if is_instance_valid(_nunchaku_target):
-		target_position = _nunchaku_target.global_position
-	var to_target: Vector2 = target_position - global_position
-	if to_target.length_squared() > 1.0:
-		base_angle = to_target.angle()
-	attack_pivot.rotation = base_angle
-
-	var side: float = _slash_side
-	_slash_side = -side
-	var from_angle: float = base_angle - side * NUNCHAKU_SWING_ARC * 0.5
-	var to_angle: float = base_angle + side * NUNCHAKU_SWING_ARC * 0.5
-	var speed: float = _attack_speed()
-	var windup: float = NUNCHAKU_WINDUP / speed
-	var strike: float = NUNCHAKU_STRIKE / speed
-
-	var pivot_start: float = sword_pivot.rotation
-	sword_trail.reset()
-
-	# Короткий замах и быстрый проход лезвия — как второй удар, а не вспышка.
-	_slash_tween = create_tween()
-	_slash_tween.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	_slash_tween.tween_method(_apply_windup_angle.bind(pivot_start, from_angle), 0.0, 1.0, windup)
-	_slash_tween.parallel().tween_property(sword, "position", Vector2(-4.0, 0.0), windup)
-	_slash_tween.parallel().tween_property(sword, "rotation", -side * 0.2, windup)
-	_slash_tween.parallel().tween_property(sword, "scale", Vector2(1.12, 1.12), windup)
-	_slash_tween.parallel().tween_property(sword_glow, "modulate", Color(1.0, 0.9, 0.55, 0.75), windup)
-	_slash_tween.tween_callback(_perform_nunchaku_strike.bind(base_angle, from_angle, to_angle, strike, side))
-
-
-func _perform_nunchaku_strike(base_angle: float, from_angle: float, to_angle: float, duration: float, side: float) -> void:
-	var reach_px: float = stats.attack_range * RoomGrid.CELL_SIZE * NUNCHAKU_RANGE_MULTIPLIER
-	sword_trail.begin(from_angle, to_angle, reach_px)
-	_apply_nunchaku_arc_damage(base_angle, reach_px)
-
-	_strike_tween = create_tween()
-	_strike_tween.set_trans(Tween.TRANS_QUART).set_ease(Tween.EASE_OUT)
-	_strike_tween.tween_method(_set_swing_angle, from_angle, to_angle, duration)
-	_strike_tween.parallel().tween_property(sword, "position", Vector2(8.0, 0.0), duration)
-	_strike_tween.parallel().tween_property(sword, "rotation", side * 0.1, duration)
-	_strike_tween.parallel().tween_property(sword, "scale", Vector2(1.02, 1.02), duration)
-	_strike_tween.parallel().tween_property(sword_glow, "modulate", Color(1.0, 1.0, 0.85, 1.0), duration * 0.5)
-	_strike_tween.tween_callback(_end_nunchaku_swing)
-
-
-func _end_nunchaku_swing() -> void:
-	sword_trail.finish()
-	_blade_angle = sword_pivot.rotation
-	_finish_combo_swing()
-
-
-## Урон второго взмаха по всем врагам в его дуге. Дальность — двойная
-## обычная атака, поэтому второй удар достаёт цели вне обычного радиуса.
+## Дополнительный урон «Нунчаков» проходит один раз в конце той же дуги.
 func _apply_nunchaku_arc_damage(base_angle: float, reach_px: float) -> void:
 	if _nunchaku_damage <= 0.0:
 		return
@@ -924,14 +733,11 @@ func _apply_recovery(t: float, from_angle: float, from_pos: Vector2,
 
 
 func _kill_attack_tweens() -> void:
-	for tween in [_slash_tween, _strike_tween, _recover_tween]:
+	for tween in [_strike_tween, _recover_tween]:
 		if tween != null and tween.is_valid():
 			tween.kill()
-	_slash_tween = null
 	_strike_tween = null
 	_recover_tween = null
-	_nunchaku_swing_pending = false
-	_nunchaku_target = null
 	_nunchaku_damage = 0.0
 
 
@@ -943,7 +749,7 @@ func grant_invincibility(duration: float) -> void:
 		health.grant_invincibility(duration)
 
 
-const FIRE_BUBBLE_SHIELD_TEX: Texture2D = preload("res://sprites/vfx/fire_bubble_shield.png")
+const FIRE_BUBBLE_SHIELD_TEX: Texture2D = preload("res://sprites/abyss/frames/fire_bubble_shield.png")
 
 ## «Огненные путы»: игрок остаётся видимым, укрываясь анимированным огненным
 ## щитом-пузырём, и становится неуязвимым на время действия эффекта.
@@ -951,7 +757,7 @@ func start_fire_shield(duration: float) -> void:
 	if is_dead or is_falling:
 		return
 	grant_invincibility(duration)
-	SoundManager.sfx(self, "fire_shield")
+	preload("res://scripts/audio_event.gd").sfx(self, "fire_shield")
 	modulate.a = 1.0
 	if _invisibility_tween != null and _invisibility_tween.is_valid():
 		_invisibility_tween.kill()
@@ -993,7 +799,7 @@ func start_invisibility(duration: float) -> void:
 
 func start_dash(direction: Vector2, distance: float, duration: float,
 		trail_color: Color = DEFAULT_DASH_TRAIL_COLOR) -> bool:
-	if is_dead or is_falling or is_dashing:
+	if is_dead or is_falling or is_dashing or not direction.is_finite() or duration <= 0 or distance <= 0:
 		return false
 	_reset_combo()
 	if is_attacking:
@@ -1006,7 +812,7 @@ func start_dash(direction: Vector2, distance: float, duration: float,
 		sword_scabbard_pose()
 	var dir := direction.normalized() if direction.length_squared() > 0.0001 else Vector2.RIGHT
 	is_dashing = true
-	SoundManager.sfx(self, "dash")
+	preload("res://scripts/audio_event.gd").sfx(self, "dash")
 	_dash_direction = dir
 	_dash_speed = distance / maxf(duration, 0.01)
 	_dash_time_left = maxf(duration, 0.01)
@@ -1035,7 +841,7 @@ func cancel_dash() -> void:
 
 
 func _update_dash(delta: float) -> void:
-	var motion := _dash_direction * _dash_speed * delta
+	var motion := _dash_direction * _dash_speed * minf(delta, _dash_time_left)
 	# Непрерывное движение: стены, камни и невидимые блоки останавливают
 	# рывок, а враги пропускаются, потому что их слоя нет в маске.
 	var collision := move_and_collide(motion)
@@ -1200,6 +1006,7 @@ func apply_knockback(force: Vector2) -> void:
 func add_item(item_id: String) -> void:
 	if not Items.DEFINITIONS.has(item_id):
 		return
+	preload("res://scripts/audio_event.gd").sfx(self, "item_pickup")
 	items[item_id] = int(items.get(item_id, 0)) + 1
 	Items.apply(self, item_id)
 	item_added.emit(item_id, int(items[item_id]))
@@ -1245,7 +1052,7 @@ func _show_item_pickup(item_id: String) -> void:
 ## Атака задела врага: шанс цепной молнии («Электрогитара»), поджога
 ## («Огонь!») и повторного удара («Нунчаки»).
 func _on_attack_hit(area: Area2D) -> void:
-	if not is_attacking or is_dead:
+	if not is_attacking or is_dead or NetworkManager.is_client():
 		return
 	if not (area is HurtboxComponent):
 		return
@@ -1259,6 +1066,7 @@ func _on_attack_hit(area: Area2D) -> void:
 	if _attack_hit_targets.has(enemy):
 		return
 	_attack_hit_targets[enemy] = true
+	Relics.on_hit(self,enemy,_combo_hits_done == COMBO_LENGTH and _attack_hit_targets.size() == 1)
 	var damage: float = stats.damage
 	var guitar := item_count("electric_guitar")
 	if guitar > 0 and randf() < CombatEffects.guitar_chain_chance(guitar):
@@ -1271,7 +1079,7 @@ func _on_attack_hit(area: Area2D) -> void:
 		ElementalReactions.apply_attack(enemy, Items.elements_for("cryo_core"), 0, [], self)
 	var nunchaku := item_count("nunchaku")
 	if nunchaku > 0 and CombatEffects.roll_nunchaku(nunchaku):
-		_queue_nunchaku_swing(enemy, CombatEffects.nunchaku_extra_damage(damage, nunchaku))
+		_nunchaku_damage = CombatEffects.nunchaku_extra_damage(damage, nunchaku)
 	# «Критический удар»: шанс складывается, дополнительный урон равен обычному.
 	var was_crit: bool = CombatEffects.try_critical(enemy, damage, item_count("critical_hit"))
 	# Вампиризм при попадании: плоское лечение (Вампирский клык / Корона) и % от макс. HP (Кровавый чип).
@@ -1287,6 +1095,7 @@ func _on_attack_hit(area: Area2D) -> void:
 
 ## «Яблоко Содома»: шанс 20% за копию вернуть половину полученного урона через 0.5 с.
 func _on_health_damage_taken(amount: int) -> void:
+	Relics.nova(self,"heart_pin",float(amount))
 	var count := item_count("sodom_apple")
 	if count <= 0 or amount <= 0:
 		return
@@ -1328,7 +1137,7 @@ func _on_room_changed(_pos: Vector2i, _room_type: String) -> void:
 # РЈР РћРќ РћРў РћРљР РЈР–Р•РќРРЇ (С€РёРїС‹, СЏРјС‹)
 # ============================================
 ## РЈСЂРѕРЅ РѕС‚ РїСЂРµРїСЏС‚СЃС‚РІРёСЏ. РРіРЅРѕСЂРёСЂСѓРµС‚ РєСЂР°С‚РєРѕРІСЂРµРјРµРЅРЅСѓСЋ РЅРµСѓСЏР·РІРёРјРѕСЃС‚СЊ,
-## РЅРѕ РЅРµ СЃСЂР°Р±Р°С‚С‹РІР°РµС‚ РІРѕ РІСЂРµРјСЏ РїР°РґРµРЅРёСЏ РІ СЏРјСѓ.
+## но не срабатывает во время падения в яму.
 func take_environment_damage(amount: int) -> bool:
 	var network := get_node_or_null("/root/NetworkManager")
 	if network != null and network.has_method("is_client") and network.is_client():
@@ -1338,8 +1147,8 @@ func take_environment_damage(amount: int) -> bool:
 	health.take_damage(amount, true)
 	return true
 
-## РџР°РґРµРЅРёРµ РІ СЏРјСѓ: СѓСЂРѕРЅ, Р°РЅРёРјР°С†РёСЏ СѓРјРµРЅСЊС€РµРЅРёСЏ/СЂР°СЃС‚РІРѕСЂРµРЅРёСЏ
-## Рё РІРѕР·РІСЂР°С‚ РІ РїСЂРµРґС‹РґСѓС‰СѓСЋ РєРѕРјРЅР°С‚Сѓ Рє РґРІРµСЂРё, С‡РµСЂРµР· РєРѕС‚РѕСЂСѓСЋ РёРіСЂРѕРє РІРѕС€С‘Р».
+## Падение в яму: урон, анимация уменьшения/растворения
+## и возврат в предыдущую комнату к двери, через которую игрок вошёл.
 func fall_into_pit(pit_position: Vector2, damage: int) -> void:
 	if is_dead or is_falling or is_dashing:
 		return
@@ -1357,14 +1166,14 @@ func fall_into_pit(pit_position: Vector2, damage: int) -> void:
 		is_falling = false
 		return
 
-	# РћСЃС‚Р°РЅР°РІР»РёРІР°РµРј СѓРїСЂР°РІР»РµРЅРёРµ Рё С„РёР·РёРєСѓ РЅР° РІСЂРµРјСЏ РїР°РґРµРЅРёСЏ.
+	# Останавливаем управление и физику на время падения.
 	velocity = Vector2.ZERO
 	knockback_velocity = Vector2.ZERO
 	set_physics_process(false)
 	set_process(false)
 	set_process_input(false)
 
-	# РќР° РІСЂРµРјСЏ РїР°РґРµРЅРёСЏ РёРіСЂРѕРє РЅРµ РїРѕР»СѓС‡Р°РµС‚ СѓСЂРѕРЅ РѕС‚ РІСЂР°РіРѕРІ.
+	# На время падения игрок не получает урон от врагов.
 	hurtbox.set_deferred("monitoring", false)
 	hurtbox.set_deferred("monitorable", false)
 	hitbox_area.set_deferred("monitoring", false)
@@ -1385,7 +1194,7 @@ func fall_into_pit(pit_position: Vector2, damage: int) -> void:
 	tween.tween_property(animated_sprite, "modulate:a", 0.0, 0.7)
 	await tween.finished
 
-	# Р’РѕР·РІСЂР°С‰Р°РµРј РєРѕРјРЅР°С‚Сѓ Рё РІРЅРµС€РЅРёР№ РІРёРґ.
+	# Возвращаем комнату и внешний вид.
 	animated_sprite.scale = base_scale
 	animated_sprite.modulate.a = 1.0
 
@@ -1393,7 +1202,7 @@ func fall_into_pit(pit_position: Vector2, damage: int) -> void:
 
 	hurtbox.set_deferred("monitoring", true)
 	hurtbox.set_deferred("monitorable", true)
-	# РњРµС‡ СЃРЅРѕРІР° РЅР° РІРёРґСѓ: РѕРЅ РІРёСЃРёС‚ Р·Р° РёРіСЂРѕРєРѕРј Рё РЅРµ РЅР°РЅРѕСЃРёС‚ СѓСЂРѕРЅ РІРЅРµ РІР·РјР°С…Р°.
+	# Меч снова на виду: он висит за игроком и не наносит урон вне взмаха.
 	sword_sprite.visible = true
 	sword_scabbard_pose()
 	set_physics_process(true)
@@ -1411,11 +1220,11 @@ func _on_damage_taken(damage: int, hitbox: HitboxComponent, was_fatal: bool) -> 
 		if parent is Node2D:
 			SkillVisuals.hit_spark(parent as Node2D, global_position, Color(1.0, 0.34, 0.42, 1.0), 54.0)
 			SkillVisuals.camera_shake(parent, 6.0, 0.18)
-			SoundManager.sfx(self, "player_hurt")
+			preload("res://scripts/audio_event.gd").sfx(self, "player_hurt")
 
 func _on_player_died() -> void:
 	is_dead = true
-	SoundManager.sfx(self, "player_death")
+	preload("res://scripts/audio_event.gd").sfx(self, "player_death")
 	# Смерть может прервать рывок до восстановления маски. Возвращаем её,
 	# чтобы игрок не остался проходимым для камней и стен.
 	if is_dashing:
@@ -1424,6 +1233,7 @@ func _on_player_died() -> void:
 		collision_mask = _dash_mask_before
 		_dash_mask_before = 0
 		_dash_hits.clear()
+		dash_finished.emit()
 	_reset_combo()
 	_kill_attack_tweens()
 	sword_trail.reset()
@@ -1437,7 +1247,6 @@ func _on_player_died() -> void:
 	hurtbox.set_deferred("monitorable", false)
 	
 	
-	print("=== PLAYER DIED ===")
 
 func _flash_on_hit() -> void:
 	var tween = create_tween()

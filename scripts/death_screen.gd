@@ -2,6 +2,11 @@ extends CanvasLayer
 
 ## Экран смерти: появляется, когда игрок погибает.
 
+const RunSkin := preload("res://scripts/run_skin.gd")
+var _summary: Label
+var _again: Button
+var _same_seed: Button
+
 const RESTART_SCENE := "res://scenes/main.tscn"
 const MAIN_MENU_SCENE := "res://scenes/main_menu.tscn"
 
@@ -40,8 +45,7 @@ func _process(delta: float) -> void:
 	if players.is_empty():
 		return
 	GameManager.stop_run_timer()
-	show()
-	get_tree().paused = true
+	_show_results()
 
 func _any_player_alive() -> bool:
 	for player in get_tree().get_nodes_in_group("player"):
@@ -55,7 +59,7 @@ func _any_player_alive() -> bool:
 func _build_ui() -> void:
 	var dim := ColorRect.new()
 	dim.name = "Dim"
-	dim.color = Color(0, 0, 0, 0.65)
+	dim.color = Color("0c031cea")
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(dim)
 
@@ -69,30 +73,56 @@ func _build_ui() -> void:
 	box.alignment = BoxContainer.ALIGNMENT_CENTER
 	box.add_theme_constant_override("separation", 24)
 	center.add_child(box)
+	RunSkin.badge(box,preload("res://sprites/abyss/frames/skull.png"),144)
 
 	var title := Label.new()
 	title.name = "Title"
 	title.text = "ВЫ ПОГИБЛИ"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.add_theme_font_size_override("font_size", 64)
-	title.add_theme_color_override("font_color", Color(0.85, 0.15, 0.15))
+	title.add_theme_color_override("font_color", Color("ff5175"))
 	box.add_child(title)
 
-	var restart_btn := Button.new()
-	restart_btn.name = "RestartButton"
-	restart_btn.text = "начать заново"
-	restart_btn.custom_minimum_size = Vector2(320, 56)
-	restart_btn.add_theme_font_size_override("font_size", 26)
-	restart_btn.pressed.connect(_on_restart_pressed)
-	box.add_child(restart_btn)
+	_summary = Label.new()
+	_summary.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_summary.add_theme_color_override("font_color", Color("e0d4ff"))
+	_summary.add_theme_font_size_override("font_size", 18)
+	_summary.add_theme_constant_override("line_spacing",10)
+	box.add_child(_summary)
+	_again = _action(box,"Новый забег",_on_restart_pressed)
+	_same_seed = _action(box,"Повторить карту",_retry)
+	_action(box,"Главное меню",_on_menu_pressed)
 
-	var menu_btn := Button.new()
-	menu_btn.name = "MenuButton"
-	menu_btn.text = "главное меню"
-	menu_btn.custom_minimum_size = Vector2(320, 56)
-	menu_btn.add_theme_font_size_override("font_size", 26)
-	menu_btn.pressed.connect(_on_menu_pressed)
-	box.add_child(menu_btn)
+func _action(box: Control, text: String, fn: Callable) -> Button:
+	var button := Button.new()
+	button.text = text
+	button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	button.custom_minimum_size = Vector2(510,60)
+	button.add_theme_font_size_override("font_size",19)
+	RunSkin.decorate(button)
+	button.pressed.connect(fn)
+	box.add_child(button)
+	return button
+
+func _show_results() -> void:
+	RunSkin.enter($Center/Box, .08, .84)
+	var net = get_node("/root/NetworkManager")
+	var coop: bool = net.is_coop()
+	_same_seed.visible = not coop
+	_again.disabled = coop and net.is_client()
+	_again.text = ("Ожидание хоста" if _again.disabled else "Ещё раз вдвоём") if coop else "Новый забег"
+	_summary.text = "Этаж %d   ·   %02d:%02d   ·   Монеты %d\nКод карты   %d" % [
+		GameManager.current_floor, int(GameManager.run_time)/60, int(GameManager.run_time)%60,
+		GameManager.gold, GameManager.run_seed]
+	_summary.text += "\n" + GameManager.score_text()
+	show()
+	get_tree().paused = true
+	if not _again.disabled:
+		_again.grab_focus()
+
+func _retry() -> void:
+	RoomManager.next_seed = GameManager.run_seed
+	_on_restart_pressed()
 
 # ============================================
 # ПОДКЛЮЧЕНИЕ К ИГРОКУ
@@ -100,7 +130,7 @@ func _build_ui() -> void:
 func _connect_player() -> void:
 	if _player_connected:
 		return
-	var player := get_tree().get_first_node_in_group("player")
+	var player := CombatTargets.local_player(get_tree())
 	if player == null:
 		await get_tree().create_timer(0.2).timeout
 		_connect_player()
@@ -117,15 +147,18 @@ func _on_player_died() -> void:
 	if network != null and network.has_method("is_coop") and network.is_coop():
 		return
 	GameManager.stop_run_timer()
-	show()
-	get_tree().paused = true
+	_show_results()
 
 # ============================================
 # ДЕЙСТВИЯ
 # ============================================
 func _on_restart_pressed() -> void:
-	get_tree().paused = false
 	var network := get_node_or_null("/root/NetworkManager")
+	if network and network.is_coop():
+		if network.is_host():
+			network.host_start_game()
+		return
+	get_tree().paused = false
 	if network != null and network.has_method("reset_session"):
 		network.reset_session()
 	# Новый забег стартует в main.gd после смены сцены.

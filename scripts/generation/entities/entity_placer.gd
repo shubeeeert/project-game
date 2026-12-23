@@ -26,7 +26,7 @@ const ENEMY_START_MIN_LARGE: int = 4
 const ENEMY_HARD_MIN: int = 8
 const ENEMY_HARD_DIFFICULTY: float = 10.0
 
-static func populate(room: Dictionary, floor_index: int, config: Dictionary, tuning: Dictionary, rng: RefCounted, pools: RefCounted, depth: int, picker_override: RefCounted = null) -> Dictionary:
+static func populate(room: Dictionary, floor_index: int, config: Dictionary, tuning: Dictionary, rng: RefCounted, pools: RefCounted, depth: int, picker_builder: Callable = Callable()) -> Dictionary:
 	room["floor_index"] = floor_index
 	room["entities"] = room.get("entities", [])
 	room["items"] = room.get("items", [])
@@ -43,8 +43,14 @@ static func populate(room: Dictionary, floor_index: int, config: Dictionary, tun
 
 	# Один список свободных клеток на комнату вместо полного сканирования
 	# сетки на каждого врага и каждую ловушку.
-	var picker: RefCounted = picker_override
-	if picker == null:
+	var room_type := String(room.get("type", "NORMAL"))
+	var picker: RefCounted
+	if room_type == "NORMAL" and picker_builder.is_valid():
+		picker = picker_builder.call(room, safe, reachable,
+			[Types.TILE_FLOOR, Types.TILE_SPAWN_POINT], rng.fork("ai_cell_picker"),
+			float(tuning.get("difficulty", 1.0)))
+		room["ai_entities"] = {"model": "enemy", "available": picker.evaluations > 0, "evaluations": picker.evaluations}
+	elif room_type == "NORMAL":
 		picker = CellPicker.build(
 			room,
 			safe,
@@ -53,7 +59,6 @@ static func populate(room: Dictionary, floor_index: int, config: Dictionary, tun
 			rng.fork("cell_picker")
 		)
 
-	var room_type := String(room.get("type", "NORMAL"))
 	if room_type == "NORMAL":
 		_fill_enemies(room, floor_index, tuning, rng, pools, budget, safe, occupied, reachable, picker)
 		_fill_traps(room, floor_index, tuning, rng, pools, budget, safe, occupied, reachable, picker)

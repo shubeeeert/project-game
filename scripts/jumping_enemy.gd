@@ -96,7 +96,7 @@ func _land() -> void:
 	sprite.position = _base_sprite_pos
 	_jump_timer = JUMP_INTERVAL
 	var room := get_parent()
-	if room is Node2D and get_tree() != null:
+	if room is Node2D and is_inside_tree():
 		SkillVisuals.ring(room as Node2D, global_position + Vector2(0, 12.0), Color(0.42, 1.0, 0.56, 0.78), 28.0, 0.28, 3.0)
 	var tween := create_tween()
 	tween.tween_property(sprite, "scale", _base_scale * Vector2(1.18, 0.82), 0.05)

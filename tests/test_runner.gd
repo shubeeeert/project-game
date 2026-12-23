@@ -14,6 +14,9 @@ const CASES_DIR := "res://tests/cases"
 const REPORT_PATH := "res://tests/last_report.json"
 
 func _initialize() -> void:
+	_run.call_deferred()
+
+func _run() -> void:
 	var filter := _filter()
 	var paths := _collect_cases()
 	var results: Array = []

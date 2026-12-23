@@ -42,11 +42,7 @@ static func hash_hex(floor_data: Dictionary) -> String:
 	return "%016x" % structural_hash(floor_data)
 
 static func hash_text(text: String) -> int:
-	var h: int = 2166136261
-	for i in range(text.length()):
-		h ^= text.unicode_at(i)
-		h = (h * 16777619) & MASK
-	return h
+	return preload("res://scripts/generation/core/stable_ids.gd").hash64(text)
 
 static func _strip_volatile(copy: Dictionary) -> void:
 	var metadata: Dictionary = copy.get("metadata", {})

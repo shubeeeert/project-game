@@ -26,12 +26,18 @@ static var _models: Dictionary = {}
 static var _loaded: bool = false
 static var _metadata: Dictionary = {}
 static var _enemy_ready: bool = false
-static var _enemy_w1: PackedFloat32Array = PackedFloat32Array()
-static var _enemy_b1: PackedFloat32Array = PackedFloat32Array()
-static var _enemy_w2: PackedFloat32Array = PackedFloat32Array()
-static var _enemy_b2: PackedFloat32Array = PackedFloat32Array()
-static var _enemy_w3: PackedFloat32Array = PackedFloat32Array()
-static var _enemy_b3: PackedFloat32Array = PackedFloat32Array()
+# Блоки 4×4 для вычисления полносвязных слоёв в нативных операциях Godot.
+static var _a00: Projection
+static var _a01: Projection
+static var _a10: Projection
+static var _a11: Projection
+static var _b0: Vector4
+static var _b1: Vector4
+static var _c0: Projection
+static var _c1: Projection
+static var _b2: Vector4
+static var _readout: Vector4
+static var _bias: float
 
 static func is_available() -> bool:
 	_load()
@@ -70,6 +76,9 @@ static func _load() -> void:
 		var layer_data: Variant = entry.get("layers", [])
 		if not (layer_data is Array) or (layer_data as Array).is_empty():
 			continue
+		if not _valid_layers(layer_data):
+			push_warning("Invalid model layers: %s" % name)
+			continue
 		var flat_layers: Array = []
 		for layer_variant in layer_data:
 			if not (layer_variant is Dictionary):
@@ -105,6 +114,31 @@ static func _load() -> void:
 				_cache_enemy(flat_layers)
 	_metadata = data.get("metadata", data.get("meta", {}))
 
+static func _valid_layers(layers: Array) -> bool:
+	var previous := 0
+	for layer in layers:
+		if not layer is Dictionary or not layer.get("w") is Array or not layer.get("b") is Array:
+			return false
+		var w: Array = layer["w"]
+		var b: Array = layer["b"]
+		if w.size() != b.size() or w.is_empty():
+			return false
+		for i in w.size():
+			if not w[i] is Array or w[i].is_empty() or not _finite_number(b[i]):
+				return false
+			if previous == 0:
+				previous = w[i].size()
+			if w[i].size() != previous:
+				return false
+			for value in w[i]:
+				if not _finite_number(value):
+					return false
+		previous = b.size()
+	return true
+
+static func _finite_number(value: Variant) -> bool:
+	return (value is float or value is int) and is_finite(value)
+
 ## Развёрнутый enemy-проход допустим только для ожидаемой архитектуры
 ## 8 -> 8 -> 4 -> 1 с relu/relu/sigmoid.
 static func _cache_enemy(layers: Array) -> void:
@@ -121,13 +155,29 @@ static func _cache_enemy(layers: Array) -> void:
 		return
 	if String(l1["activation"]) != "relu" or String(l2["activation"]) != "relu" or String(l3["activation"]) != "sigmoid":
 		return
-	_enemy_w1 = l1["w"]
-	_enemy_b1 = l1["b"]
-	_enemy_w2 = l2["w"]
-	_enemy_b2 = l2["b"]
-	_enemy_w3 = l3["w"]
-	_enemy_b3 = l3["b"]
+	_a00 = _matrix(l1.w,0)
+	_a01 = _matrix(l1.w,4)
+	_a10 = _matrix(l1.w,32)
+	_a11 = _matrix(l1.w,36)
+	_b0 = _four(l1.b,0)
+	_b1 = _four(l1.b,4)
+	_c0 = _matrix(l2.w,0)
+	_c1 = _matrix(l2.w,4)
+	_b2 = _four(l2.b,0)
+	_readout = _four(l3.w,0)
+	_bias = l3.b[0]
 	_enemy_ready = true
+
+static func _four(values: PackedFloat32Array, i: int) -> Vector4:
+	return Vector4(values[i],values[i+1],values[i+2],values[i+3])
+
+static func _matrix(w: PackedFloat32Array, i: int) -> Projection:
+	# Файл модели хранит строки длины 8, конструктор Projection получает столбцы.
+	return Projection(
+		Vector4(w[i],w[i+8],w[i+16],w[i+24]),
+		Vector4(w[i+1],w[i+9],w[i+17],w[i+25]),
+		Vector4(w[i+2],w[i+10],w[i+18],w[i+26]),
+		Vector4(w[i+3],w[i+11],w[i+19],w[i+27]))
 
 static func input_size(model_name: String) -> int:
 	_load()
@@ -162,6 +212,8 @@ static func forward_packed(model_name: String, input: PackedFloat32Array) -> Pac
 	if not _models.has(model_name):
 		return PackedFloat32Array()
 	var layers: Array = _models[model_name]
+	if layers.is_empty() or input.size() != int(layers[0]["in"]):
+		return PackedFloat32Array()
 	var values: PackedFloat32Array = input
 	for layer_index in range(layers.size()):
 		var layer: Dictionary = layers[layer_index]
@@ -197,36 +249,15 @@ static func forward_packed(model_name: String, input: PackedFloat32Array) -> Pac
 ## временных PackedFloat32Array. Используется на каждую свободную клетку.
 static func forward_enemy_score(input: PackedFloat32Array) -> float:
 	_load()
-	if not _enemy_ready or input.size() < 8:
+	if not _enemy_ready or input.size() != 8:
 		var fallback: PackedFloat32Array = forward_packed("enemy", input)
 		return clampf(float(fallback[0]), 0.0, 1.0) if fallback.size() == 1 else 0.0
-	var x0 := input[0]
-	var x1 := input[1]
-	var x2 := input[2]
-	var x3 := input[3]
-	var x4 := input[4]
-	var x5 := input[5]
-	var x6 := input[6]
-	var x7 := input[7]
-	var w := _enemy_w1
-	var b := _enemy_b1
-	var h0 := maxf(0.0, b[0] + w[0] * x0 + w[1] * x1 + w[2] * x2 + w[3] * x3 + w[4] * x4 + w[5] * x5 + w[6] * x6 + w[7] * x7)
-	var h1 := maxf(0.0, b[1] + w[8] * x0 + w[9] * x1 + w[10] * x2 + w[11] * x3 + w[12] * x4 + w[13] * x5 + w[14] * x6 + w[15] * x7)
-	var h2 := maxf(0.0, b[2] + w[16] * x0 + w[17] * x1 + w[18] * x2 + w[19] * x3 + w[20] * x4 + w[21] * x5 + w[22] * x6 + w[23] * x7)
-	var h3 := maxf(0.0, b[3] + w[24] * x0 + w[25] * x1 + w[26] * x2 + w[27] * x3 + w[28] * x4 + w[29] * x5 + w[30] * x6 + w[31] * x7)
-	var h4 := maxf(0.0, b[4] + w[32] * x0 + w[33] * x1 + w[34] * x2 + w[35] * x3 + w[36] * x4 + w[37] * x5 + w[38] * x6 + w[39] * x7)
-	var h5 := maxf(0.0, b[5] + w[40] * x0 + w[41] * x1 + w[42] * x2 + w[43] * x3 + w[44] * x4 + w[45] * x5 + w[46] * x6 + w[47] * x7)
-	var h6 := maxf(0.0, b[6] + w[48] * x0 + w[49] * x1 + w[50] * x2 + w[51] * x3 + w[52] * x4 + w[53] * x5 + w[54] * x6 + w[55] * x7)
-	var h7 := maxf(0.0, b[7] + w[56] * x0 + w[57] * x1 + w[58] * x2 + w[59] * x3 + w[60] * x4 + w[61] * x5 + w[62] * x6 + w[63] * x7)
-	w = _enemy_w2
-	b = _enemy_b2
-	var y0 := maxf(0.0, b[0] + w[0] * h0 + w[1] * h1 + w[2] * h2 + w[3] * h3 + w[4] * h4 + w[5] * h5 + w[6] * h6 + w[7] * h7)
-	var y1 := maxf(0.0, b[1] + w[8] * h0 + w[9] * h1 + w[10] * h2 + w[11] * h3 + w[12] * h4 + w[13] * h5 + w[14] * h6 + w[15] * h7)
-	var y2 := maxf(0.0, b[2] + w[16] * h0 + w[17] * h1 + w[18] * h2 + w[19] * h3 + w[20] * h4 + w[21] * h5 + w[22] * h6 + w[23] * h7)
-	var y3 := maxf(0.0, b[3] + w[24] * h0 + w[25] * h1 + w[26] * h2 + w[27] * h3 + w[28] * h4 + w[29] * h5 + w[30] * h6 + w[31] * h7)
-	w = _enemy_w3
-	b = _enemy_b3
-	var output := b[0] + w[0] * y0 + w[1] * y1 + w[2] * y2 + w[3] * y3
+	var x := Vector4(input[0],input[1],input[2],input[3])
+	var y := Vector4(input[4],input[5],input[6],input[7])
+	var low := (_a00*x + _a01*y + _b0).max(Vector4.ZERO)
+	var high := (_a10*x + _a11*y + _b1).max(Vector4.ZERO)
+	var hidden := (_c0*low + _c1*high + _b2).max(Vector4.ZERO)
+	var output := _bias + _readout.dot(hidden)
 	if output >= 0.0:
 		return 1.0 / (1.0 + exp(-output))
 	var e := exp(output)

@@ -145,16 +145,6 @@ func _apply_block_type_layout(grid: Array, room: Dictionary) -> void:
 		_:
 			pass
 
-func _clear_tiles(grid: Array, tiles: Array) -> void:
-	var lookup: Dictionary = {}
-	for tile in tiles:
-		lookup[int(tile)] = true
-	for y in range(grid.size()):
-		var row: Array = grid[y]
-		for x in range(row.size()):
-			if lookup.has(int(row[x])):
-				row[x] = Types.TILE_FLOOR
-
 # ============================================================
 # ДВЕРИ
 # ============================================================
@@ -198,13 +188,12 @@ func _build_metadata(grid: Array, room: Dictionary, room_type: String) -> Dictio
 		var row: Array = grid[y]
 		for x in range(row.size()):
 			var tile := int(row[x])
-			var cell_value := Types.cell(x, y)
-			if tile == Types.TILE_ITEM_PEDESTAL:
-				reward.append(cell_value)
-			if tile == Types.TILE_SPIKE or tile == Types.TILE_PIT:
-				hazard.append(cell_value)
-			if tile == Types.TILE_FLOOR and int(entrance_mask[y * width + x]) == 0:
-				combat.append(cell_value)
+			if tile == Types.TILE_FLOOR and entrance_mask[y * width + x] == 0:
+				combat.append({"x": x, "y": y})
+			elif tile == Types.TILE_ITEM_PEDESTAL:
+				reward.append({"x": x, "y": y})
+			elif tile == Types.TILE_SPIKE or tile == Types.TILE_PIT:
+				hazard.append({"x": x, "y": y})
 	if room_type == "NORMAL" and points.is_empty():
 		points.append({"kind": "enemy", "cell": _first_floor_near(grid, center)})
 	return {
@@ -235,24 +224,3 @@ func _first_floor_near(grid: Array, cell_value: Dictionary) -> Dictionary:
 # ============================================================
 # УТИЛИТЫ СЕТКИ
 # ============================================================
-func _tile(grid: Array, cell_value: Variant) -> int:
-	var c := Types.cell_from(cell_value)
-	if grid.is_empty():
-		return Types.TILE_WALL
-	var y := int(c.y)
-	var x := int(c.x)
-	if y < 0 or y >= grid.size():
-		return Types.TILE_WALL
-	if not (grid[y] is Array) or x < 0 or x >= grid[y].size():
-		return Types.TILE_WALL
-	return int(grid[y][x])
-
-func _set_tile(grid: Array, cell_value: Variant, tile: int) -> void:
-	var c := Types.cell_from(cell_value)
-	var y := int(c.y)
-	var x := int(c.x)
-	if y < 0 or y >= grid.size():
-		return
-	if not (grid[y] is Array) or x < 0 or x >= grid[y].size():
-		return
-	grid[y][x] = int(tile)

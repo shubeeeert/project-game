@@ -35,9 +35,3 @@ func _execute(user: Node2D) -> void:
 	effect.global_position = user.global_position + direction * 32.0
 	SkillVisuals.ring(parent as Node2D, effect.global_position,
 		Elements.color(Elements.WIND), RADIUS_CELLS * 64.0, 0.4, 5.0)
-
-func _aim_of(user: Node2D) -> Vector2:
-	var value = user.get("aim_direction")
-	if value is Vector2 and (value as Vector2).length_squared() > 0.0001:
-		return (value as Vector2).normalized()
-	return Vector2.RIGHT

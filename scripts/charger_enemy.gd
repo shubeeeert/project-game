@@ -123,7 +123,7 @@ func _process_windup(delta: float, player: Node2D) -> void:
 		_start_dash()
 
 func _start_dash() -> void:
-	SoundManager.sfx(self, "skill_wind")
+	preload("res://scripts/audio_event.gd").sfx(self, "skill_wind")
 	_state = State.DASH
 	_state_timer = DASH_TIME
 	_trail_timer = 0.0
@@ -173,6 +173,16 @@ func _process_cooldown(delta: float) -> void:
 	_state_timer -= action_delta(delta)
 	if _state_timer <= 0.0:
 		_state = State.CHASE
+
+func network_cue() -> Variant:
+	return Vector3(_dash_dir.x,_dash_dir.y,_state_timer) if _state == State.WINDUP else null
+
+func _read_cue(cue: Variant) -> void:
+	_state = State.WINDUP if cue != null else State.CHASE
+	if cue != null:
+		_dash_dir = Vector2(cue.x,cue.y)
+		_state_timer = cue.z
+	queue_redraw()
 
 func _draw() -> void:
 	if _state == State.WINDUP and _dash_dir.length_squared() > 0.001:

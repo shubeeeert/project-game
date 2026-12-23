@@ -8,7 +8,10 @@ static func to_json(floor_data: Dictionary, pretty: bool = false) -> String:
 	return JSON.stringify(floor_data, "  " if pretty else "", true, true)
 
 static func from_json(text: String) -> Dictionary:
-	var parsed: Variant = JSON.parse_string(text)
+	var parser := JSON.new()
+	if parser.parse(text) != OK:
+		return {}
+	var parsed: Variant = parser.data
 	if parsed == null or not (parsed is Dictionary):
 		return {}
 	return normalize_floor(parsed)

@@ -20,6 +20,12 @@ func _execute(user: Node2D) -> void:
 	if user == null or not user.has_method("start_dash"):
 		return
 	var direction := _aim_of(user)
+	# Зеркало следует снимкам. Запуск местной физики оставлял его в рывке навсегда.
+	if user.get("network_follow_snapshot") == true:
+		var room := user.get_parent() as Node2D
+		if room:
+			SkillVisuals.slash(room,user.global_position,direction,104.0,Elements.color(elements[0]))
+		return
 	if not user.start_dash(direction, RANGE_CELLS * 64.0, DASH_DURATION,
 			Elements.color(Elements.ICE)):
 		return
@@ -34,9 +40,3 @@ func _execute(user: Node2D) -> void:
 	if parent != null and parent is Node2D:
 		SkillVisuals.burst(parent as Node2D, user.global_position,
 			Elements.color(Elements.ICE), 24.0, 0.28)
-
-func _aim_of(user: Node2D) -> Vector2:
-	var value = user.get("aim_direction")
-	if value is Vector2 and (value as Vector2).length_squared() > 0.0001:
-		return (value as Vector2).normalized()
-	return Vector2.RIGHT

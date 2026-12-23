@@ -79,15 +79,14 @@ static func cell(x: int, y: int) -> Dictionary:
 	return {"x": x, "y": y}
 
 static func cell_from(value: Variant) -> Dictionary:
-	if value is Dictionary:
-		return {"x": int(value.get("x", 0)), "y": int(value.get("y", 0))}
-	if value is Vector2i:
-		return {"x": value.x, "y": value.y}
-	return {"x": 0, "y": 0}
+	return RoomShape.cell_from(value)
 
 static func vec(value: Variant) -> Vector2i:
-	var c := cell_from(value)
-	return Vector2i(int(c.x), int(c.y))
+	if value is Vector2i:
+		return value
+	if value is Dictionary:
+		return Vector2i(int(value.get("x",0)),int(value.get("y",0)))
+	return Vector2i.ZERO
 
 static func cell_key(value: Variant) -> String:
 	var c := cell_from(value)

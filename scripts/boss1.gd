@@ -1,4 +1,4 @@
-extends "res://scripts/enemy.gd"
+extends "res://scripts/boss_base.gd"
 
 ## Босс "Блёб": большой бардовый слайм 2x2 клетки.
 ## Не гонится за игроком — стоит на месте и циклически выбирает атаки.
@@ -13,9 +13,6 @@ enum State {
 	PREP_SPIT,
 }
 
-const CELL: float = 64.0
-const FOOTPRINT_CELLS: int = 2
-const FOOTPRINT_SIZE: float = CELL * FOOTPRINT_CELLS
 
 # Атака 1: Прыжок
 const JUMP_PREP_TIME: float = 1.0
@@ -80,7 +77,15 @@ func _ready() -> void:
 	# Случайный начальный сдвиг, чтобы боссы не были синхронны.
 	_state_timer = 0.0
 
+func network_cue() -> Variant:
+	if _state in [State.PREP_JUMP,State.JUMP_AIR]:
+		return Vector3(_target_global.x,_target_global.y,FOOTPRINT_SIZE*.5)
+	if _state == State.PREP_DASH:
+		return Vector3(_target_global.x,_target_global.y,-1)
+	return null
+
 func _physics_process(delta: float) -> void:
+	queue_redraw()
 	if is_respawning:
 		return
 
@@ -139,9 +144,6 @@ func _player() -> Node2D:
 	var p := CombatTargets.nearest_player(get_tree(), global_position)
 	return p as Node2D if p is Node2D else null
 
-func _room() -> Node2D:
-	return get_parent() as Node2D
-
 func _random_cooldown() -> void:
 	_cooldown_left = randf_range(COOLDOWN_MIN, COOLDOWN_MAX)
 	_state = State.COOLDOWN
@@ -166,22 +168,6 @@ func _aim_at_player_cell() -> Vector2:
 	# Центр 2x2 босса, выровненный по клетке игрока.
 	var target := RoomGrid.cell_to_world(cell)
 	return room.to_global(_clamp_boss_center_local(target))
-
-func _clamp_to_room(global_pos: Vector2) -> Vector2:
-	var room := _room()
-	if room == null:
-		return global_pos
-	var local := room.to_local(global_pos)
-	return room.to_global(_clamp_boss_center_local(local))
-
-func _clamp_boss_center_local(local_pos: Vector2) -> Vector2:
-	# Позиция - центр 2x2 босса. Ограничиваем так, чтобы 2x2 оставался в комнате.
-	var half := FOOTPRINT_SIZE * 0.5
-	var min_x := -RoomGrid.ROOM_WIDTH * 0.5 + RoomGrid.WALL_THICKNESS + half
-	var max_x := RoomGrid.ROOM_WIDTH * 0.5 - RoomGrid.WALL_THICKNESS - half
-	var min_y := -RoomGrid.ROOM_HEIGHT * 0.5 + RoomGrid.WALL_THICKNESS + half
-	var max_y := RoomGrid.ROOM_HEIGHT * 0.5 - RoomGrid.WALL_THICKNESS - half
-	return Vector2(clampf(local_pos.x, min_x, max_x), clampf(local_pos.y, min_y, max_y))
 
 func _footprint_half() -> float:
 	return FOOTPRINT_SIZE * 0.45
@@ -210,10 +196,12 @@ func _end_invulnerability() -> void:
 func _process_cooldown(delta: float) -> void:
 	velocity = Vector2.ZERO
 	_reset_visual()
-	_cooldown_left -= action_delta(delta)
+	_cooldown_left -= action_delta(delta) * (1.18 if second_phase() else 1.0)
 	if _cooldown_left > 0.0:
 		return
 	_choose_attack()
+
+var _last_move := -1
 
 func _choose_attack() -> void:
 	var p := _player()
@@ -221,6 +209,9 @@ func _choose_attack() -> void:
 		_cooldown_left = 0.2
 		return
 	var roll := randi() % 3
+	if roll == _last_move:
+		roll = (roll + 1 + randi() % 2) % 3
+	_last_move = roll
 	match roll:
 		0:
 			_start_prep_jump()
@@ -251,7 +242,7 @@ func _process_prep_jump(delta: float) -> void:
 		_start_jump_air()
 
 func _start_jump_air() -> void:
-	SoundManager.sfx(self, "dash")
+	preload("res://scripts/audio_event.gd").sfx(self, "dash")
 	_state = State.JUMP_AIR
 	_jump_start = global_position
 	_jump_end = _target_global
@@ -281,7 +272,7 @@ func _process_jump_air(delta: float) -> void:
 		_land_jump()
 
 func _land_jump() -> void:
-	SoundManager.sfx(self, "explosion")
+	preload("res://scripts/audio_event.gd").sfx(self, "explosion")
 	if _jump_landed:
 		return
 	_jump_landed = true
@@ -345,7 +336,7 @@ func _process_prep_dash(delta: float) -> void:
 		_start_dash()
 
 func _start_dash() -> void:
-	SoundManager.sfx(self, "skill_wind")
+	preload("res://scripts/audio_event.gd").sfx(self, "skill_wind")
 	_state = State.DASHING
 	_dash_travelled = 0.0
 	_dash_bounces = 0
@@ -442,7 +433,7 @@ func _process_prep_spit(delta: float) -> void:
 		_fire_spit()
 
 func _fire_spit() -> void:
-	SoundManager.sfx(self, "enemy_shoot")
+	preload("res://scripts/audio_event.gd").sfx(self, "enemy_shoot")
 	var room := _room()
 	var p := _player()
 	if room == null:
@@ -453,9 +444,16 @@ func _fire_spit() -> void:
 	if dir == Vector2.ZERO:
 		dir = Vector2.RIGHT
 	var bullet := BulletScript.new()
-	bullet.setup(dir, SPIT_SPEED, scaled_damage(SPIT_DAMAGE), Color(0.55, 0.12, 0.20, 1.0), SPIT_RADIUS)
+	bullet.setup(dir, SPIT_SPEED, scaled_damage(SPIT_DAMAGE), Color("fb3e62"), SPIT_RADIUS)
 	room.add_child(bullet)
 	bullet.global_position = global_position + dir * (FOOTPRINT_SIZE * 0.45)
+	if second_phase():
+		for angle in [-0.40, 0.40]:
+			var wing := dir.rotated(angle)
+			var extra := BulletScript.new()
+			extra.setup(wing, SPIT_SPEED * 0.83, scaled_damage(12), Color("ff6587"), 12.0)
+			room.add_child(extra)
+			extra.global_position = global_position + wing * (FOOTPRINT_SIZE * 0.45)
 	# Визуальная отдача.
 	var tween := create_tween()
 	tween.tween_property(sprite, "scale", _base_scale * Vector2(1.2, 0.85), 0.05)

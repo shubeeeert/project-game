@@ -1,4 +1,5 @@
 extends CanvasLayer
+const RunSkin := preload("res://scripts/run_skin.gd")
 
 ## Экран после победы над боссом третьего этажа.
 ##
@@ -35,7 +36,7 @@ func _ready() -> void:
 func _build_ui() -> void:
 	var dim := ColorRect.new()
 	dim.name = "Dim"
-	dim.color = Color(0.01, 0.01, 0.03, 0.78)
+	dim.color = Color("08041bdd")
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(dim)
 
@@ -46,16 +47,7 @@ func _build_ui() -> void:
 
 	var panel := PanelContainer.new()
 	panel.name = "Panel"
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.045, 0.05, 0.09, 0.97)
-	style.border_color = Color(0.62, 0.38, 0.95, 0.95)
-	style.set_border_width_all(3)
-	style.set_corner_radius_all(18)
-	style.content_margin_left = 48.0
-	style.content_margin_right = 48.0
-	style.content_margin_top = 36.0
-	style.content_margin_bottom = 36.0
-	panel.add_theme_stylebox_override("panel", style)
+	RunSkin.panel_style(panel)
 	center.add_child(panel)
 
 	var root_box := VBoxContainer.new()
@@ -67,6 +59,7 @@ func _build_ui() -> void:
 	_choice_box.name = "ChoiceBox"
 	_choice_box.add_theme_constant_override("separation", 16)
 	root_box.add_child(_choice_box)
+	RunSkin.badge(_choice_box,preload("res://sprites/abyss/frames/quantum_heart.png"),138)
 
 	var title := _make_title("ЭТАЖ 3 ПРОЙДЕН", Color(1.0, 0.82, 0.35))
 	_choice_box.add_child(title)
@@ -93,6 +86,7 @@ func _build_ui() -> void:
 	_end_box.add_theme_constant_override("separation", 16)
 	_end_box.visible = false
 	root_box.add_child(_end_box)
+	RunSkin.badge(_end_box,preload("res://sprites/abyss/frames/vampiric_crown.png"),126)
 
 	_end_box.add_child(_make_title("ЗАБЕГ ЗАВЕРШЁН", Color(0.55, 0.95, 0.65)))
 	_stats_label = _make_subtitle("")
@@ -124,7 +118,7 @@ func _make_subtitle(text: String) -> Label:
 	label.text = text
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	label.custom_minimum_size = Vector2(560, 0)
+	label.custom_minimum_size = Vector2(840, 0)
 	label.add_theme_font_size_override("font_size", 20)
 	label.add_theme_color_override("font_color", Color(0.82, 0.85, 0.95, 0.95))
 	return label
@@ -134,6 +128,7 @@ func _make_button(text: String) -> Button:
 	button.text = text
 	button.custom_minimum_size = Vector2(420, 54)
 	button.add_theme_font_size_override("font_size", 24)
+	RunSkin.decorate(button)
 	return button
 
 # ============================================
@@ -142,6 +137,8 @@ func _make_button(text: String) -> Button:
 func show_choice() -> void:
 	if _choice_box != null:
 		_choice_box.visible = true
+		RunSkin.enter(_choice_box)
+		continue_button.grab_focus()
 	if _end_box != null:
 		_end_box.visible = false
 	if continue_button != null:
@@ -164,12 +161,15 @@ func show_end_page() -> void:
 		_choice_box.visible = false
 	if _end_box != null:
 		_end_box.visible = true
+		RunSkin.enter(_end_box)
 	if _stats_label != null:
-		_stats_label.text = _run_stats_text()
+		_stats_label.text = _run_stats_text() + "\n" + GameManager.score_text().replace("   ·   ","\n")
+		_stats_label.add_theme_constant_override("line_spacing",7)
+		new_run_button.grab_focus()
 
 func _run_stats_text() -> String:
 	var level := 1
-	var player := get_tree().get_first_node_in_group("player")
+	var player := CombatTargets.local_player(get_tree())
 	if player != null:
 		var xp := player.get_node_or_null("XPComponent")
 		if xp != null:

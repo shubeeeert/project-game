@@ -105,6 +105,15 @@ func _fire_twin_beams() -> void:
 		SkillVisuals.burst(room as Node2D, global_position + _aim_dir * 18.0, BULLET_COLOR, 28.0, 0.22)
 
 
+func network_cue() -> Variant:
+	return _aim_dir if _scanning else null
+
+func _read_cue(cue: Variant) -> void:
+	_scanning = cue != null
+	if _scanning:
+		_aim_dir = cue
+	queue_redraw()
+
 func _draw() -> void:
 	if not _scanning:
 		return

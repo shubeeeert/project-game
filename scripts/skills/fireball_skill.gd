@@ -26,10 +26,7 @@ func radius_cells() -> float:
 func _execute(user: Node2D) -> void:
 	if user == null:
 		return
-	var aim_value = user.get("aim_direction")
-	var direction := Vector2.RIGHT
-	if aim_value is Vector2 and (aim_value as Vector2).length_squared() > 0.0001:
-		direction = (aim_value as Vector2).normalized()
+	var direction := _aim_of(user)
 	var parent := user.get_parent()
 	if parent == null:
 		parent = user

@@ -202,6 +202,9 @@ func _test_unique_behaviors() -> void:
 	# Таран переходит в рывок с усиленным контактным уроном.
 	var charger = load(SCENES["charger"]).instantiate()
 	room.add_child(charger)
+	if not charger.is_node_ready():
+		charger.sprite = charger.get_node("%Sprite2D")
+		charger.contact_hitbox = charger.get_node("%ContactHitbox")
 	assert_false(charger.is_charging(), "charger must start in chase state")
 	charger._start_dash()
 	assert_true(charger.is_charging(), "charger must enter the dash state")

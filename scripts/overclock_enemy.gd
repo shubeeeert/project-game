@@ -61,7 +61,7 @@ func _physics_process(delta: float) -> void:
 
 
 func _thermal_vent() -> void:
-	SoundManager.sfx(self, "explosion")
+	preload("res://scripts/audio_event.gd").sfx(self, "explosion")
 	var room := get_parent()
 	if room is Node2D:
 		SkillVisuals.ring(room as Node2D, global_position, Color(1.0, 0.42, 0.12, 0.95), VENT_RADIUS, 0.36, 5.0)

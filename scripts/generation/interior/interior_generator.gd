@@ -286,7 +286,7 @@ func _build_room_metadata(grid: Array, room_type: String, sides: Array) -> Dicti
 # УТИЛИТЫ СЕТКИ
 # ============================================================
 func _tile(grid: Array, cell_value: Variant) -> int:
-	var c := Types.cell_from(cell_value)
+	var c := Types.vec(cell_value)
 	if grid.is_empty():
 		return Types.TILE_WALL
 	var y := int(c.y)
@@ -298,7 +298,7 @@ func _tile(grid: Array, cell_value: Variant) -> int:
 	return int(grid[y][x])
 
 func _set_tile(grid: Array, cell_value: Variant, tile: int) -> void:
-	var c := Types.cell_from(cell_value)
+	var c := Types.vec(cell_value)
 	var y := int(c.y)
 	var x := int(c.x)
 	if y < 0 or y >= grid.size():

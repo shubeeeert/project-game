@@ -1,16 +1,26 @@
 extends Node
 
-## Централизованный менеджер звуковых эффектов (RPG Sound Pack).
+## Централизованный менеджер звуковых эффектов.
 ## Использует пул из 16 AudioStreamPlayer с лёгкой вариацией высоты тона и
 ## защитой от клиппинга при массовых одновременных попаданиях.
 
+signal motion_changed(reduced: bool)
+var reduce_motion := false
+var _settings_delay: Timer
+
+func set_reduced_motion(reduced: bool) -> void:
+	reduce_motion = reduced
+	motion_changed.emit(reduced)
+	save_settings()
+
 const POOL_SIZE: int = 16
-const BASE_PATH: String = "res://RPG Sound Pack/"
+const BASE_PATH: String = "res://audio/effects/"
 const SETTINGS_PATH: String = "user://audio_settings.cfg"
 const SETTINGS_SECTION: String = "audio"
 
 const VOLUME_CHANNELS: Array = [
 	{"id": "master", "label": "Общая громкость"},
+	{"id": "music", "label": "Музыка"},
 	{"id": "sfx", "label": "Звуковые эффекты"},
 	{"id": "enemies", "label": "Враги"},
 	{"id": "player", "label": "Игрок"},
@@ -40,121 +50,127 @@ const SFX_CATEGORIES: Dictionary = {
 
 const SFX_MAP: Dictionary = {
 	"sword_swing": {
-		"files": ["battle/swing.wav", "battle/swing2.wav", "battle/swing3.wav"],
+		"files": ["sword_swing.wav"],
 		"db": -4.0, "pitch_min": 0.94, "pitch_max": 1.08, "gap": 0.05,
 	},
 	"enemy_hit": {
-		"files": ["NPC/slime/slime1.wav", "NPC/slime/slime2.wav", "NPC/slime/slime3.wav", "NPC/slime/slime4.wav"],
+		"files": ["enemy_hit.wav"],
 		"db": -6.0, "pitch_min": 0.92, "pitch_max": 1.12, "gap": 0.04,
 	},
 	"crit_hit": {
-		"files": ["res://sfx/impact_metal_000.ogg", "res://sfx/impact_metal_001.ogg", "res://sfx/impact_metal_002.ogg"],
+		"files": ["crit_hit.wav"],
 		"db": -3.0, "pitch_min": 1.02, "pitch_max": 1.16, "gap": 0.06,
 	},
 	"player_hurt": {
-		"files": ["res://sfx/impact_metal_001.ogg"],
+		"files": ["player_hurt.wav"],
 		"db": -2.0, "pitch_min": 0.72, "pitch_max": 0.78, "gap": 0.12,
 	},
 	"player_death": {
-		"files": ["NPC/shade/shade1.wav"],
+		"files": ["player_death.wav"],
 		"db": -1.0, "pitch_min": 0.85, "pitch_max": 0.95, "gap": 0.25,
 	},
 	"dash": {
-		"files": ["inventory/cloth.wav", "inventory/cloth-heavy.wav"],
+		"files": ["dash.wav"],
 		"db": -3.0, "pitch_min": 1.05, "pitch_max": 1.20, "gap": 0.08,
 	},
 	"skill_fire": {
-		"files": ["res://sfx/explosion_crunch_000.ogg", "res://sfx/explosion_crunch_001.ogg"],
+		"files": ["skill_fire.wav"],
 		"db": -4.0, "pitch_min": 1.05, "pitch_max": 1.18, "gap": 0.08,
 	},
 	"skill_ice": {
-		"files": ["res://sfx/laser_large_000.ogg", "res://sfx/laser_large_001.ogg"],
+		"files": ["skill_ice.wav"],
 		"db": -5.0, "pitch_min": 1.15, "pitch_max": 1.28, "gap": 0.08,
 	},
 	"skill_wind": {
-		"files": ["battle/swing3.wav"],
+		"files": ["skill_wind.wav"],
 		"db": -2.0, "pitch_min": 1.20, "pitch_max": 1.35, "gap": 0.08,
 	},
 	"skill_earth": {
-		"files": ["res://sfx/explosion_crunch_002.ogg"],
+		"files": ["skill_earth.wav"],
 		"db": -3.0, "pitch_min": 0.72, "pitch_max": 0.84, "gap": 0.08,
 	},
 	"fire_shield": {
-		"files": ["res://sfx/force_field_000.ogg", "res://sfx/force_field_001.ogg", "res://sfx/force_field_002.ogg"],
+		"files": ["fire_shield.wav"],
 		"db": -4.0, "pitch_min": 0.96, "pitch_max": 1.08, "gap": 0.10,
 	},
 	"explosion": {
-		"files": ["res://sfx/explosion_crunch_000.ogg", "res://sfx/explosion_crunch_001.ogg", "res://sfx/explosion_crunch_002.ogg"],
+		"files": ["explosion.wav"],
 		"db": -3.0, "pitch_min": 0.82, "pitch_max": 0.98, "gap": 0.08,
 	},
 	"enemy_death": {
-		"files": ["NPC/slime/slime5.wav", "NPC/slime/slime6.wav", "NPC/slime/slime7.wav", "NPC/slime/slime8.wav"],
+		"files": ["enemy_death.wav"],
 		"db": -4.0, "pitch_min": 0.90, "pitch_max": 1.10, "gap": 0.05,
 	},
 	"boss_death": {
-		"files": ["NPC/ogre/ogre5.wav"],
+		"files": ["boss_death.wav"],
 		"db": 0.0, "pitch_min": 0.75, "pitch_max": 0.85, "gap": 0.20,
 	},
 	"enemy_shoot": {
-		"files": ["res://sfx/laser_retro_000.ogg", "res://sfx/laser_retro_001.ogg", "res://sfx/laser_retro_002.ogg"],
+		"files": ["enemy_shoot.wav"],
 		"db": -10.0, "pitch_min": 0.95, "pitch_max": 1.15, "gap": 0.06,
 	},
 	"door_open": {
-		"files": ["res://sfx/door_open_000.ogg", "res://sfx/door_open_001.ogg", "res://sfx/door_open_002.ogg"],
+		"files": ["door_open.wav"],
 		"db": -4.0, "pitch_min": 0.96, "pitch_max": 1.06, "gap": 0.15,
 	},
 	"door_close": {
-		"files": ["res://sfx/door_close_000.ogg", "res://sfx/door_close_001.ogg", "res://sfx/door_close_002.ogg"],
+		"files": ["door_close.wav"],
 		"db": -4.0, "pitch_min": 0.94, "pitch_max": 1.04, "gap": 0.15,
 	},
 	"glitch": {
-		"files": ["res://sfx/computer_noise_000.ogg", "res://sfx/computer_noise_001.ogg"],
+		"files": ["glitch.wav"],
 		"db": -8.0, "pitch_min": 0.95, "pitch_max": 1.15, "gap": 0.12,
 	},
 	"door_unlock": {
-		"files": ["inventory/metal-small1.wav", "inventory/metal-small2.wav", "inventory/metal-small3.wav"],
+		"files": ["door_unlock.wav"],
 		"db": -2.0, "pitch_min": 0.98, "pitch_max": 1.08, "gap": 0.10,
 	},
 	"coin": {
-		"files": ["inventory/coin.wav", "inventory/coin2.wav", "inventory/coin3.wav"],
+		"files": ["coin.wav"],
 		"db": -5.0, "pitch_min": 0.95, "pitch_max": 1.12, "gap": 0.05,
 	},
 	"item_pickup": {
-		"files": ["inventory/bottle.wav", "inventory/beads.wav"],
+		"files": ["item_pickup.wav"],
 		"db": -3.0, "pitch_min": 0.96, "pitch_max": 1.08, "gap": 0.08,
 	},
 	"chest_open": {
-		"files": ["inventory/wood-small.wav"],
+		"files": ["chest_open.wav"],
 		"db": -2.0, "pitch_min": 0.94, "pitch_max": 1.04, "gap": 0.10,
 	},
 	"heal": {
-		"files": ["inventory/bubble.wav", "inventory/bubble2.wav", "inventory/bubble3.wav"],
+		"files": ["heal.wav"],
 		"db": -6.0, "pitch_min": 0.95, "pitch_max": 1.12, "gap": 0.08,
 	},
 	"level_up": {
-		"files": ["interface/interface1.wav"],
+		"files": ["level_up.wav"],
 		"db": -1.0, "pitch_min": 0.98, "pitch_max": 1.04, "gap": 0.15,
 	},
 	"ui_click": {
-		"files": ["res://retro-sfx-300/ogg/blip_ui/blip_ui_05.ogg"],
+		"files": ["ui_click.wav"],
 		"db": -5.0, "pitch_min": 0.98, "pitch_max": 1.04, "gap": 0.04,
 	},
 	"ui_hover": {
-		"files": ["res://retro-sfx-300/ogg/blip_ui/blip_ui_02.ogg"],
+		"files": ["ui_hover.wav"],
 		"db": -12.0, "pitch_min": 1.00, "pitch_max": 1.06, "gap": 0.05,
 	},
 	"ui_error": {
-		"files": ["res://retro-sfx-300/ogg/blip_ui/blip_ui_12.ogg"],
+		"files": ["ui_error.wav"],
 		"db": -5.0, "pitch_min": 0.92, "pitch_max": 1.00, "gap": 0.10,
 	},
 }
 
+var current_track := ""
+var _decks: Array[AudioStreamPlayer] = []
+var _active_deck := 1
+var _mix := 1.0
+var _flip: Tween
 var _players: Array[AudioStreamPlayer] = []
 var _streams: Dictionary = {}
 var _last_played_ms: Dictionary = {}
 var _cursor: int = 0
 var _volumes: Dictionary = {
 	"master": 1.0,
+	"music": 0.65,
 	"sfx": 1.0,
 	"enemies": 1.0,
 	"player": 1.0,
@@ -165,7 +181,18 @@ var _volumes: Dictionary = {
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	for i in 2:
+		var deck := AudioStreamPlayer.new()
+		add_child(deck)
+		_decks.append(deck)
+	_settings_delay = Timer.new()
+	_settings_delay.one_shot = true
+	_settings_delay.ignore_time_scale = true
+	_settings_delay.process_mode = PROCESS_MODE_ALWAYS
+	_settings_delay.timeout.connect(save_settings)
+	add_child(_settings_delay)
 	load_settings()
+	RoomManager.room_changed.connect(_on_room_changed)
 	for i in range(POOL_SIZE):
 		var p := AudioStreamPlayer.new()
 		p.bus = &"Master"
@@ -196,6 +223,8 @@ func _wire_existing_buttons(node: Node) -> void:
 func _on_tree_node_added(node: Node) -> void:
 	if node is BaseButton:
 		var btn := node as BaseButton
+		if not btn.mouse_entered.is_connected(_hover):
+			btn.mouse_entered.connect(_hover)
 		if not btn.pressed.is_connected(_on_ui_button_pressed):
 			btn.pressed.connect(_on_ui_button_pressed)
 
@@ -217,11 +246,17 @@ func get_volume(channel: String) -> float:
 	return clampf(float(_volumes.get(channel, 1.0)), 0.0, 1.0)
 
 
+func preview_volume(id: String, value: float) -> void:
+	set_volume(id,value,false)
+	_settings_delay.start(.28)
+
 func set_volume(channel: String, value: float, save_now: bool = true) -> void:
 	var v := clampf(value, 0.0, 1.0)
 	_volumes[channel] = v
 	if channel == "master":
 		_apply_master_bus()
+	if channel == "music":
+		_mix_music(_mix)
 	if save_now:
 		save_settings()
 
@@ -236,9 +271,10 @@ func _apply_master_bus() -> void:
 func load_settings() -> void:
 	var cfg := ConfigFile.new()
 	if cfg.load(SETTINGS_PATH) == OK:
+		reduce_motion = bool(cfg.get_value("display","reduce_motion",false))
 		for ch in VOLUME_CHANNELS:
 			var id := String(ch["id"])
-			_volumes[id] = clampf(float(cfg.get_value(SETTINGS_SECTION, id, 1.0)), 0.0, 1.0)
+			_volumes[id] = clampf(float(cfg.get_value(SETTINGS_SECTION, id, get_volume(id))), 0.0, 1.0)
 	_apply_master_bus()
 
 
@@ -247,6 +283,7 @@ func save_settings() -> void:
 	for ch in VOLUME_CHANNELS:
 		var id := String(ch["id"])
 		cfg.set_value(SETTINGS_SECTION, id, get_volume(id))
+	cfg.set_value("display","reduce_motion",reduce_motion)
 	cfg.save(SETTINGS_PATH)
 
 
@@ -291,13 +328,41 @@ func _acquire_player() -> AudioStreamPlayer:
 	return p
 
 
-## Безопасный статический вызов из любых скриптов (включая юнит-тесты без дерева).
-static func sfx(node: Node, sfx_id: String, volume_offset_db: float = 0.0) -> void:
-	if node == null or not node.is_inside_tree():
+func _hover() -> void:
+	play("ui_hover")
+
+func _on_room_changed(_pos: Vector2i, _kind: String) -> void:
+	var room = RoomManager.current_room
+	play_stage(room.room_data.get("domain_type", "") == "BOSS" and not room.doors_opened)
+
+func play_stage(boss: bool) -> void:
+	var floor_id := GameManager.current_floor
+	if boss:
+		music("boss%d" % mini(floor_id, 3))
+	else:
+		music("floor%d" % floor_id if floor_id <= 3 else "endless")
+
+func music(track: String) -> void:
+	if track == current_track:
 		return
-	var tree := node.get_tree()
-	if tree == null:
+	var stream := load("res://audio/music/%s.ogg" % track) as AudioStreamOggVorbis
+	if not stream:
 		return
-	var sm := tree.root.get_node_or_null("SoundManager")
-	if sm != null and sm.has_method("play"):
-		sm.play(sfx_id, volume_offset_db)
+	if _flip:
+		_flip.kill()
+	current_track = track
+	stream.loop = true
+	_active_deck = 1 - _active_deck
+	var deck := _decks[_active_deck]
+	deck.stream = stream
+	_mix_music(0.0)
+	deck.play()
+	_flip = create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+	_flip.tween_method(_mix_music, 0.0, 1.0, 0.68)
+	_flip.tween_callback(_decks[1 - _active_deck].stop)
+
+func _mix_music(value: float) -> void:
+	_mix = value
+	for i in _decks.size():
+		var gain := value if i == _active_deck else 1.0 - value
+		_decks[i].volume_linear = 0.52 * get_volume("music") * gain

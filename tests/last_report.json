@@ -1,166 +1,173 @@
 {
-  "duration_ms": 183840.445,
-  "executed": 23,
+  "duration_ms": 158255.574,
+  "executed": 24,
   "failed": 0,
   "status": "PASS",
   "tests": [
     {
-      "checks": 30359,
-      "duration_ms": 15752.235,
+      "checks": 36356,
+      "duration_ms": 14218.554,
       "failures": [],
       "name": "test_adapter",
       "passed": true
     },
     {
-      "checks": 9046,
-      "duration_ms": 6066.577,
+      "checks": 9224,
+      "duration_ms": 5634.224,
       "failures": [],
       "name": "test_ai_models",
       "passed": true
     },
     {
-      "checks": 85,
-      "duration_ms": 11.718,
+      "checks": 87,
+      "duration_ms": 10.568,
       "failures": [],
       "name": "test_bosses",
       "passed": true
     },
     {
       "checks": 75,
-      "duration_ms": 0.661,
+      "duration_ms": 0.406,
       "failures": [],
       "name": "test_camera",
       "passed": true
     },
     {
       "checks": 59,
-      "duration_ms": 3.47,
+      "duration_ms": 2.935,
       "failures": [],
       "name": "test_config",
       "passed": true
     },
     {
       "checks": 107,
-      "duration_ms": 16361.822,
+      "duration_ms": 11698.455,
       "failures": [],
       "name": "test_determinism",
       "passed": true
     },
     {
-      "checks": 44,
-      "duration_ms": 5.822,
+      "checks": 66,
+      "duration_ms": 0.468,
       "failures": [],
       "name": "test_developer_tools",
       "passed": true
     },
     {
       "checks": 99,
-      "duration_ms": 1678.469,
+      "duration_ms": 1442.091,
       "failures": [],
       "name": "test_endless",
       "passed": true
     },
     {
       "checks": 56,
-      "duration_ms": 4.088,
+      "duration_ms": 2.984,
       "failures": [],
       "name": "test_enemy_navigation",
       "passed": true
     },
     {
-      "checks": 33531,
-      "duration_ms": 8742.311,
+      "checks": 45318,
+      "duration_ms": 8632.346,
       "failures": [],
       "name": "test_entities",
       "passed": true
     },
     {
-      "checks": 3661,
-      "duration_ms": 4284.1,
+      "checks": 9813,
+      "duration_ms": 2830.719,
+      "failures": [],
+      "name": "test_floor2_3_content",
+      "passed": true
+    },
+    {
+      "checks": 3727,
+      "duration_ms": 3621.658,
       "failures": [],
       "name": "test_graph_doors_locks",
       "passed": true
     },
     {
-      "checks": 148917,
-      "duration_ms": 6868.246,
+      "checks": 177518,
+      "duration_ms": 6262.781,
       "failures": [],
       "name": "test_interiors",
       "passed": true
     },
     {
-      "checks": 3485,
-      "duration_ms": 18628.966,
+      "checks": 3857,
+      "duration_ms": 15647.409,
       "failures": [],
       "name": "test_items_stats",
       "passed": true
     },
     {
-      "checks": 187,
-      "duration_ms": 5.825,
+      "checks": 186,
+      "duration_ms": 4.874,
       "failures": [],
       "name": "test_minimap",
       "passed": true
     },
     {
-      "checks": 154,
-      "duration_ms": 20567.139,
+      "checks": 157,
+      "duration_ms": 17904.272,
       "failures": [],
       "name": "test_new_enemies",
       "passed": true
     },
     {
       "checks": 12,
-      "duration_ms": 61946.547,
+      "duration_ms": 50682.776,
       "failures": [],
       "name": "test_performance",
       "passed": true
     },
     {
       "checks": 17,
-      "duration_ms": 5.551,
+      "duration_ms": 3.393,
       "failures": [],
       "name": "test_rng",
       "passed": true
     },
     {
-      "checks": 22947,
-      "duration_ms": 21199.338,
+      "checks": 23226,
+      "duration_ms": 18204.972,
       "failures": [],
       "name": "test_room_adjacency",
       "passed": true
     },
     {
-      "checks": 3111,
-      "duration_ms": 164.428,
+      "checks": 3112,
+      "duration_ms": 141.403,
       "failures": [],
       "name": "test_room_shapes",
       "passed": true
     },
     {
       "checks": 33,
-      "duration_ms": 2.188,
+      "duration_ms": 2.774,
       "failures": [],
       "name": "test_room_walls",
       "passed": true
     },
     {
       "checks": 16,
-      "duration_ms": 543.362,
+      "duration_ms": 488.654,
       "failures": [],
       "name": "test_serialization",
       "passed": true
     },
     {
-      "checks": 95,
-      "duration_ms": 2.418,
+      "checks": 110,
+      "duration_ms": 31.001,
       "failures": [],
       "name": "test_skills",
       "passed": true
     },
     {
       "checks": 16,
-      "duration_ms": 0.069,
+      "duration_ms": 0.046,
       "failures": [],
       "name": "test_xp_scaling",
       "passed": true

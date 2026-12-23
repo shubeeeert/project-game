@@ -27,7 +27,7 @@ const CONNECTION_WIDTH: float = 3.0
 # ⭐ ЦВЕТА
 const COLOR_CURRENT: Color = Color(1.0, 1.0, 1.0, 1.0)
 const COLOR_VISITED: Color = Color(0.7, 0.7, 0.7, 1.0)
-const COLOR_HIDDEN: Color = Color(0.3, 0.3, 0.3, 1.0)
+const COLOR_HIDDEN: Color = Color("575173")
 const COLOR_BOSS: Color = Color(0.9, 0.2, 0.2, 1.0)
 const COLOR_START: Color = Color(0.35, 0.8, 0.45, 1.0)
 const COLOR_TREASURE: Color = Color(0.95, 0.78, 0.25, 1.0)
@@ -35,8 +35,8 @@ const COLOR_SHOP: Color = Color(0.35, 0.6, 1.0, 1.0)
 const COLOR_BORDER: Color = Color(1.0, 1.0, 1.0, 0.9)
 ## Полупрозрачная подложка лишь слегка затемняет мир (25%), поэтому комнаты
 ## и связи остаются читаемыми поверх происходящего.
-const COLOR_BACKGROUND: Color = Color(0.0, 0.0, 0.0, 0.25)
-const COLOR_FRAME: Color = Color(0.0, 0.0, 0.0, 1.0)
+const COLOR_BACKGROUND: Color = Color("100c23e5")
+const COLOR_FRAME: Color = Color("67588a")
 const COLOR_CONNECTION: Color = Color(0.62, 0.68, 0.75, 0.75)
 
 const RoomShape = preload("res://scripts/generation/core/room_shape.gd")
@@ -56,9 +56,11 @@ var _frame_style: StyleBoxFlat = null
 var _connection_layer: Node2D = null
 var _border_layer: Control = null
 var _room_layer: Control = null
+var _displayed_difficulty := -1
 var _difficulty_label: Label = null
 var _boss_arrow: Polygon2D = null
 var _effective_cell_size: float = 24.0
+var _markers := Control.new()
 var _expanded: bool = false
 
 func _ready() -> void:
@@ -77,7 +79,13 @@ func _ready() -> void:
 	_rebuild_map()
 	_on_difficulty_changed(GameManager.get_difficulty())
 
-	print("=== MINIMAP READY ===")
+	_markers.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_markers.draw.connect(_mark_rooms)
+	add_child(_markers)
+	var mixer := get_node_or_null("/root/SoundManager")
+	if mixer:
+		mixer.motion_changed.connect(_pulse)
+		_pulse(mixer.reduce_motion)
 
 ## TAB разворачивает карту и все её элементы вдвое. Угол и правый край
 ## остаются на месте, поэтому карта не уезжает за границу экрана.
@@ -91,6 +99,7 @@ func is_expanded() -> bool:
 
 func toggle_expanded() -> void:
 	_expanded = not _expanded
+	_markers.queue_redraw()
 	_layout_map()
 
 func _on_viewport_resized() -> void:
@@ -204,8 +213,12 @@ func _create_difficulty_label() -> void:
 	add_child(_difficulty_label)
 
 func _on_difficulty_changed(value: float) -> void:
-	if _difficulty_label and is_instance_valid(_difficulty_label):
-		_difficulty_label.text = "Сложность: %.1f" % maxf(0.0, value)
+	if is_instance_valid(_difficulty_label):
+		var tenth := roundi(value*10.0)
+		if _displayed_difficulty == tenth:
+			return
+		_displayed_difficulty = tenth
+		_difficulty_label.text = "Сложность: %.1f" % maxf(0.0,value)
 
 ## Подпись живёт внутри масштабируемой карты, поэтому компенсируем масштаб
 ## родителя обратным: шрифт и высота строки остаются обычными при любом TAB.
@@ -255,6 +268,7 @@ func _rebuild_map() -> void:
 		_update_room_blocks(pos, room_data, cell_center, unit, color)
 
 	_update_borders(current_pos, unit)
+	_markers.queue_redraw()
 
 	# ⭐ Связи: каждая дверь ведёт к реальной двери соседа.
 	var active: Dictionary = {}
@@ -548,3 +562,34 @@ func _update_boss_arrow(current_pos: Vector2i, boss_pos: Vector2i, radius: int, 
 func _hide_boss_arrow() -> void:
 	if _boss_arrow and is_instance_valid(_boss_arrow):
 		_boss_arrow.visible = false
+
+var _breathe: Tween
+
+func _pulse(quiet: bool) -> void:
+	if _breathe:
+		_breathe.kill()
+	_border_layer.modulate = Color.WHITE
+	if not quiet:
+		_breathe = _border_layer.create_tween().set_loops().set_trans(Tween.TRANS_SINE)
+		_breathe.tween_property(_border_layer,"modulate",Color("40ffcf80"),.62)
+		_breathe.tween_property(_border_layer,"modulate",Color.WHITE,.62)
+
+func _mark_rooms() -> void:
+	for pos in _icon_rects:
+		var data: Dictionary = MapGenerator.rooms.get(pos,{})
+		if data.is_empty():
+			continue
+		var domain := String(data.get("domain_type",""))
+		var at: Vector2 = _icon_rects[pos].get_center()
+		var icon: Texture2D
+		if domain == "BOSS":
+			icon = preload("res://sprites/abyss/frames/skull.png")
+		elif data.get("visited",false):
+			if domain == "TREASURE":
+				icon = preload("res://sprites/abyss/frames/chest.png")
+			elif domain == "SHOP":
+				icon = preload("res://sprites/abyss/frames/coin.png")
+			elif data.get("rest",false):
+				icon = preload("res://sprites/abyss/frames/heart.png")
+		if icon:
+			_markers.draw_texture_rect(icon,Rect2(at-Vector2(7,7),Vector2(14,14)),false)

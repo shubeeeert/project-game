@@ -1,7 +1,7 @@
 [gd_scene format=3 uid="uid://c87800t0c7f6j"]
 
 [ext_resource type="Script" uid="uid://dgsyp4qpt4mfm" path="res://scripts/room.gd" id="1_fwfnd"]
-[ext_resource type="PackedScene" path="res://scenes/enemies/Enemy.tscn" id="2_smwfy"]
+[ext_resource type="PackedScene" uid="uid://bcafjifj58vtg" path="res://scenes/enemies/Enemy.tscn" id="2_smwfy"]
 
 [node name="RoomNormal" type="Node2D" unique_id=1086717442]
 script = ExtResource("1_fwfnd")
