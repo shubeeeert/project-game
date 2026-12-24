@@ -5,3 +5,4 @@ ill[[:space:]]try.exe filter=lfs diff=lfs merge=lfs -text
 build/Abyss.exe filter=lfs diff=lfs merge=lfs -text
 build/Abyss.pck filter=lfs diff=lfs merge=lfs -text
 build/Abyss-Windows.zip filter=lfs diff=lfs merge=lfs -text
+build/Abyss-Standalone.exe filter=lfs diff=lfs merge=lfs -text
